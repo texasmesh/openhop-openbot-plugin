@@ -122,7 +122,7 @@ what it hears it:
 - tells the operator (`update` event), once per version, when a neighbour runs
   a newer OpenBot;
 - uses the median of its own votes and those of the OpenBots it shares with
-  (within 3 hops, a status in the last 6½ hours, voting more than 0) as the
+  (within 10 hops, a status in the last 6½ hours, voting more than 0) as the
   shared budget and floor in force, the lower middle one for an even count. A
   bot whose own shared budget is 0 neither votes nor follows.
 
@@ -238,7 +238,7 @@ Every frame goes through one queue, with these limits:
 | `limits.tx_gap_s` | `2.5` | | Gap between transmissions |
 | `limits.tx_max_per_min` | `8` | | Transmissions per minute |
 | `limits.tx_airtime_s_per_hour` | `36` | 1-3600 | Seconds on air in any hour (36 = 1% duty cycle) |
-| `limits.mesh_bot_airtime_s_per_hour` | `72` | 0-3600 | Seconds per hour shared by OpenBots within 3 hops; `0` turns sharing off |
+| `limits.mesh_bot_airtime_s_per_hour` | `72` | 0-3600 | Seconds per hour shared by OpenBots within 10 hops; `0` turns sharing off |
 | `limits.congestion_floor` | `0.25` | 0-1 | Share of the budget used when the channel is 30% busy or more |
 | `limits.quiet_s` | `2` | 0-30 | Silence needed before sending; `0` turns it off |
 | `limits.quiet_max_s` | `15` | 0-60 | Longest a frame waits for silence before it goes anyway |

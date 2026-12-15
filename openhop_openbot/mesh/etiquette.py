@@ -16,7 +16,7 @@ The air is shared, so three rules apply just before each send (TxQueue asks):
   no use.
 
 ``budget()`` is the configured ``tx_airtime_s_per_hour``, limited by this bot's
-part of the budget OpenBots within 3 hops share (``set_share``, engine/peers.py:
+part of the budget OpenBots within 10 hops share (``set_share``, engine/peers.py:
 its fair share, or more if the others left some unused), times the congestion
 factor (mesh/congestion.py: less when the channel is busy)::
 

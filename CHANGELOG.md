@@ -4,6 +4,16 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.3.1
+
+### Changed
+
+- **OpenBots within 10 hops share the airtime budget and vote on it** (was 3).
+  A flood carries a bot's reply well past 3 hops, so bots further apart still
+  compete for the same air. With more bots sharing, each one's guaranteed share
+  is smaller, but it can still use what the others leave, up to its own
+  **Airtime per hour**.
+
 ## 2.3.0
 
 OpenBots nearby now agree on how they share the air.

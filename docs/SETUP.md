@@ -388,7 +388,7 @@ of these are on the **Advanced** page (**Sending limits**).
 | `limits.tx_gap_s` | 2.5 | Minimum seconds between transmissions. |
 | `limits.tx_max_per_min` | 8 | Cap per minute. The rest wait. |
 | `limits.tx_airtime_s_per_hour` | 36 | Airtime budget per hour (36 s = 1% duty cycle), kept across restarts. A frame that would go over is dropped, not sent late. |
-| `limits.mesh_bot_airtime_s_per_hour` | 72 | One budget per hour shared by every OpenBot within 3 hops (see [Sharing the air](#sharing-the-air)). 0 turns sharing off. |
+| `limits.mesh_bot_airtime_s_per_hour` | 72 | One budget per hour shared by every OpenBot within 10 hops (see [Sharing the air](#sharing-the-air)). 0 turns sharing off. |
 | `limits.congestion_floor` | 0.25 | The share of the budget left when the mesh is 30% busy or more. 0 = stop sending while it is. |
 | `limits.quiet_s` | 2 | Wait until nothing has been heard for this long. |
 | `limits.quiet_max_s` | 15 | ...but never longer than this, so a busy mesh can't silence the bot. |
@@ -421,7 +421,7 @@ total down. Neither sends anything extra.
   budget. Busier than that, it uses less, down to `congestion_floor` (a quarter,
   by default) at 30% busy or more. Every OpenBot hearing the same mesh backs off
   at once.
-- **OpenBots nearby share one budget.** OpenBots within 3 hops that have sent
+- **OpenBots nearby share one budget.** OpenBots within 10 hops that have sent
   their #openbot status in the last 6½ hours (a quiet bot sends one every 6) share
   `mesh_bot_airtime_s_per_hour` (72 s). Each is always allowed an equal share
   (72 s among 3 is 24 s), and may use what the others left, up to its own

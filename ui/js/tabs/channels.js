@@ -226,7 +226,7 @@ function tabChannels() {
       (() => {
         const tx = (rt && rt.tx) || {};
         if (!tx.voters) return tx.mesh_in_force_s === 0 ? h('p', { class: 'small muted', text: 'This bot doesn\u2019t share an airtime budget with them (Advanced, Shared with nearby OpenBots = 0).' }) : null;
-        return h('p', { class: 'small muted', text: 'Shared budget in force: ' + tx.mesh_in_force_s + ' s an hour, busy-mesh floor ' + Math.round(tx.floor_in_force * 100) + '%' + (tx.voters > 1 ? ', the median of ' + tx.voters + ' OpenBots\u2019 settings (this one\u2019s included).' : ', this bot\u2019s own settings: no neighbour within 3 hops has voted.') });
+        return h('p', { class: 'small muted', text: 'Shared budget in force: ' + tx.mesh_in_force_s + ' s an hour, busy-mesh floor ' + Math.round(tx.floor_in_force * 100) + '%' + (tx.voters > 1 ? ', the median of ' + tx.voters + ' OpenBots\u2019 settings (this one\u2019s included).' : ', this bot\u2019s own settings: no neighbour within 10 hops has voted.') });
       })(),
       peers.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['OpenBot', 'Version', 'On', 'Up', 'Airtime (last h)', 'Shares', 'Replies 24 h', 'Dropped 24 h', 'Hops', 'Last status'].map((t) => h('th', { scope: 'col', text: t })))),
         h('tbody', {}, peers.map((p) => {
@@ -292,7 +292,7 @@ function tabChannels() {
     chips(cfg.join, { ph: '#name, then Enter', aria: 'Add a channel to join' })),
     card('Channels heard nearby', { actions: fetchBtn, desc: 'Hashtag channels the radio has heard traffic on. Add one to the radio to listen and answer there.' }, foundBox),
     card('OpenBots on #openbot', {}, peersBox,
-      explain('How this works', 'OpenBots on #openbot share a signed status (version, uptime, airtime, load, and their votes for the shared airtime budget and busy-mesh floor) at start and every 6 hours, as channel data that chat apps do not show. Only statuses whose signature checks out are listed. OpenBots within 3 hops use the median of the votes; Shares shows each one\u2019s vote, \u2014 for a version without votes.')),
+      explain('How this works', 'OpenBots on #openbot share a signed status (version, uptime, airtime, load, and their votes for the shared airtime budget and busy-mesh floor) at start and every 6 hours, as channel data that chat apps do not show. Only statuses whose signature checks out are listed. OpenBots within 10 hops use the median of the votes; Shares shows each one\u2019s vote, \u2014 for a version without votes.')),
     card('Try a name', { desc: 'Check whether a hashtag channel is in use nearby. Nothing is sent on air.',
       more: ['How this works', 'Hashtag channels have a key anyone can work out from the name. The bot keeps a few packets from channels it does not know and lists a name once its key decrypts one. No message text is kept.', 'Anyone can also send "!channel add #name".'] },
     h('div', { class: 'row ch-try' }, h('div', { class: 'grow' }, addIn), tryBtn), tryMsg),

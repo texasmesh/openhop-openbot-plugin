@@ -17,7 +17,7 @@ built to use as little as it can:
   strict hourly airtime budget (1% by default) that survives restarts, sends
   long replies as small packets, and never replies on Public.
 - **OpenBots coordinate with each other.** When several hear the same request,
-  the nearest one answers and the others stay quiet. OpenBots within 3 hops
+  the nearest one answers and the others stay quiet. OpenBots within 10 hops
   split one hourly airtime budget, set by a vote among them, so more bots in an
   area doesn't mean more bot traffic.
 - **It backs off when the mesh is busy.** Each bot measures how busy the channel
