@@ -1,6 +1,8 @@
 // sortable.js: click-to-sort tables. The same file in every plugin; change it everywhere or nowhere.
 //
-//   makeSortable(table, key)       call after the table is built (and after every rebuild)
+//   makeSortable(table, key)       call after the table is built (and after every rebuild), with
+//                                  the table already inside its wrapper element (the phone menu
+//                                  goes in front of it there); the wrapper may still be detached.
 //   makeSortable(table, key, { server: (col, dir) => ..., initial: { col, dir } })
 //                                  server mode, for paged tables: the rows are not reordered here;
 //                                  a choice calls server(colIndex, 'asc'|'desc') (or server(null, null)
@@ -136,12 +138,15 @@ function makeSortable(table, key, opts) {
     select = bar.querySelector('select');
   }
   apply();
-  const lost = !document.activeElement || document.activeElement === document.body;
-  if (SORT_FOCUS && SORT_FOCUS.key === key && lost) {
+  // Pages often build a table detached and swap it in afterwards: put focus back once it's in.
+  const restore = () => {
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (!SORT_FOCUS || SORT_FOCUS.key !== key || !lost) return;
     const c = cols.find((x) => x.i === SORT_FOCUS.col);
     const el = SORT_FOCUS.col === 'menu' ? select : c && c.th.querySelector(':scope > button.sort-btn');
     if (el && el.isConnected) el.focus({ preventScroll: true });
-  }
+  };
+  if (table.isConnected) restore(); else queueMicrotask(restore);
 }
 
 function dirWord(type, dir) {
