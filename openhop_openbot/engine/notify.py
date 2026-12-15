@@ -12,7 +12,10 @@ up) and ``problems`` (config problems, CoreScope failing, transmissions
 failing). Callers pass a ``key`` and ``every_s`` to hold back repeats.
 ``max_per_hour`` caps frames on the air (an event to three targets is three),
 because each one costs airtime on a shared channel; an event goes to every
-target or to none. ``ignored`` also has a small budget of its own, so senders
+mesh target or to none. A ``webhook`` target (Discord, Slack, any JSON webhook;
+services/webhook.py) is off the air: it does not count toward ``max_per_hour``,
+has its own cap of 30 an hour per target, and is sent even if the mesh cap is
+reached. ``ignored`` also has a small budget of its own, so senders
 rotating names that match a ban cannot crowd out the other notices.
 """
 
@@ -29,12 +32,19 @@ MAX_PER_HOUR = 6
 MAX_PER_HOUR_RANGE = (1, 60)
 KEYS_MAX = 1000
 EVENT_PER_HOUR = {"ignored": 3}     # events, on top of the frame cap
+WEBHOOK_PER_HOUR = 30               # per webhook target
 
 # send(target, text) -> None when queued, else why not
 Send = Callable[[Dict[str, Any], str], Optional[str]]
 
 
+def is_webhook(t: Mapping[str, Any]) -> bool:
+    return t.get("kind") == "webhook"
+
+
 def target_label(t: Mapping[str, Any]) -> str:
+    if is_webhook(t):
+        return str(t.get("name") or "webhook")      # never the URL: it is a secret
     if t.get("kind") == "dm":
         return str(t.get("name") or str(t.get("pubkey") or "")[:12] or "admin")
     return str(t.get("channel") or "channel")
@@ -48,6 +58,7 @@ class Notifier:
         self.events: Dict[str, bool] = {e: False for e in EVENTS}
         self.max_per_hour = MAX_PER_HOUR
         self._recent: Deque[float] = deque()        # one entry per frame queued
+        self._wh_recent: Dict[str, Deque[float]] = {}   # per webhook URL
         self._per_event: Dict[str, Deque[float]] = {e: deque() for e in EVENT_PER_HOUR}
         self._last: Dict[Tuple[str, str], float] = {}
         self.sent = 0
@@ -83,7 +94,7 @@ class Notifier:
             if len(budget) >= EVENT_PER_HOUR[event]:
                 self.dropped += 1
                 return {"sent": 0, "failed": [], "why": "%s limit" % event}
-        out = self._deliver(text, now)
+        out = self._deliver(text, now, event)
         if out["sent"] and budget is not None:
             budget.append(now)
         if out["sent"] and k is not None:
@@ -96,26 +107,45 @@ class Notifier:
 
     def test(self, text: str) -> Dict[str, Any]:
         """A test message to every target, whatever the event switches say."""
-        return self._deliver(text, self._clock())
+        return self._deliver(text, self._clock(), "test")
 
-    def _deliver(self, text: str, now: float) -> Dict[str, Any]:
+    def _deliver(self, text: str, now: float, event: str = "") -> Dict[str, Any]:
         if not self.targets:
             return {"sent": 0, "failed": [], "why": "no targets"}
+        mesh = [t for t in self.targets if not is_webhook(t)]
+        hooks = [t for t in self.targets if is_webhook(t)]
         while self._recent and now - self._recent[0] >= 3600:
             self._recent.popleft()
-        if len(self._recent) + len(self.targets) > self.max_per_hour:
+        if mesh and len(self._recent) + len(mesh) > self.max_per_hour:
             self.dropped += 1
-            return {"sent": 0, "failed": [], "why": "hourly cap"}
+            if not hooks:
+                return {"sent": 0, "failed": [], "why": "hourly cap"}
+            mesh = []
         text = clamp_bytes(text)
-        sent, failed = 0, []
-        for t in self.targets:
+        sent, failed, frames = 0, [], 0
+        for t in mesh:
             why = self._send(t, text)
             if why is None:
                 sent += 1
+                frames += 1
             else:
                 failed.append("%s: %s" % (target_label(t), why))
+        for t in hooks:
+            q = self._wh_recent.setdefault(str(t.get("url") or ""), deque())
+            while q and now - q[0] >= 3600:
+                q.popleft()
+            if len(q) >= WEBHOOK_PER_HOUR:
+                failed.append("%s: webhook hourly cap" % target_label(t))
+                continue
+            why = self._send(dict(t, event=event), text)
+            if why is None:
+                sent += 1
+                q.append(now)
+            else:
+                failed.append("%s: %s" % (target_label(t), why))
+        if frames:
+            self._recent.extend([now] * frames)
         if sent:
-            self._recent.extend([now] * sent)
             self.sent += 1
         out: Dict[str, Any] = {"sent": sent, "failed": failed}
         if not sent:

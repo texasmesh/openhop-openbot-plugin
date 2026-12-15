@@ -44,6 +44,7 @@ from .engine.schedule import Schedule
 from .engine.templates import clamp_bytes, render
 from .engine.moderation import sender_key
 from .engine.notify import Notifier
+from .services.webhook import WebhookWorker
 from .engine.usage import (
     parse_window,
     skip_category,
@@ -189,6 +190,8 @@ class Hub:
 
         self.notifier = Notifier(self._send_notify)
         self.notifier.configure(self.cfg.get("notify") or {})
+        self.webhooks = WebhookWorker()
+        self.webhooks.configure(self.notifier.targets)
         self.notify_state_path = data_dir / "notify_state.json"
         self.notify_state: Dict[str, Any] = self._load_notify_state()
         self.update_info: Dict[str, Any] = {"running": __version__, "latest": None, "url": None,
@@ -284,6 +287,7 @@ class Hub:
             self.engine.cfg = cfg
             self._apply_privacy()
             self.notifier.configure(cfg.get("notify") or {})
+            self.webhooks.configure(self.notifier.targets)
             new = [p for p in problems if p not in old_problems]
             if new:
                 # A count, never the text: a problem can quote config the operator
@@ -546,6 +550,7 @@ class Hub:
             asyncio.create_task(self._update_loop(), name="update-check"),
             asyncio.create_task(self._discovery_loop(), name="channel-discovery"),
             asyncio.create_task(self._status_loop(), name="openbot-status"),
+            asyncio.create_task(self.webhooks.run(), name="webhooks"),
         ]
         try:
             await self._stop.wait()
@@ -1630,6 +1635,8 @@ class Hub:
         return out
 
     def _send_notify(self, target: Dict[str, Any], text: str) -> Optional[str]:
+        if target.get("kind") == "webhook":      # off the air: sent even while turned off
+            return self.webhooks.enqueue(target, text, str(target.get("event") or ""))
         if not self.active:
             return "the bot is turned off"
         if target.get("kind") == "dm":
@@ -2011,7 +2018,8 @@ class Hub:
             "auto_bans": self.store.auto_bans(),
             "update": dict(self.update_info),
             "contacts": list(self._contacts_list),
-            "notify": {"sent": self.notifier.sent, "dropped": self.notifier.dropped},
+            "notify": {"sent": self.notifier.sent, "dropped": self.notifier.dropped,
+                       "webhooks": self.webhooks.summary()},
             "tx": {"airtime_hour_s": round(self.etiquette.used(time.time()), 1),
                    "budget_s": self.etiquette.tx_airtime_s_per_hour,
                    **self._budget_runtime(),
