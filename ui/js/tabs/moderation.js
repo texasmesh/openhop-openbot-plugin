@@ -121,16 +121,16 @@ function tabModeration() {
   const active = h('div');
   const refresh = () => {
     const bans = (rt && rt.auto_bans) || [];
-    paint(active, rtState + JSON.stringify(bans), () => active.replaceChildren(bans.length ? h('div', { class: 'tablewrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, ['Sender', 'Since', 'Until', 'Why', ''].map((t) => h('th', { text: t })))),
+    paint(active, rtState + JSON.stringify(bans), () => active.replaceChildren(bans.length ? sortWrap(h('div', { class: 'tablewrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, [['Sender'], ['Since', 'date'], ['Until', 'date', 'asc'], ['Why'], ['', 'none']].map(([t, ty, d]) => h('th', { text: t, 'data-sort': ty || null, 'data-sort-default': d || null })))),
       h('tbody', {}, bans.map((b) => {
         const lift = h('button', { type: 'button', class: 'sm', text: 'Lift', 'aria-label': 'Lift the ban on ' + b.sender, onclick: async () => {
           const r = await busyWhile(lift, runAction('unban', { sender: b.sender }));
           if (r && r.result && r.result.ok !== false) toast(r.result.lifted ? 'Lifted the ban on ' + b.sender + '.' : b.sender + ' was not banned.');
         } });
-        return h('tr', {}, h('td', { class: 'mono', text: b.sender }), h('td', { text: ago(b.since) }),
-          h('td', { text: new Date(b.until * 1000).toLocaleString() }), h('td', { class: 'muted', text: b.reason || '' }), h('td', {}, lift));
-      }))))
+        return h('tr', {}, h('td', { class: 'mono', text: b.sender }), h('td', { 'data-v': b.since, text: ago(b.since) }),
+          h('td', { 'data-v': b.until, text: new Date(b.until * 1000).toLocaleString() }), h('td', { class: 'muted', text: b.reason || '' }), h('td', {}, lift));
+      })))), 'bans')
       : emptyState('Nobody is banned automatically right now', rtState === 'ok' ? 'Senders the bot bans for hitting the limits show up here.' : 'Shown once the bot is running.')));
   };
   refresh();

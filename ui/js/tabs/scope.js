@@ -206,19 +206,19 @@ function tabScope() {
     const tips = { 'Heard here': 'Packets this radio heard in the region over the last 7 days. Verified: at least 3 separate packets, more than chance could explain.',
       'CoreScope (7 days)': 'Packets CoreScope\'s observers matched to the region, and how many repeaters say they carry it.' };
     const body = list.map((r) => h('tr', { class: r.used ? '' : 'off' },
-      h('td', { class: 'c-check c-use' }, box(r.used, 'Use ' + r.name, 'use:' + r.name, (on) => setUse(r.name, on))),
+      h('td', { class: 'c-check c-use', 'data-v': r.used ? 1 : 0 }, box(r.used, 'Use ' + r.name, 'use:' + r.name, (on) => setUse(r.name, on))),
       h('th', { scope: 'row', class: 'mono rg-name' }, r.name,
         r.answered && !r.usedAnyCase ? h('span', { class: 'sub warn-text', text: 'Never matches: tick Use' }) : null),
-      h('td', { class: 'c-heard', 'data-label': 'Heard here' }, heardCell(r)),
-      csOn ? h('td', { class: 'c-cs', 'data-label': 'CoreScope' }, csCell(r, csOn)) : null,
-      only ? h('td', { class: 'c-check c-ans', 'data-label': 'Answer' }, box(r.answered, 'Answer in ' + r.name, 'ans:' + r.name, (on) => setAnswer(r.name, on),
+      h('td', { class: 'c-heard', 'data-label': 'Heard here', 'data-v': r.heard ? r.heard.packets : '' }, heardCell(r)),
+      csOn ? h('td', { class: 'c-cs', 'data-label': 'CoreScope', 'data-v': r.cs ? r.cs.packets : '' }, csCell(r, csOn)) : null,
+      only ? h('td', { class: 'c-check c-ans', 'data-label': 'Answer', 'data-v': r.answered ? 1 : 0 }, box(r.answered, 'Answer in ' + r.name, 'ans:' + r.name, (on) => setAnswer(r.name, on),
         { disabled: !r.usedAnyCase && !r.answered, title: !r.usedAnyCase ? 'Tick Use first: the bot cannot tell when a message is in this region.' : null })) : null));
     if (only && (!f || 'no region'.includes(f) || f === '*')) {
       body.push(h('tr', { class: 'special' },
         h('td', { class: 'c-check c-use' }),
-        h('th', { scope: 'row' }, h('span', { class: 'mono', text: '*' }), ' no region', h('span', { class: 'sub', text: 'A plain flood, which every repeater forwards' })),
+        h('th', { scope: 'row', 'data-v': '' }, h('span', { class: 'mono', text: '*' }), ' no region', h('span', { class: 'sub', text: 'A plain flood, which every repeater forwards' })),
         h('td', { class: 'muted c-heard', text: '-' }), csOn ? h('td', { class: 'muted c-cs', text: '-' }) : null,
-        h('td', { class: 'c-check c-ans', 'data-label': 'Answer' }, box(s.regions.includes('*'), 'Answer messages with no region', 'ans:*', (on) => setAnswer('*', on)))));
+        h('td', { class: 'c-check c-ans', 'data-label': 'Answer', 'data-v': s.regions.includes('*') ? 1 : 0 }, box(s.regions.includes('*'), 'Answer messages with no region', 'ans:*', (on) => setAnswer('*', on)))));
     }
 
     let table = null;
@@ -227,9 +227,10 @@ function tabScope() {
     if (!body.length) {
       if (all.length) table = h('p', { class: 'muted pad-s', text: 'No region matches "' + scopeUI.filter + '".' });
     } else {
-      table = h('div', { class: 'tablewrap' }, h('table', { class: 'rg-table' + (only ? ' with-answer' : '') },
-        h('thead', {}, h('tr', {}, head.map((t) => h('th', { scope: 'col', class: t === 'Use' || t === 'Answer' ? 'c-check' : '', title: tips[t] || null, text: t })))),
-        h('tbody', {}, body)));
+      table = sortWrap(h('div', { class: 'tablewrap' }, h('table', { class: 'rg-table' + (only ? ' with-answer' : '') },
+        h('thead', {}, h('tr', {}, head.map((t) => h('th', { scope: 'col', class: t === 'Use' || t === 'Answer' ? 'c-check' : '', title: tips[t] || null,
+          'data-sort': t === 'Region' ? 'text' : 'num', text: t })))),
+        h('tbody', {}, body))), 'regions');
     }
     const more = hidden || scopeUI.showAll
       ? h('button', { type: 'button', class: 'link', 'data-k': 'more', text: scopeUI.showAll ? 'Show fewer' : 'Show ' + plural(hidden, 'more region'), onclick: () => { scopeUI.showAll = !scopeUI.showAll; drawRegions(true); } })

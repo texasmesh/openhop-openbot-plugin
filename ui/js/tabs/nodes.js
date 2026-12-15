@@ -1,9 +1,10 @@
 'use strict';
 /* Every node the bot knows, searched and sorted by the bot (store.search_nodes),
- * a page at a time. */
+ * a page at a time. Sorting is the shared sortable.js in server mode: a choice asks the bot for page 1. */
 const NODES = { q: '', type: '', sort: 'last', desc: true, offset: 0, data: null, loading: false, err: '' };
-const NODE_COLS = [['name', 'Name'], ['type', 'Type'], ['last', 'Last heard'], ['first', 'First heard'],
-  ['hops', 'Hops', 'num'], ['snr', 'SNR', 'num'], ['adverts', 'Adverts', 'num'], [null, 'Position']];
+// [sort name the bot accepts, label, sortable.js type, first direction, th class]
+const NODE_COLS = [['name', 'Name', 'text', 'asc'], ['type', 'Type', 'text', 'asc'], ['last', 'Last heard', 'date', 'desc'], ['first', 'First heard', 'date', 'asc'],
+  ['hops', 'Hops', 'num', 'asc', 'num'], ['snr', 'SNR', 'num', 'asc', 'num'], ['adverts', 'Adverts', 'num', 'desc', 'num'], [null, 'Position', 'none']];
 const nodeTime = (t) => (t ? new Date(t * 1000).toLocaleString() : '');
 function tabNodes() {
   const body = h('div', { class: 'stack' });
@@ -27,9 +28,10 @@ function tabNodes() {
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(search, 500); });
   q.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') search(); });
   typeSel.addEventListener('change', () => { NODES.type = typeSel.value; NODES.offset = 0; load(); });
-  const sortBy = (key) => () => {
-    if (NODES.sort === key) NODES.desc = !NODES.desc;
-    else { NODES.sort = key; NODES.desc = key === 'last' || key === 'adverts'; }
+  // sortable.js calls this with a column index, or null for "As listed" (the bot's default order).
+  const sortBy = (col, dir) => {
+    if (col == null) { NODES.sort = 'last'; NODES.desc = true; }
+    else { NODES.sort = NODE_COLS[col][0]; NODES.desc = dir === 'desc'; }
     NODES.offset = 0; load();
   };
   const pagerBtns = (d, to) => [
@@ -61,15 +63,13 @@ function tabNodes() {
     const paged = d && d.total > d.limit;
     summary.textContent = NODES.loading ? 'Searching…' : d && d.total ? 'Showing ' + from + '–' + to + ' of ' + d.total.toLocaleString() : '';
     topPager.replaceChildren(...(paged ? pagerBtns(d, to) : []));
-    const head = h('tr', {}, NODE_COLS.map(([key, label, cls]) => {
-      const on = key && NODES.sort === key;
-      return h('th', { class: cls || '', 'aria-sort': on ? (NODES.desc ? 'descending' : 'ascending') : null },
-        key ? h('button', { type: 'button', class: 'th-sort' + (on ? ' on' : ''), onclick: sortBy(key), text: label + (on ? (NODES.desc ? ' ▼' : ' ▲') : '') }) : label);
-    }));
+    const head = h('tr', {}, NODE_COLS.map(([, label, type, first, cls]) => h('th', { class: cls || '', 'data-sort': type, 'data-sort-default': first, text: label })));
     const filtered = NODES.q || NODES.type;
-    let main;
-    if (rows.length) main = h('div', { class: 'card nodes-card' }, h('div', { class: 'tablewrap nodes-wrap' + (NODES.loading ? ' busy' : '') },
-      h('table', { class: 'nodes-table' }, h('thead', {}, head), h('tbody', {}, rows.map(nodeRow)))));
+    let main, table = null;
+    if (rows.length) {
+      table = h('table', { class: 'nodes-table' }, h('thead', {}, head), h('tbody', {}, rows.map(nodeRow)));
+      main = h('div', { class: 'card nodes-card' }, h('div', { class: 'tablewrap nodes-wrap' + (NODES.loading ? ' busy' : '') }, table));
+    }
     else if (d && !NODES.loading) main = filtered
       ? emptyState('No nodes match', 'Nothing heard matches that search. Check the spelling, or try the first few characters of a key.',
         h('button', { type: 'button', text: 'Clear search', onclick: () => { q.value = ''; NODES.q = ''; NODES.type = ''; NODES.offset = 0; load(); } }))
@@ -79,6 +79,8 @@ function tabNodes() {
       NODES.err ? h('div', { class: 'card usage-msg bad row', role: 'alert' }, h('span', { class: 'grow', text: NODES.err }), h('button', { type: 'button', class: 'sm', text: 'Retry', onclick: load })) : null,
       main,
       paged && rows.length ? h('div', { class: 'row end nodes-pager' }, ...pagerBtns(d, to)) : null].filter(Boolean));
+    // after the swap, so sortable.js can put keyboard focus back on the header the user pressed
+    if (table) makeSortable(table, 'nodes', { server: sortBy, initial: { col: NODE_COLS.findIndex((c) => c[0] === NODES.sort), dir: NODES.desc ? 'desc' : 'asc' } });
   };
   paint();
   load();
