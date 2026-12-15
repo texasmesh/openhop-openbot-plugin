@@ -867,7 +867,8 @@ comes back as the action's error.
                               "kind": "county", "nodes": 12, "own": true}],
              "suggest_job": {"state": "idle", "done": 0, "total": 0, "error": null}},
   "satellites": {"cached": [{"number": 25544, "name": "ISS (ZARYA)", "epoch": 1797337327.5,
-                             "fetched": 1797340000, "status": "fresh"}]},
+                             "fetched": 1797340000, "status": "fresh"}],
+                 "builtin": {"iss": 25544, "so50": 27607}},
   "mailbox": {"processed": ["c-..."], "results": {"c-...": {"ok": true}}}
 }
 ```
@@ -908,7 +909,8 @@ waited for quiet air since start. `activity` holds the newest 100 entries, newes
 recently asked about first: `epoch` is when the elements were valid (null when
 CelesTrak had none), `fetched` when they were fetched, and `status` is
 `fresh`, `stale` (refresh overdue, or elements over 14 days old, which are
-not used) or `none` (CelesTrak has no such object).
+not used) or `none` (CelesTrak has no such object). `satellites.builtin` is the
+built-in short names (name: NORAD number), for the page to list.
 
 `alerts` is the weather alerts state. `configured` is `enabled` with a channel
 and at least one zone. `checked_at` is the last attempt and `ok_at` the last

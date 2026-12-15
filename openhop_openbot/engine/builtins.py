@@ -412,9 +412,20 @@ def _sender_pos(ctx: Dict[str, Any]):
     return None
 
 
+def _node_pos(ctx: Dict[str, Any]):
+    """This node's position: the configured one (read now, so a change on the
+    page applies without reconnecting), else the radio's."""
+    node = (ctx.get("cfg") or {}).get("node") or {}
+    lat, lon = node.get("latitude"), node.get("longitude")
+    if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) \
+            and not isinstance(lat, bool) and not isinstance(lon, bool):
+        return float(lat), float(lon)
+    return ctx.get("self_pos")
+
+
 def sat_reply(ctx: Dict[str, Any], text: str) -> str:
     """`!sat iss`, `!sat so-50 Karlsruhe`, `!sat 25544 32.9,-97.3`: the next
-    passes of a satellite over a place, else the sender's advertised position,
+    pass of a satellite over a place, else the sender's advertised position,
     else this node. Predicted here (services/satellites.py); only the NORAD
     number goes to CelesTrak."""
     from ..services import satellites as sats
@@ -449,7 +460,7 @@ def sat_reply(ctx: Dict[str, Any], text: str) -> str:
     else:
         pos, where = _sender_pos(ctx), "you"
         if pos is None:
-            pos, where = ctx.get("self_pos"), ctx.get("gateway") or "this node"
+            pos, where = _node_pos(ctx), ctx.get("gateway") or "this node"
         if pos is None:
             return "no location: add a place, e.g. !sat iss 76131"
 
@@ -469,7 +480,8 @@ def sat_reply(ctx: Dict[str, Any], text: str) -> str:
             return sats.format_geo(name, where, az, alt)
         hours = float(scfg.get("hours") or 48)
         min_el = float(scfg.get("min_elevation_deg", 10))
-        passes = sats.predict_passes(orbit, pos[0], pos[1], 0.0, now, hours, min_el)
+        # Only the next pass: one packet on air (the operator's choice, 2.8.0)
+        passes = sats.predict_passes(orbit, pos[0], pos[1], 0.0, now, hours, min_el, limit=1)
     except sats.OrbitError:
         return "no orbit data for %d" % number
     return sats.format_passes(name, where, passes, ctx.get("tz") or "UTC", limit, min_el, hours)
@@ -800,7 +812,7 @@ HELP = {
     "forecast": "{forecast PLACE}: Open-Meteo forecast for a postal code, city or lat,lon"
                 " anywhere (!wx 76131, !wx Karlsruhe)",
     "wx": "Alias of {forecast}",
-    "satpass": "{satpass NAME [PLACE]}: next passes of a satellite (ISS, SO-50, a NORAD"
+    "satpass": "{satpass NAME [PLACE]}: the next pass of a satellite (ISS, SO-50, a NORAD"
                " number) over a place, else the sender's advertised position, else this node"
                " (!sat iss, !sat so-50 76131)",
     "sat": "Alias of {satpass}",

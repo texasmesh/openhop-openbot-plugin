@@ -155,8 +155,7 @@ def test_no_location_anywhere():
 
 def test_node_position_and_name():
     out = sat("iss", self_pos=(32.9, -97.3), gateway="Hilltop")
-    assert out.startswith("ISS for Hilltop: Tue 19:03 NW>SE 57° 11m")
-    assert len(out.encode()) <= 99
+    assert out == "ISS for Hilltop: Tue 19:03 NW>SE 57° 11m"       # the next pass only
 
 
 def test_sender_advert_beats_node():
@@ -273,7 +272,9 @@ def test_runtime_lists_the_cache(hub):
     hub.satellites._fetch = lambda url, timeout: [ISS]
     hub.satellites._now = lambda: START
     hub.satellites.get(25544)
-    rows = hub.runtime_payload()["satellites"]["cached"]
+    rt = hub.runtime_payload()["satellites"]
+    assert rt["builtin"]["iss"] == 25544 and rt["builtin"]["so50"] == 27607
+    rows = rt["cached"]
     assert [(r["number"], r["name"], r["status"]) for r in rows] == \
         [(25544, "ISS (ZARYA)", "fresh")]
 
@@ -291,3 +292,19 @@ async def test_sat_test_usage_and_limits(hub):
     assert (await hub.execute("sat_test", {"text": ""}))["reply"] == S.SAT_USAGE
     with pytest.raises(ValueError):
         await hub.execute("sat_test", {"text": "x" * 81})
+
+
+def test_legacy_configs_get_sat_off(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"limits": {"tx_gap_s": 3}}))           # no command list
+    assert next(c for c in load(p)[0]["commands"] if c["id"] == "sat")["enabled"] is False
+    p.write_text(json.dumps({"commands": [{"id": "ping", "trigger": "!ping", "reply": "x"}]}))
+    assert next(c for c in load(p)[0]["commands"] if c["id"] == "sat")["enabled"] is False
+
+
+def test_configured_position_beats_radio_and_needs_no_connect():
+    c, _ = ctx(self_pos=None)
+    c["cfg"] = dict(c["cfg"], node=dict(c["cfg"]["node"], latitude=49.0, longitude=8.4))
+    assert BUILTINS["satpass"](c, "iss").startswith("ISS for openbot: Wed 04:00 ")
+    c["self_pos"] = (32.9, -97.3)
+    assert BUILTINS["satpass"](c, "iss").startswith("ISS for openbot: Wed 04:00 ")

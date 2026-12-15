@@ -32,6 +32,7 @@ const DEFAULTS = {
   commands: [], announcements: [],
   weather: { units: 'auto', default_country: 'us', contact: '',
     alerts: { enabled: false, channel: '', region: '', zones: [], severities: ['Extreme', 'Severe'], max_per_hour: 4, include_own_position: true } },
+  satellites: { min_elevation_deg: 10, hours: 48, aliases: {} },
   corescope: { enabled: false, base_url: '', regions: true, shortener: 'v.gd', shortener_url: '', shortener_key: '', mpath_wait_s: 30 },
   discovery: { enabled: true, admins: [], names: [], corescope: true },
   updates: { auto: false },
@@ -74,7 +75,8 @@ const NAV = [
     ['notify', 'Notifications', 'Have the bot tell you when something needs you.']]],
   ['Services', [
     ['corescope', 'CoreScope', 'Map links, !mpath and region lists from a CoreScope analyzer.'],
-    ['weather', 'Weather', 'How !wx looks places up and which units it answers in.']]],
+    ['weather', 'Weather', 'How !wx looks places up and which units it answers in.'],
+    ['satellites', 'Satellites', 'Which satellites !sat knows and how it predicts their passes.']]],
   ['System', [
     ['node', 'Node & companion', 'The bot as a node: its name, position, radio link and updates.'],
     ['advanced', 'Advanced', 'Sending limits, backups, logging and the raw configuration.'],
@@ -236,7 +238,7 @@ function showAuth(on, err) {
 const BASELINE_COMMANDS = ['path', 'ping', 'mpath', 'seen', 'whois', 'stats', 'wx', 'help', 'about', 'region', 'me'];
 /* Shipped commands that were off before 2.4.0; since then every one ships off.
  * Configs from before then keep the old states (config.load, offer_new_commands). */
-const OFF_BEFORE_2_4 = ['wx', 'alerts'];
+const OFF_BEFORE_2_4 = ['wx', 'alerts', 'sat'];
 const pre24 = (c) => Object.assign(clone(c), { enabled: !OFF_BEFORE_2_4.includes(c.id) });
 let newCommands = [];    // triggers added by offerNewCommands on the last load
 function offerNewCommands(out, saved, dflt) {
@@ -406,6 +408,15 @@ function validate() {
   if (c.notify.max_per_hour < meshN) e.push('Notifications per hour must be at least the number of channel and DM targets (' + meshN + '): each notification goes to all of them');
   const md = c.privacy.message_text_days;
   if (typeof md !== 'number' || !Number.isInteger(md) || md < 0 || md > 30) e.push('Message text days must be a whole number from 0 to 30');
+  const sa = c.satellites || {};
+  num(sa.min_elevation_deg, 'Lowest peak (Satellites)', 0, 60, true);
+  num(sa.hours, 'Look ahead (Satellites)', 6, 72, true);
+  const al2 = Object.entries(sa.aliases || {});
+  if (al2.length > 50) e.push('Short names: at most 50 (you have ' + al2.length + ')');
+  al2.forEach(([k, v]) => {
+    if (!/^[a-z0-9]{1,24}$/.test(k)) e.push('Short name "' + k + '": use letters and digits, at most 24');
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 1 || v > 999999999) e.push('Short name "' + k + '": the NORAD number must be a whole number from 1 to 999999999');
+  });
   if (c.weather.default_country && !/^[A-Za-z]{2}$/.test(c.weather.default_country)) e.push('Default country must be a 2-letter code such as us, gb or de');
   const al = c.weather.alerts;
   if (al) {
@@ -436,7 +447,7 @@ function validSchedule(s) {
 function changed(cb) { if (cb) cb(); chrome(); }
 
 /* Which page a top-level config key is edited on (limits is split by key). */
-const KEY_TAB = { commands: 'commands', commands_offered: 'commands', announcements: 'announce', weather: 'weather', scope: 'scope', regions: 'scope', nudges: 'scope',
+const KEY_TAB = { commands: 'commands', commands_offered: 'commands', announcements: 'announce', weather: 'weather', satellites: 'satellites', scope: 'scope', regions: 'scope', nudges: 'scope',
   channels: 'channels', join: 'channels', discovery: 'channels', corescope: 'corescope', bans: 'moderation', admins: 'moderation', auto_ban: 'moderation',
   notify: 'notify', privacy: 'moderation', node: 'node', companion: 'node', updates: 'node', setup: 'node', active: 'status', log_level: 'advanced', limits: 'advanced' };
 const LIMIT_TAB = { user_cooldown_s: 'moderation', user_max_requests: 'moderation', user_window_s: 'moderation', reply_in_request_region: 'scope' };
@@ -458,7 +469,7 @@ function dirtyTabs() {
 /* The page a validate() message belongs to, from how the message starts. */
 const ERR_TAB = [[/^Command /, 'commands'], [/^Announcement /, 'announce'], [/^(Channel |Channels: |Also join)/, 'channels'],
   [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Message text|Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
-  [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener|!mpath)/, 'corescope'], [/^(Default country|Weather alerts)/, 'weather'],
+  [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener|!mpath)/, 'corescope'], [/^(Default country|Weather alerts)/, 'weather'], [/^(Satellite|Short name|Lowest peak|Look ahead)/, 'satellites'],
   [/^(Companion port|path_hash_bytes|Preamble|Latitude|Longitude)/, 'node']];
 const errTab = (msg) => (ERR_TAB.find(([re]) => re.test(msg)) || [0, 'advanced'])[1];
 

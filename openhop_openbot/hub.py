@@ -80,7 +80,7 @@ from .mesh.txqueue import EXTRA_GAP_S, TxJob, TxQueue
 from .services.geocode import Geocoder
 from .services.nws import NWS, UGC_RE, NWSError, cell, clean, in_us
 from .services.openmeteo import OpenMeteo
-from .services.satellites import SatelliteCatalog
+from .services.satellites import BUILTIN_ALIASES, SatelliteCatalog
 from .services.corescope import CoreScope, CoreScopeError, region_name
 from .services.github import GitHubError, latest_release, newer, repository
 from .services.selfupdate import PluginManager, UpdateError, fetch_verified, manager_socket
@@ -2721,7 +2721,8 @@ class Hub:
                    "yielded": self.etiquette.yielded, "capped": self.etiquette.capped,
                    "quiet_waits": self.etiquette.quiet_waits},
             "alerts": self._alerts_runtime(),
-            "satellites": {"cached": self.satellites.snapshot()},
+            "satellites": {"cached": self.satellites.snapshot(),
+                           "builtin": dict(BUILTIN_ALIASES)},
             "mailbox": {"processed": list(self.mailbox_done),
                         "results": copy.deepcopy(self.mailbox_results)},
         }
