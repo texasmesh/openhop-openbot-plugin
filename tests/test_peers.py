@@ -207,7 +207,7 @@ def test_a_stale_peer_counts_as_using_its_fair_share():
     assert s.peers == 2 and s.borrowable_s == pytest.approx(72 - 24 - 5)
 
 
-@pytest.mark.parametrize("row", [_row(10, hops=4), _row(10, hops=None),
+@pytest.mark.parametrize("row", [_row(10, hops=11), _row(10, hops=None),
                                  _row(10, active=False), _row(10, age_s=7 * 3600)])
 def test_distant_inactive_and_old_peers_do_not_share(row):
     from openhop_openbot.engine.peers import share
@@ -236,7 +236,7 @@ async def test_a_nearby_bot_shares_the_budget(hub):
 
 
 async def test_a_distant_bot_does_not_share_the_budget(hub):
-    await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=30), 6.0, 5)
+    await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=30), 6.0, 11)
     assert hub._budget_runtime()["peers_sharing"] == 0
 
 
@@ -337,7 +337,7 @@ def test_who_votes():
     from openhop_openbot.engine.peers import agreed
     rows = [_voter(0, 0.0),                     # not sharing: no vote
             _voter(None, None),                 # 2.2.0: no vote
-            _voter(10, 0.0, hops=5),            # too far
+            _voter(10, 0.0, hops=11),           # too far
             _voter(10, 0.0, age_s=7 * 3600),    # gone quiet
             _voter(10, 0.0, active=False)]      # turned off
     a = agreed(rows, 72, 0.25, NOW)
@@ -434,3 +434,9 @@ def test_the_reason_says_when_the_floor_was_voted(hub):
     hub.etiquette.set_agreed(Agreed(72.0, 0.1, 3))
     hub.etiquette.congestion = lambda: (0.5, 0.25)
     assert "busy-mesh floor 10%, the median of 3 OpenBots' settings" in hub._budget_reason()
+
+
+def test_bots_up_to_ten_hops_share():
+    from openhop_openbot.engine.peers import share
+    assert share([_row(0, hops=10)], 72, NOW).peers == 1
+    assert share([_row(0, hops=11)], 72, NOW).peers == 0
