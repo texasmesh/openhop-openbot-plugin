@@ -4,6 +4,22 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.5.1
+
+### Fixed
+
+- **Update now works after installing from a wheel or through openCatalog.**
+  openHop doesn't record where a plugin came from when it's installed that
+  way, so its updater showed **Unavailable** and asked for a hand edit of
+  `state.json`. The page now hands the update to OpenBot itself: it downloads
+  the release from GitHub, checks its SHA-256 against the one published with
+  it, installs it through openHop and restarts. **Check again** works the same
+  way. Only one update runs at a time, and never an older version.
+- **Choosing the channels each command answers on is easy to find again.**
+  Each command now has a checkbox for every channel the bot is on, at the top
+  of its settings, and every row in the list says where it answers ("on #bot,
+  #lhtx", or "on the bot's channels" when none are ticked).
+
 ## 2.5.0
 
 ### Changed

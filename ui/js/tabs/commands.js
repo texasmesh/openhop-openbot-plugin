@@ -138,16 +138,35 @@ function tabCommands() {
     return { channel: ch, region: ch === 'dm' ? '' : (rw[0] || regionNames()[0] || '*') };
   }
 
+  // Channels a command can be ticked for: the radio's slots, then the configured list, then joined hashtags.
+  function channelOptions(m) {
+    const prot = (n) => isProtected(n);
+    const out = [];
+    const add = (n) => { if (n && !out.includes(n) && !prot(n)) out.push(n); };
+    ((rt && rt.channels) || []).forEach((c) => { if (c && c.idx !== 0 && c.ok !== false) add(c.name); });
+    (cfg.channels || []).forEach((c) => add(c.name));
+    (cfg.join || []).forEach(add);
+    const extra = (m.channels || []).filter((n) => !out.includes(n));
+    return { out, extra };
+  }
+  function scopeText(m) {
+    if (m.id === ALWAYS_ON) return 'on #openbot only';
+    let t = (m.channels || []).length ? 'on ' + m.channels.join(', ') : 'on the bot\'s channels';
+    if (m.dm === true) t += ', DMs'; else if (m.dm === false) t += ', no DMs';
+    return t;
+  }
+
   function cmdRow(m, i) {
     const trigEl = h('span', { class: 'cmd-trig mono' });
     const descEl = h('span', { class: 'cmd-desc' });
     const useEl = h('span', { class: 'cmd-use' });
+    const scopeEl = h('span', { class: 'cmd-scope' });
     const sw = switchIn('', m, 'enabled', { missingOn: true, onchange: () => { upd(); count(); } });
     const swIn = sw.querySelector('input');
     // !openbots always answers on #openbot, and nowhere else (the bot enforces it)
     const locked = m.id === ALWAYS_ON;
     if (locked) { swIn.checked = true; swIn.disabled = true; sw.title = 'Always on in #openbot, where OpenBots find each other'; }
-    const sum = h('summary', {}, sw, trigEl, descEl, useEl);
+    const sum = h('summary', {}, sw, trigEl, descEl, scopeEl, useEl);
     const d = h('details', { class: 'cmd' }, sum);
     function upd() {
       d.classList.toggle('off', !isOn(m));
@@ -155,6 +174,7 @@ function tabCommands() {
       descEl.textContent = (m.description || '') + (locked ? ' (always on, in #openbot only)' : '');
       swIn.setAttribute('aria-label', 'Answer ' + (m.trigger || m.id || 'this command'));
       useEl.textContent = usageText(m);
+      scopeEl.textContent = scopeText(m); scopeEl.title = scopeText(m);
     }
     if (openCmds.has(m)) d.open = true;
     d.addEventListener('toggle', () => { d.open ? openCmds.add(m) : openCmds.delete(m); });
@@ -194,6 +214,35 @@ function tabCommands() {
     const yl = sel(m, 'yield', [['', 'Default (' + (OWN_VIEW.has(m.id) ? 'no' : 'yes') + ')'], ['true', 'Yes, stand down'], ['false', 'No, always answer']],
       { map: (v) => (v === '' ? null : v === 'true') });
     yl.value = m.yield == null ? '' : String(m.yield);
+    dm.addEventListener('change', upd);
+
+    // Channels: one checkbox per channel the bot can answer on. m.channels keeps option order.
+    if (!Array.isArray(m.channels)) m.channels = [];
+    const chanHint = h('small', { class: 'hint', 'aria-live': 'polite' });
+    const showChanHint = () => {
+      chanHint.textContent = m.channels.length ? 'Answers only on the ticked channels.' : 'None ticked: answers on the bot\'s channels (' + inheritChannels() + ').';
+    };
+    let chanWhere;
+    if (locked) {
+      chanWhere = h('div', { class: 'field' }, h('span', { class: 'lbl', text: 'Channels' }), h('p', { class: 'chan-fixed', text: 'Answers only on #openbot' }));
+    } else {
+      const { out, extra } = channelOptions(m);
+      const opts = [...out.map((n) => [n, n]), ...extra.map((n) => [n, n + ' (not on the radio)'])];
+      const order = opts.map(([n]) => n);
+      chanWhere = h('fieldset', { class: 'chan-set' }, h('legend', { text: 'Channels' }),
+        opts.length ? h('div', { class: 'chan-opts' }, opts.map(([n, lbl]) => {
+          const cb = h('input', { type: 'checkbox', checked: m.channels.includes(n) });
+          cb.addEventListener('change', () => {
+            const on = new Set(m.channels); cb.checked ? on.add(n) : on.delete(n);
+            const rest = m.channels.filter((x) => !order.includes(x) && on.has(x));
+            m.channels = [...order.filter((x) => on.has(x)), ...rest];
+            showChanHint(); upd(); changed();
+          });
+          return h('label', { class: 'chan-opt' }, cb, h('span', { text: lbl }));
+        })) : h('p', { class: 'hint', text: 'The bot has no channels to choose from yet.' }),
+        chanHint);
+    }
+    showChanHint();
     const mv = (delta) => () => { const j = i + delta; if (j < 0 || j >= cfg.commands.length) return; [cfg.commands[i], cfg.commands[j]] = [cfg.commands[j], cfg.commands[i]]; openCmds.add(m); changed(); renderList(); };
     const trigIn = textIn(m, 'trigger', { mono: true, ph: '!name', onchange: () => { upd(); updTrig(); } });
 
@@ -201,6 +250,11 @@ function tabCommands() {
       h('div', { class: 'grid two cmd-names' },
         field('Trigger', trigIn),
         field('Description', textIn(m, 'description', { onchange: upd, ph: 'What it does, in a few words' }), 'Listed by !help.')),
+      h('div', { class: 'cmd-where' }, h('h3', { text: 'Where it answers' }), chanWhere,
+        h('div', { class: 'grid two' },
+          h('div', { class: 'field' }, h('span', { class: 'lbl', text: 'Regions (* = unscoped)' }), chips(m.regions, { suggest: () => ['*', ...regionNames()], inherit: inheritRegions, aria: 'Add region', ph: '#region or *' })),
+          locked ? h('div', { class: 'field' }, h('span', { class: 'lbl', text: 'Direct messages' }), h('p', { class: 'chan-fixed', text: 'Never' }))
+            : field('Direct messages', dm))),
       h('div', { class: 'field' }, h('label', { class: 'lbl', for: (ta.id = 'rp' + (++uid)), text: 'Reply' }), ta, needText,
         h('div', { class: 'reply-tools' }, tokenMenu(ta), cnt),
         h('small', { text: 'Counts the template text; the finished reply is capped at ' + MAX_BYTES + ' bytes on air.' })),
@@ -209,11 +263,6 @@ function tabCommands() {
           h('div', { class: 'try-in' }, trigPre, withIn), tryBtn),
         h('small', { class: 'hint', text: 'Shows what the bot would answer. Nothing is sent. The bot tests saved settings, so unsaved changes are saved first.' }),
         tryRes),
-      h('div', { class: 'cmd-where' }, h('h3', { text: 'Where it answers' }),
-        h('div', { class: 'grid three' },
-          h('div', { class: 'field' }, h('span', { class: 'lbl', text: 'Channels' }), chips(m.channels, { suggest: channelNames, inherit: inheritChannels, aria: 'Add channel', ph: 'Channel name' })),
-          h('div', { class: 'field' }, h('span', { class: 'lbl', text: 'Regions (* = unscoped)' }), chips(m.regions, { suggest: () => ['*', ...regionNames()], inherit: inheritRegions, aria: 'Add region', ph: '#region or *' })),
-          field('Direct messages', dm))),
       explain('More options', h('div', { class: 'grid two' },
         field('ID', textIn(m, 'id', { mono: true, onchange: upd }), 'Unique; used for stats and announce/test.'),
         field('Cooldown', unitIn(m, 'cooldown_s', 'seconds', { min: 0 }), 'Per requester, on every channel and region.'),

@@ -55,6 +55,7 @@ class State:
         self.config = self.data / "config.json"
         self.fixture = read_json(Path(args.fixture), {}) if args.fixture else {}
         self.update = args.update
+        self.no_repo = args.no_repo
         self.started = time.time()
         self.version = "0.0.0"
         port = int((read_json(self.config, {}).get("companion") or {}).get("port") or 5001)
@@ -73,7 +74,7 @@ class State:
         if fx:
             # Shift the fixture's clock so "3m ago" still reads "3m ago".
             shift = time.time() - float(fx.get("timestamp") or time.time())
-            for k in FROM_FIXTURE:
+            for k in FROM_FIXTURE + (("update",) if "update" in fx else ()):
                 if k in fx:
                     live[k] = json.loads(json.dumps(fx[k]))
             for ev in live.get("activity") or []:
@@ -97,7 +98,10 @@ class State:
                "repository": "zfouts/openhop-openbot-plugin", "latestVersion": self.version,
                "updateAvailable": False, "releaseTag": "v" + self.version,
                "releaseUrl": "https://github.com/zfouts/openhop-openbot-plugin/releases"}
-        if self.update:
+        if self.no_repo:   # installed from a wheel: openHop does not know the repository
+            for k in ("repository", "latestVersion", "releaseTag", "releaseUrl"):
+                out.pop(k)
+        elif self.update:
             out.update(latestVersion="9.9.0", releaseTag="v9.9.0", updateAvailable=True,
                        releaseNotes="## Added\n- A pretend release, for looking at the update "
                                     "notice.\n\n## Fixed\n- Nothing real.")
@@ -189,6 +193,9 @@ def main() -> int:
     ap.add_argument("--fixture", help="a runtime.json saved from a running repeater")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--update", action="store_true", help="pretend a newer release is out")
+    ap.add_argument("--no-repo", action="store_true",
+                    help="answer the updates call without a repository "
+                         "(a wheel or openCatalog install)")
     ap.add_argument("--no-bot", action="store_true",
                     help="serve DATA as it is, without starting the bot")
     args = ap.parse_args()

@@ -241,7 +241,14 @@ A command fires only when every check passes.
 | Hops | `scope.max_hops` | | no limit |
 
 A per-command value, when set, replaces the global one. When empty (or `null`
-for `dm`), it inherits. Channel names ignore case and the leading `#`.
+for `dm`), it inherits. On the **Commands** page, open a command: **Where it
+answers** has a checkbox for each channel the bot is on (none ticked inherits
+the bot's channels), the regions and the DM setting, and each row in the list
+says where that command answers.
+
+Channel names ignore case. A name listed without `#` also matches the hashtag
+channel (`bot` matches `#bot`), but a listed `#openbot` doesn't match a private
+channel called `openbot`.
 
 `scope.protected_channels` defaults to `["Public"]` and always wins: even if a
 command lists Public, the bot stays silent there. The shipped default scope is
@@ -903,8 +910,7 @@ release notes).
 
 **Installed with openCatalog?** Its **Installed** tab shows **Update to
 <version>** when the catalogue lists a newer release, which can lag behind
-GitHub. That works without the step below. The bot's own automatic updates
-(below) work either way too.
+GitHub. **Update now** on OpenBot's page works too (below).
 
 The check and the update are openHop's plugin updater, not code in the bot.
 The page asks openHop (`GET /api/plugins/updates`), which asks GitHub for the
@@ -942,14 +948,21 @@ Each version is tried once; a failed one is tried again an hour later. The
 card shows the last automatic update and how it went. With it off, nothing
 changes: the button above is how you update.
 
-**One-time step for a wheel or openCatalog install.** openHop only records
-which repository a plugin comes from when it installs it from its own
-catalogue. After installing by uploading the wheel, or through openCatalog
-(which installs a wheel the same way), the card says **Unavailable** and
-**Update now** is not offered. Automatic updates don't need this step: the bot
-falls back to this repository. Record the repository
-once, and mark the plugin as a local install, as root or the repeater user, on
-the repeater (inside its container if it runs in one):
+**Installed from a wheel or through openCatalog.** openHop only records which
+repository a plugin comes from when it installs it from its own catalogue, so
+after an upload, or an openCatalog install (which installs a wheel the same
+way), openHop's updater can't offer an update. From 2.5.1 the page then uses
+OpenBot's own updater instead, with no setup: the card shows the latest
+release the bot found, **Check again** asks GitHub through the bot, and
+**Update now** has the bot download the release, check its SHA-256, install it
+through openHop's plugin manager and restart: the same steps as automatic
+updates, above. Only one update runs at a time, and never to an older version.
+The bot falls back to this repository when openHop hasn't recorded one.
+
+**Optional: let openHop's updater handle it.** To use openHop's own updater
+instead, record the repository once, and mark the plugin as a local install,
+as root or the repeater user, on the repeater (inside its container if it runs
+in one):
 
 ```bash
 python3 - <<'EOF'
@@ -986,7 +999,7 @@ the configuration.
 | The Plugins page says plugins aren't available | The plugin service isn't running. On a Pi, PC or VM: `sudo systemctl enable --now openhop-plugin-manager`. On Docker or Kubernetes, check that nothing sets `OPENHOP_PLUGIN_MANAGER` to `0`. In `config.yaml`, `plugins: enabled:` must not be `false`. |
 | An install fails while downloading | The repeater can't reach the internet. It needs `github.com`, `raw.githubusercontent.com` and `pypi.org`. |
 | The bot doesn't answer at all | On **Overview**, check it's connected and turned on, and open **Logs**. Check the command is switched on under **Commands** (they all start off), and that you sent it on a channel the bot answers on, not Public. If the repeater's `repeater.mode` is `no_tx`, nothing can transmit: set it to `forward` or `monitor`. |
-| Updates card says **Unavailable** | The plugin was installed from an uploaded wheel or through openCatalog. Update from openCatalog, turn on automatic updates, or do the one-time step in [Updating](#updating). |
+| Updates card says **Unavailable** | 2.5.0 or older, installed from an uploaded wheel or through openCatalog. Update once from openCatalog, with automatic updates, or by uploading the new wheel; from 2.5.1 the card updates through OpenBot itself ([Updating](#updating)). |
 | Updates card says GitHub did not find the repository | openHop asks GitHub without signing in, so it cannot see a private repository. Update checks need the repository to be public. |
 | Check fails with `plugin not in catalogue: openhop.openbot` | openHop marked the plugin as a catalogue install during a one-click update. Set `"source": "local"` in its `state.json` (the one-time step in [Updating](#updating)), then click **Check again**. |
 | Updates card says **Check failed** | The repeater could not reach GitHub, or hit GitHub's limit of 60 unauthenticated API calls an hour (shared with openHop's own plugin checks). Wait and click **Check again**. |

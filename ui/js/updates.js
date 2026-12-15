@@ -8,6 +8,21 @@
 let upd = { state: 'idle', info: null, error: '', at: 0 }; // idle | checking | ok | error
 let run = null; // {phase: installing | restarting | done | failed, target, started, error}
 
+/* Bot mode: openHop does not know the repository (wheel or openCatalog install), so the bot
+ * updates itself. Availability then comes from rt.update, which the bot keeps current. */
+const botMode = () => upd.state === 'ok' && !(upd.info || {}).repository;
+const botUpd = () => (rt && rt.update) || {};
+const noV = (v) => String(v || '').replace(/^v/, '');
+const botLatest = () => noV(botUpd().latest) || null;
+const botAvailable = () => !!botUpd().available && !!botLatest();
+/* The bot's own update in progress for a version newer than the one running: its auto_state, or null. */
+function botBusy() {
+  const a = botUpd().auto_state;
+  if (!a || !['downloading', 'installing', 'restarting'].includes(a.state) || !a.version) return null;
+  return cmpVer(a.version, rt && rt.version) > 0 ? a : null;
+}
+let botChecking = false;
+
 const updRunning = () => !!run && run.phase !== 'failed';
 const updAvailable = () => upd.state === 'ok' && !!upd.info && !!upd.info.updateAvailable && !!upd.info.latestVersion;
 const safeUrl = (u) => (typeof u === 'string' && /^https:\/\/github\.com\//.test(u) ? u : null);
@@ -85,28 +100,81 @@ async function startUpdate() {
   updRedraw();
 }
 
+async function startBotUpdate(version) {
+  version = noV(version);
+  if (!version || updRunning()) return;
+  if (isDirty()) { toast('Save or revert your edits first: the page reloads after the update.', true); return; }
+  if (!(await confirmDialog({ title: 'Update OpenBot from ' + (runningVersion() || '?') + ' to ' + version + '?', confirm: 'Update now', body: 'OpenBot downloads v' + version + ' from GitHub, '
+    + 'checks its SHA-256 against the one published with the release, installs it through openHop and restarts. It\'s off the air for about a minute.' }))) return;
+  run = { phase: 'installing', target: version, started: Date.now() / 1000, bot: true };
+  updRedraw();
+  const fail = (error) => { run = { phase: 'failed', target: version, error, bot: true }; updRedraw(); };
+  const before = JSON.stringify(botUpd().auto_state || null); // a failure left over from an earlier try is not this one's
+  const sent = await runAction('update_now', { version }, { timeout: 30000 });
+  if (!sent || !sent.result) return fail('The bot didn\'t answer. Check that it\'s running.');
+  if (sent.result.ok === false) return fail(sent.result.error || 'The bot refused the update.');
+  updRedraw();
+  const deadline = Date.now() + 10 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await sleep(2000);
+    await fetchRuntime();
+    if (rtState === 'ok' && rt.version === version && !stale()) {
+      run.phase = 'done';
+      updRedraw();
+      await sleep(1000);
+      location.reload(); // the page itself ships in the new release
+      return;
+    }
+    const a = botUpd().auto_state;
+    if (a && a.version && noV(a.version) === version) {
+      if (a.state === 'failed' && JSON.stringify(a) !== before) return fail(a.error || 'the update failed');
+      if (a.state === 'downloading' || a.state === 'installing') run.phase = 'installing';
+      if (a.state === 'restarting') run.phase = 'restarting';
+    }
+    updRedraw();
+  }
+  fail('the bot has not reported version ' + version + ' yet. Check the plugin log on the Plugins page.');
+}
+
+async function botCheck() {
+  if (botChecking || updRunning()) return;
+  botChecking = true;
+  updRedraw();
+  const r = await runAction('update_check', {}, { timeout: 30000 });
+  botChecking = false;
+  const res = r && r.result;
+  if (res && res.ok !== false && res.update && rt) rt.update = res.update;
+  else if (r) toast(res ? 'Update check failed: ' + (res.error || 'unknown error') : 'The bot didn\'t answer. Check that it\'s running.', true);
+  upd = { ...upd, at: Date.now() / 1000 };
+  updRedraw();
+}
+
 /* One-line notice above every tab: an update is available, running, or failed. */
 function updNotice() {
   const n = $('#update');
   const secs = run && run.started ? Math.round(Date.now() / 1000 - run.started) : 0;
   const i = upd.info || {};
-  const sig = JSON.stringify([run && run.phase, run && run.error, updAvailable() && i.latestVersion, runningVersion(), run && run.phase !== 'failed' ? secs : 0]);
+  const bot = botMode();
+  const avail = bot ? botAvailable() : updAvailable();
+  const latestV = bot ? botLatest() : i.latestVersion;
+  const sig = JSON.stringify([run && run.phase, run && run.error, avail && latestV, runningVersion(), run && run.phase !== 'failed' ? secs : 0]);
   paint(n, sig, () => {
     const show = (cls, ...kids) => { n.className = 'banner update ' + cls; n.replaceChildren(...kids); n.hidden = false; };
     const elapsed = h('span', { class: 'muted', 'aria-hidden': 'true', text: ' (' + secs + ' s)' });
-    if (run && run.phase === 'installing') return show('busy', h('b', { text: 'Updating to ' + run.target + '.' }), ' openHop is downloading and installing the release; the bot is offline meanwhile.', elapsed);
+    if (run && run.phase === 'installing') return show('busy', h('b', { text: 'Updating to ' + run.target + '.' }), run.bot ? ' OpenBot is downloading the release, checking its SHA-256 and installing it; the bot is offline meanwhile.' : ' openHop is downloading and installing the release; the bot is offline meanwhile.', elapsed);
     if (run && run.phase === 'restarting') return show('busy', h('b', { text: 'Updating to ' + run.target + '.' }), ' Waiting for the bot to start the new version.', elapsed);
     if (run && run.phase === 'done') return show('ok', h('b', { text: 'Updated to ' + run.target + '.' }), ' Reloading the page.');
     if (run && run.phase === 'failed') {
+      const run0bot = !!run.bot;
       return show('bad', h('span', {}, h('b', { text: 'Update to ' + run.target + ' failed: ' }), run.error),
-        h('button', { type: 'button', class: 'sm', text: 'Try again', onclick: () => { run = null; startUpdate(); } }),
+        h('button', { type: 'button', class: 'sm', text: 'Try again', onclick: () => { const t = run.target; run = null; if (run0bot) startBotUpdate(t); else startUpdate(); } }),
         h('button', { type: 'button', class: 'sm', text: 'Dismiss', onclick: () => { run = null; updRedraw(); } }));
     }
-    if (updAvailable()) {
-      const url = safeUrl(i.releaseUrl);
-      return show('', h('span', {}, h('b', { text: 'OpenBot ' + i.latestVersion + ' is available' }), ' (running ' + (runningVersion() || '?') + ').'),
+    if (avail) {
+      const url = safeUrl(bot ? botUpd().url : i.releaseUrl);
+      return show('', h('span', {}, h('b', { text: 'OpenBot ' + latestV + ' is available' }), ' (running ' + (runningVersion() || '?') + ').'),
         url ? h('a', { href: url, target: '_blank', rel: 'noopener', text: 'Release notes' }) : null,
-        h('button', { type: 'button', class: 'sm primary', text: 'Update now', onclick: startUpdate }));
+        h('button', { type: 'button', class: 'sm primary', text: 'Update now', onclick: () => (bot ? startBotUpdate(latestV) : startUpdate()) }));
     }
     n.hidden = true;
     n.replaceChildren();
@@ -117,7 +185,12 @@ function updNotice() {
 function updSummary() {
   if (updRunning()) return ['Updating', 'warn'];
   if (upd.state === 'error') return ['Check failed', 'bad'];
-  if (upd.state === 'ok' && !(upd.info || {}).repository) return ['Unavailable', ''];
+  if (botMode()) {
+    const b = botBusy();
+    if (b) return ['Updating v' + noV(b.version), 'warn'];
+    if (botAvailable()) return ['Update available', 'warn'];
+    return botUpd().latest ? ['Up to date', 'ok'] : ['Not checked yet', ''];
+  }
   if (updAvailable()) return ['Update available', 'warn'];
   if (upd.state === 'ok' && (upd.info || {}).latestVersion) return ['Up to date', 'ok'];
   if (upd.state === 'ok') return ['No releases', ''];
@@ -132,10 +205,14 @@ function updCard(box) {
   const i = upd.info || {};
   const running = runningVersion();
   const ast = (rt && rt.update && rt.update.auto_state) || null;
-  const sig = JSON.stringify([upd, run && run.phase, running, ast]);
+  const bot = botMode();
+  const sig = JSON.stringify([upd, run && run.phase, running, ast, bot && botUpd(), botChecking]);
   paint(box, sig, () => {
-    const latest = i.latestVersion ? (i.releaseTag || 'v' + i.latestVersion) : null;
-    const url = safeUrl(i.releaseUrl);
+    const bu = botUpd(), bl = botLatest();
+    const latest = bot ? (bl ? 'v' + bl : null) : i.latestVersion ? (i.releaseTag || 'v' + i.latestVersion) : null;
+    const url = safeUrl(bot ? bu.url : i.releaseUrl);
+    const avail = bot ? botAvailable() : updAvailable();
+    const checking = bot ? botChecking : upd.state === 'checking';
     const [stText, stKind] = updSummary();
     let hint = null, notes = null;
     if (updRunning()) { /* the notice above the page says how far it got */ }
@@ -149,10 +226,10 @@ function updCard(box) {
             + 'repository looks the same as a missing one: update checks and one-click updates need a public repository.'
           : 'Could not check for updates: ' + upd.error + '.';
     }
-    else if (upd.state === 'ok' && !i.repository) {
-      hint = 'openHop does not know which GitHub repository this plugin comes from, because it was installed from an uploaded wheel '
-        + 'rather than the openHop catalogue. Add "repository": "' + REPO + '" and "source": "local" to the plugin\'s '
-        + 'state.json once (see "Updating" in docs/SETUP.md); later installs keep both.';
+    else if (bot) {
+      hint = 'Installed from a wheel or through openCatalog, so openHop doesn\'t know where OpenBot comes from. OpenBot updates itself instead: '
+        + 'it downloads the release from GitHub, checks its SHA-256 and installs it through openHop.'
+        + (bu.error ? ' Last check failed: ' + bu.error + '.' : '');
     } else if (updAvailable()) {
       if (i.releaseNotes) notes = h('div', { class: 'stack tight' }, h('h3', { text: 'What\'s new in ' + latest }), h('pre', { class: 'notes', text: i.releaseNotes }));
     } else if (upd.state === 'ok' && i.latestVersion) {
@@ -163,15 +240,15 @@ function updCard(box) {
     const auto = switchIn(null, cfg.updates, 'auto', { aria: 'Install new releases automatically',
       onchange: () => { autoHint.textContent = cfg.updates.auto === true ? AUTO_ON : AUTO_OFF; } });
     box.replaceChildren(card('Updates', { actions: pill(stText, stKind) },
-      kv([['Running', running ? 'v' + running : null], ['Latest release', latest], ['Checked', upd.at ? clock(upd.at) : null]]),
+      kv([['Running', running ? 'v' + running : null], ['Latest release', latest], ['Checked', bot ? (bu.checked_at ? clock(bu.checked_at) : null) : upd.at ? clock(upd.at) : null]]),
       hint ? h('p', { class: 'hint', text: hint }) : null,
       notes,
       h('div', { class: 'row' },
-        updAvailable() && !updRunning() ? h('button', { type: 'button', class: 'primary', text: 'Update to v' + i.latestVersion, onclick: startUpdate }) : null,
+        avail && !updRunning() && !(bot && botBusy()) ? h('button', { type: 'button', class: 'primary', text: 'Update to v' + (bot ? bl : i.latestVersion), onclick: () => (bot ? startBotUpdate(bl) : startUpdate()) }) : null,
         url ? h('a', { href: url, target: '_blank', rel: 'noopener', text: 'Release notes' }) : null,
         h('span', { class: 'grow' }),
-        h('button', { type: 'button', text: upd.state === 'checking' ? 'Checking…' : 'Check again', disabled: upd.state === 'checking' || updRunning(), onclick: () => checkUpdates(true) })),
+        h('button', { type: 'button', text: checking ? 'Checking…' : 'Check again', disabled: checking || updRunning(), onclick: () => (bot ? botCheck() : checkUpdates(true)) })),
       h('div', { class: 'upd-auto' }, setting('Install new releases automatically', autoHint, auto, { auto: true })),
-      ast ? h('p', { class: 'small ' + (ast.state === 'failed' ? 'bad' : 'muted'), text: 'Automatic update to v' + ast.version + ': ' + ast.state + (ast.error ? ' (' + ast.error + ')' : '') + (ast.at ? ', ' + ago(ast.at) : '') }) : null));
+      ast ? h('p', { class: 'small ' + (ast.state === 'failed' ? 'bad' : 'muted'), text: 'Update to v' + ast.version + ': ' + ast.state + (ast.error ? ' (' + ast.error + ')' : '') + (ast.at ? ', ' + ago(ast.at) : '') }) : null));
   });
 }
