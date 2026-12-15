@@ -167,6 +167,7 @@ class Hub:
         self._reload_config(initial=True)
 
         self.store = Store(data_dir / "openbot.db")
+        self._apply_privacy()
         self.regionwatch = RegionWatch(self.store)
         self.cs_regions_path = data_dir / "corescope_regions.json"
         self.cs_regions: Dict[str, Any] = self._load_cs_regions()
@@ -281,6 +282,7 @@ class Hub:
         logging.getLogger().setLevel(str(cfg.get("log_level") or "INFO").upper())
         if not initial:
             self.engine.cfg = cfg
+            self._apply_privacy()
             self.notifier.configure(cfg.get("notify") or {})
             new = [p for p in problems if p not in old_problems]
             if new:
@@ -320,6 +322,11 @@ class Hub:
             logger.info("config reloaded (%d commands)", len(cfg.get("commands") or []))
             self._dirty.set()
         return True
+
+    def _apply_privacy(self) -> None:
+        """How long message text is kept; the store scrubs older text at once."""
+        days = (self.cfg.get("privacy") or {}).get("message_text_days", 0)
+        self.store.set_text_retention(days)
 
     def _build_services(self) -> None:
         """Open-Meteo and Nominatim clients from `weather`, the optional
@@ -760,6 +767,7 @@ class Hub:
                 type=adv.get("contact_type", "unknown"),
                 lat=adv.get("latitude"), lon=adv.get("longitude"),
                 snr=snr, hops=len(hops), path=">".join(hops) or None, advert=True,
+                advert_ts=adv.get("timestamp"),
             )
             if hops:
                 self.store.record_chain(hops)

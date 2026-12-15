@@ -215,6 +215,7 @@ REGION_RETENTION_S = 30 * 86400
 ADDED_COLUMNS = (
     ("openbot_bots", "mesh_budget_s", "INTEGER"),
     ("openbot_bots", "floor", "REAL"),
+    ("nodes", "last_advert_ts", "INTEGER"),   # the advertiser's own clock, to count one advert once
 )
 
 
@@ -225,10 +226,16 @@ def _row(r: sqlite3.Row) -> Dict[str, Any]:
 class Store:
     def __init__(self, path: str | Path = ":memory:"):
         self._lock = threading.RLock()
+        # Days a message's text is kept; 0 keeps none. The hub sets it from the
+        # config; until then the old 7 days apply so a bare Store behaves as before.
+        self._text_days = MSG_RETENTION_S // 86400
         self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         with self._lock:
             self._db.execute("PRAGMA journal_mode=WAL")
+            # Zero deleted and overwritten content, so scrubbed message text does not
+            # linger in the file's free pages (privacy.message_text_days).
+            self._db.execute("PRAGMA secure_delete=ON")
             self._db.executescript(SCHEMA)
             for table, col, decl in ADDED_COLUMNS:
                 have = {r["name"] for r in self._db.execute("PRAGMA table_info(%s)" % table)}
@@ -262,8 +269,13 @@ class Store:
         hops: Optional[int] = None,
         path: Optional[str] = None,
         advert: bool = False,
+        advert_ts: Optional[int] = None,
     ) -> None:
         """Insert or refresh a node. Empty/None fields never erase known ones.
+
+        `advert_ts` is the advert's own timestamp, identical in every relayed copy:
+        the advert count goes up only when it differs from the last one counted.
+        `advert=True` without it counts every call.
 
         (0, 0) is "no position" in MeshCore, never a real fix.
         """
@@ -273,10 +285,12 @@ class Store:
         if lat is not None and lon is not None and abs(lat) < 1e-6 and abs(lon) < 1e-6:
             lat = lon = None
         now = int(heard or time.time())
+        if advert_ts is not None:
+            advert_ts = int(advert_ts)
         self._x(
             """INSERT INTO nodes (pubkey, name, type, lat, lon, first_heard, last_heard,
-                                  last_snr, last_hops, last_path, adverts)
-               VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                                  last_snr, last_hops, last_path, adverts, last_advert_ts)
+               VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
                ON CONFLICT (pubkey) DO UPDATE SET
                  name = CASE WHEN excluded.name <> '' THEN excluded.name ELSE nodes.name END,
                  type = CASE WHEN excluded.type <> 'unknown' THEN excluded.type
@@ -287,9 +301,13 @@ class Store:
                  last_snr = COALESCE(excluded.last_snr, nodes.last_snr),
                  last_hops = COALESCE(excluded.last_hops, nodes.last_hops),
                  last_path = COALESCE(excluded.last_path, nodes.last_path),
-                 adverts = nodes.adverts + excluded.adverts""",
+                 adverts = nodes.adverts + CASE
+                     WHEN ? IS NULL THEN excluded.adverts
+                     WHEN nodes.last_advert_ts IS NULL OR nodes.last_advert_ts <> ? THEN 1
+                     ELSE 0 END,
+                 last_advert_ts = COALESCE(excluded.last_advert_ts, nodes.last_advert_ts)""",
             (pubkey, name or "", type or "unknown", lat, lon, now, now, snr, hops, path,
-             1 if advert else 0),
+             1 if (advert or advert_ts is not None) else 0, advert_ts, advert_ts, advert_ts),
         )
 
     def candidates(self, prefix: str) -> List[Dict[str, Any]]:
@@ -438,8 +456,24 @@ class Store:
         self._x(
             """INSERT INTO msgs (ts, channel, sender, text, region, hops_n, path)
                VALUES (?,?,?,?,?,?,?)""",
-            (int(ts or time.time()), channel, sender, text, region, hops_n, path),
+            (int(ts or time.time()), channel, sender, text if self._text_days > 0 else "",
+             region, hops_n, path),
         )
+
+    @property
+    def text_retention_days(self) -> int:
+        return self._text_days
+
+    def set_text_retention(self, days: int) -> None:
+        """Days a message's text is kept (0 = none), and scrub what is older now.
+        The row stays, with '' as its text, so the counts keep working."""
+        days = max(0, int(days))
+        self._text_days = days
+        if days == 0:
+            self._x("UPDATE msgs SET text = '' WHERE text <> ''")
+        else:
+            self._x("UPDATE msgs SET text = '' WHERE text <> '' AND ts < ?",
+                    (int(time.time()) - days * 86400,))
 
     def record_usage(
         self,
@@ -468,7 +502,7 @@ class Store:
 
     def last_msg(self, sender: str) -> Optional[Dict[str, Any]]:
         rows = self._q(
-            """SELECT * FROM msgs WHERE sender = ? COLLATE NOCASE
+            """SELECT * FROM msgs WHERE sender = ? COLLATE NOCASE AND text <> ''
                ORDER BY ts DESC LIMIT 1""",
             (sender.strip(),),
         )
@@ -828,6 +862,8 @@ class Store:
     def prune(self, now: Optional[int] = None) -> None:
         now = int(now or time.time())
         self._x("DELETE FROM msgs WHERE ts < ?", (now - MSG_RETENTION_S,))
+        self._x("UPDATE msgs SET text = '' WHERE text <> '' AND ts < ?",
+                (now - self._text_days * 86400,))
         self._x("DELETE FROM edges WHERE last < ?", (now - EDGE_RETENTION_S,))
         self._x("DELETE FROM nodes WHERE last_heard < ?", (now - NODE_RETENTION_S,))
         self._x("DELETE FROM fires WHERE last_fired < ?", (now - 7 * 86400,))

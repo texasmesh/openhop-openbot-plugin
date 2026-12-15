@@ -78,8 +78,16 @@ async def test_out_of_scope_region_is_skipped(hub):
 
 
 async def test_chatter_is_recorded_not_answered(hub):
+    # Default privacy keeps no message text: chatter is counted, its words are not stored.
     await deliver(hub, "bob: hello all", path=bytes.fromhex("a1b2"))
     assert not hub.tx._jobs
+    assert hub.store.msg_count("bob", 0) == 1
+    assert hub.store.last_msg("bob") is None
+
+
+async def test_chatter_text_kept_when_retention_is_on(hub):
+    hub.store.set_text_retention(7)
+    await deliver(hub, "bob: hello all", path=bytes.fromhex("a1b2"))
     assert hub.store.last_msg("bob")["text"] == "hello all"
 
 
