@@ -431,6 +431,15 @@ total down. Neither sends anything extra.
   while the total can come out above the shared budget, though never above what
   each bot's own airtime per hour allows.
 
+**The settings are a vote.** Each OpenBot puts its shared budget and floor in
+its #openbot status, and the OpenBots that share use the median: the middle
+setting, or the stricter of the two middle ones for an even count. So with two
+bots the stricter setting wins, and with three or more one very strict or very
+loose operator can't set the rule for everyone. Your bot's own airtime
+per hour still caps it. Set the shared budget to 0 to opt out: your bot neither
+votes nor follows. The **Channels** page shows each OpenBot's vote and the
+settings in force.
+
 The Overview's airtime card shows the budget in use right now and why it is
 lower than yours (for example "Budget 36 s → 18 s: the mesh is 24% busy, 3
 OpenBots share 72 s.").

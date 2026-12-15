@@ -20,6 +20,9 @@ Status, version 1 (all integers little-endian)::
     ..     budget_s     2 bytes  its hourly airtime budget
     ..     replies      2 bytes  replies sent in the last 24 h
     ..     dropped      2 bytes  frames dropped or failed in the last 24 h
+    ..     mesh_s       2 bytes  its vote for the budget OpenBots nearby share,
+                                 seconds an hour; 0: it doesn't share (since 2.3.0)
+    ..     floor_pct    1 byte   its vote for the busy-mesh floor, percent (since 2.3.0)
     ..     (later versions may add fields here; readers ignore them)
     -64    signature    64 bytes Ed25519 over every byte before it
 """
@@ -42,8 +45,10 @@ def _u16(v: float) -> int:
 
 
 def unsigned_status(pubkey: bytes, ts: int, *, version: str, uptime_s: float, active: bool,
-                    airtime_s: float, budget_s: float, replies: int, dropped: int) -> bytes:
-    """The bytes to sign for a status."""
+                    airtime_s: float, budget_s: float, replies: int, dropped: int,
+                    mesh_budget_s: Optional[float] = None,
+                    floor: Optional[float] = None) -> bytes:
+    """The bytes to sign for a status. The shared-budget votes go only with both."""
     ver = str(version).encode("ascii", "replace")[:MAX_VERSION]
     if len(pubkey) != 32:
         raise ValueError("pubkey must be 32 bytes")
@@ -51,7 +56,10 @@ def unsigned_status(pubkey: bytes, ts: int, *, version: str, uptime_s: float, ac
             + bytes([1 if active else 0, len(ver)]) + ver
             + struct.pack("<IHHHH", max(0, min(0xFFFFFFFF, int(uptime_s))),
                           _u16(round(airtime_s * 10)), _u16(budget_s), _u16(replies),
-                          _u16(dropped)))
+                          _u16(dropped))
+            + (b"" if mesh_budget_s is None or floor is None else
+               struct.pack("<HB", _u16(mesh_budget_s),
+                           max(0, min(100, int(round(float(floor) * 100)))))))
 
 
 def sign_payload(unsigned: bytes, signature: bytes) -> bytes:
@@ -86,10 +94,15 @@ def decode(payload: bytes) -> Optional[Dict[str, Any]]:
             return None
         version = body[40:40 + vlen].decode("ascii")
         uptime, air, budget, replies, dropped = struct.unpack_from("<IHHHH", body, 40 + vlen)
+        votes = 40 + vlen + 12
+        mesh, floor_pct = struct.unpack_from("<HB", body, votes) \
+            if len(body) >= votes + 3 else (None, None)
     except (struct.error, UnicodeDecodeError, IndexError):
         return None
     if not _verify(pubkey, body, sig):
         return None
     return {"type": "status", "ts": ts, "pubkey": pubkey.hex(), "version": version,
             "uptime_s": uptime, "active": bool(flags & 1), "airtime_s": air / 10.0,
-            "budget_s": budget, "replies": replies, "dropped": dropped}
+            "budget_s": budget, "replies": replies, "dropped": dropped,
+            "mesh_budget_s": mesh,
+            "floor": None if floor_pct is None else min(100, floor_pct) / 100.0}

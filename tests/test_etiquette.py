@@ -292,3 +292,18 @@ def test_config_checks_the_sharing_limits():
     assert cfg["limits"]["congestion_floor"] == 0.25
     assert any("mesh_bot_airtime_s_per_hour" in p for p in problems)
     assert any("congestion_floor" in p for p in problems)
+
+
+def test_the_agreed_settings_replace_this_bots_own():
+    from openhop_openbot.engine.peers import Agreed, Share
+    e = shared((1.0, 0.0), tx_airtime_s_per_hour=60, mesh_bot_airtime_s_per_hour=72,
+               congestion_floor=0.25)
+    e.set_agreed(Agreed(120.0, 0.1, 3))
+    assert (e.mesh_s(), e.floor()) == (120.0, 0.1)
+    e.set_share(Share(2, 40.0, 100.0))
+    assert e.fair_share() == 40.0 and e.budget() == 60.0          # own cap still limits
+    e.set_agreed(Agreed(30.0, 0.1, 3))
+    e.set_share(Share(2, 10.0, 12.0))
+    assert e.budget() == 12.0
+    e.configure({"mesh_bot_airtime_s_per_hour": 72})               # a reload clears it
+    assert (e.mesh_s(), e.floor()) == (72.0, 0.25)

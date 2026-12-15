@@ -4,6 +4,29 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.3.0
+
+OpenBots nearby now agree on how they share the air.
+
+### Added
+
+- **The shared-budget settings are a vote.** Each OpenBot sends its **Shared
+  with nearby OpenBots** and **Least budget on a busy mesh** settings in its
+  signed #openbot status. The OpenBots within 3 hops use the median of the votes
+  (the stricter middle one for an even count: with two bots the stricter
+  setting wins; with three or more, one very strict or very loose operator
+  can't set the rule for everyone). Each bot's own **Airtime per hour**
+  still caps it. A bot set to 0 doesn't share: it neither votes nor follows.
+- A bot sends its status within 10 minutes of its operator changing a vote.
+- The **Channels** page shows each OpenBot's vote (**Shares**) and the
+  settings in force; the Overview says when the vote changed your budget.
+  `runtime.json` gains `tx.mesh_in_force_s`, `floor_in_force` and `voters`, and
+  each peer's `mesh_budget_s` and `floor`.
+
+### Changed
+
+- 2.2.0 OpenBots still read the new status; they just don't vote.
+
 ## 2.2.0
 
 OpenBots now coordinate airtime, so a busy mesh, or an area with several bots,

@@ -94,6 +94,8 @@ nothing is hidden either. Anyone can read, check or send one:
 | | 2 | hourly airtime budget, seconds |
 | | 2 | replies sent in 24 h |
 | | 2 | frames dropped or failed in 24 h |
+| | 2 | vote for the shared budget, seconds an hour; `0` = doesn't share (2.3.0+) |
+| | 1 | vote for the busy-mesh floor, percent (2.3.0+) |
 | | | (later versions may add fields here; readers ignore them) |
 | end − 64 | 64 | Ed25519 signature over every byte before it |
 
@@ -105,8 +107,11 @@ name shown is the one in that key's advert, when the radio heard one (else
 the key's first 8 hex digits).
 
 A bot sends its status after connecting (unless it sent one in the last
-hour), every 6 hours, and when its own airtime passes half its budget (at
-most hourly). From what it hears it:
+hour), every 6 hours, when its own airtime passes half its budget or its fair
+share of the shared budget (at most hourly), and within 10 minutes of its
+operator changing either vote (`limits.mesh_bot_airtime_s_per_hour`,
+`limits.congestion_floor`). A status counts as sent once it went out. From
+what it hears it:
 
 - lists the other OpenBots (page, `runtime.openbots`, and `!openbots`, the
   default `openbots` command that answers only on #openbot: `openbots:
@@ -115,7 +120,11 @@ most hourly). From what it hears it:
   its budget: quiet air and the wait before yielding replies grow up to 2x
   (at a full budget);
 - tells the operator (`update` event), once per version, when a neighbour runs
-  a newer OpenBot.
+  a newer OpenBot;
+- uses the median of its own votes and those of the OpenBots it shares with
+  (within 3 hops, a status in the last 6½ hours, voting more than 0) as the
+  shared budget and floor in force, the lower middle one for an even count. A
+  bot whose own shared budget is 0 neither votes nor follows.
 
 ### Radio
 
@@ -645,13 +654,15 @@ comes back as the action's error.
   "tx": {"airtime_hour_s": 4.2, "budget_s": 36, "effective_budget_s": 18.0,
          "utilization": 0.24, "congestion_factor": 0.775, "fair_share_s": 24.0,
          "peers_sharing": 2, "budget_reason": "the mesh is 24% busy, 3 OpenBots share 72 s",
+         "mesh_in_force_s": 72, "floor_in_force": 0.25, "voters": 3,
          "yielded": 1, "capped": 0, "quiet_waits": 7},
   "openbots": {"slot": 4, "status_at": 1731170000, "load_factor": 1.0,
                "peers": [{"pubkey": "<64 hex>", "name": "SaBot", "version": "2.0.0",
                           "first_seen": 1731100000, "last_seen": 1731170000,
                           "status_ts": 1731169990, "hops": 3, "uptime_s": 86400,
                           "active": true, "airtime_s": 4.2, "budget_s": 36,
-                          "replies": 12, "dropped": 0}]},
+                          "replies": 12, "dropped": 0, "mesh_budget_s": 72,
+                          "floor": 0.25}]},
   "discovery": {"enabled": true, "private_7d": 2, "candidates": 61, "samples": 40,
                 "channels": [{"name": "#houston", "source": "onair", "added_by": "bob",
                               "first_heard": 1731100000, "last_heard": 1731170000,
@@ -682,7 +693,10 @@ the budget in force now: `min(budget_s, max(fair_share_s, what the peers left))
 heard something on air (0-1), and `congestion_factor` the share of the budget
 that leaves (1 up to 0.10, `limits.congestion_floor` from 0.30). `fair_share_s`
 is the shared budget divided among `peers_sharing` + 1 OpenBots, null when
-sharing is off. `budget_reason` says in words why the budget is below
+sharing is off. `mesh_in_force_s` and `floor_in_force` are the shared budget
+and floor in use (the median of `voters` votes, this bot's included; `voters`
+is 0 when it doesn't share, and `mesh_in_force_s` 0). A peer's `mesh_budget_s`
+and `floor` are its votes, null for a version before 2.3.0. `budget_reason` says in words why the budget is below
 `budget_s`, or is empty. `yielded`, `capped` and `quiet_waits` count replies
 left to another bot, frames dropped at the airtime budget and frames that
 waited for quiet air since start. `activity` holds the newest 100 entries, newest last.

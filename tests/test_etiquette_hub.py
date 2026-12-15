@@ -120,7 +120,8 @@ async def test_runtime_reports_tx(hub, tmp_path):
     rt = json.loads((tmp_path / "runtime.json").read_text())
     assert set(rt["tx"]) == {"airtime_hour_s", "budget_s", "yielded", "capped", "quiet_waits",
                              "effective_budget_s", "utilization", "congestion_factor",
-                             "fair_share_s", "peers_sharing", "budget_reason"}
+                             "fair_share_s", "peers_sharing", "budget_reason",
+                             "mesh_in_force_s", "floor_in_force", "voters"}
     assert rt["tx"]["budget_s"] == 36
     assert rt["tx"]["effective_budget_s"] == 36
     assert rt["tx"]["fair_share_s"] == 72 and rt["tx"]["peers_sharing"] == 0

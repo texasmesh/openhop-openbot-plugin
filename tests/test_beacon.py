@@ -29,7 +29,8 @@ def test_round_trip():
     got = decode(payload)
     assert got == {"type": "status", "ts": NOW, "pubkey": me.get_public_key().hex(),
                    "version": "2.0.0", "uptime_s": 3600, "active": True, "airtime_s": 4.2,
-                   "budget_s": 36, "replies": 12, "dropped": 1}
+                   "budget_s": 36, "replies": 12, "dropped": 1,
+                   "mesh_budget_s": None, "floor": None}
 
 
 def test_a_changed_byte_fails_verification():
@@ -63,3 +64,25 @@ def test_newer_fields_are_ignored():
                            airtime_s=0, budget_s=36, replies=0, dropped=0) + b"future"
     got = decode(sign_payload(body, me.sign(body)))
     assert got["version"] == "3.0.0" and got["active"] is False
+
+
+def test_the_shared_budget_settings_ride_along():
+    got = decode(status(ident(), mesh_budget_s=72, floor=0.25))
+    assert got["mesh_budget_s"] == 72 and got["floor"] == 0.25
+    assert len(status(ident(), mesh_budget_s=72, floor=0.25)) <= 165
+
+
+def test_sharing_off_is_sent_as_zero():
+    got = decode(status(ident(), mesh_budget_s=0, floor=0.5))
+    assert got["mesh_budget_s"] == 0 and got["floor"] == 0.5
+
+
+def test_settings_are_clamped_to_what_fits():
+    got = decode(status(ident(), mesh_budget_s=99999, floor=7))
+    assert got["mesh_budget_s"] == 0xFFFF and got["floor"] == 1.0
+    assert decode(status(ident(), mesh_budget_s=72, floor=0.333))["floor"] == 0.33
+
+
+def test_a_2_2_status_without_settings_still_reads():
+    got = decode(status(ident()))
+    assert got["mesh_budget_s"] is None and got["floor"] is None

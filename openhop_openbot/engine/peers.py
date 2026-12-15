@@ -9,6 +9,11 @@ OpenBots within ``SHARE_MAX_HOPS`` also share one hourly airtime budget
 may borrow what the others left unused, as their last status reported it. A
 status older than ``SHARE_FRESH_S`` counts as that bot having used its whole
 share, so stale news makes this bot more careful, never greedier.
+
+How much they share, and the busy-mesh floor, are put to a vote: each OpenBot
+sends its operator's settings in its status, and the bots that share use the
+median (the lower middle one when the count is even). A bot whose shared budget
+is 0 doesn't share: it neither votes nor follows.
 """
 
 from __future__ import annotations
@@ -21,6 +26,7 @@ CHANNEL = "#openbot"
 STATUS_EVERY_S = 6 * 3600.0
 STATUS_START_MIN_S = 3600.0     # a restart sends one only if the last is older
 STATUS_BUSY_MIN_S = 3600.0      # nor more than hourly when this bot is busy
+STATUS_VOTES_MIN_S = 600.0      # after the operator changes its votes, this soon
 BUSY_SHARE = 0.5                # "busy": over half the hourly airtime budget
 LOAD_WINDOW_S = 3 * 3600.0      # neighbours' load counts this long
 MAX_AGE_S = 86400.0
@@ -40,12 +46,42 @@ class Share:
     borrowable_s: float         # the mesh budget less what the peers used
 
 
-def share(rows: Iterable[Mapping[str, Any]], mesh_budget_s: float, now: float) -> Share:
-    """This bot's part of the mesh-wide bot budget, from the peers' statuses."""
-    near = [r for r in rows
+@dataclass(frozen=True)
+class Agreed:
+    mesh_s: float               # the shared budget in force
+    floor: float                # the busy-mesh floor in force
+    voters: int                 # this bot and the peers that voted
+
+
+def _near(rows: Iterable[Mapping[str, Any]], now: float) -> List[Mapping[str, Any]]:
+    """The peers that share the budget with this bot."""
+    return [r for r in rows
             if r.get("active") and r.get("hops") is not None
             and int(r["hops"]) <= SHARE_MAX_HOPS
             and 0 <= now - float(r.get("last_seen") or 0) <= SHARE_WINDOW_S]
+
+
+def _low_median(values: List[float]) -> float:
+    v = sorted(values)
+    return v[(len(v) - 1) // 2]
+
+
+def agreed(rows: Iterable[Mapping[str, Any]], own_mesh_s: float, own_floor: float,
+           now: float) -> Optional[Agreed]:
+    """The shared budget and floor in force: the median of this bot's settings and
+    its sharing peers' votes. None when this bot doesn't share."""
+    if own_mesh_s <= 0:
+        return None
+    votes = [(float(own_mesh_s), float(own_floor))]
+    votes += [(float(r["mesh_budget_s"]), float(r["floor"])) for r in _near(rows, now)
+              if r.get("mesh_budget_s") and r.get("floor") is not None]
+    return Agreed(_low_median([m for m, _ in votes]), _low_median([f for _, f in votes]),
+                  len(votes))
+
+
+def share(rows: Iterable[Mapping[str, Any]], mesh_budget_s: float, now: float) -> Share:
+    """This bot's part of the mesh-wide bot budget, from the peers' statuses."""
+    near = _near(rows, now)
     mesh = max(0.0, float(mesh_budget_s))
     fair = mesh / (len(near) + 1)
     used = sum(float(r.get("airtime_s") or 0.0)
@@ -84,6 +120,10 @@ class Peers:
                   if now - r["last_seen"] <= LOAD_WINDOW_S and r["budget_s"]]
         return max(shares, default=0.0)
 
+    def agreed(self, own_mesh_s: float, own_floor: float, now: Optional[float] = None
+               ) -> Optional[Agreed]:
+        return agreed(self.rows(), own_mesh_s, own_floor, time.time() if now is None else now)
+
     def share(self, mesh_budget_s: float, now: Optional[float] = None) -> Share:
         return share(self.rows(), mesh_budget_s, time.time() if now is None else now)
 
@@ -94,14 +134,27 @@ class Peers:
         except ValueError:
             return None
 
-    def status_due(self, now: float, *, start: bool = False, busy: bool = False) -> bool:
+    def status_due(self, now: float, *, start: bool = False, busy: bool = False,
+                   votes_changed: bool = False) -> bool:
         at = self.status_at()
         if at is None or now < at:
             return True
         since = now - at
+        if votes_changed and since >= STATUS_VOTES_MIN_S:
+            return True
         if start:
             return since >= STATUS_START_MIN_S
         return since >= STATUS_EVERY_S or (busy and since >= STATUS_BUSY_MIN_S)
 
-    def status_sent(self, now: Optional[float] = None) -> None:
+    def status_sent(self, now: Optional[float] = None, votes: Optional[str] = None) -> None:
         self.store.kv_set("openbot_status_at", str(time.time() if now is None else now))
+        if votes is not None:
+            self.store.kv_set("openbot_status_votes", votes)
+
+    def votes_sent(self) -> Optional[str]:
+        """The votes in the last status that went out, as ``votes_key`` made them."""
+        return self.store.kv_get("openbot_status_votes")
+
+
+def votes_key(mesh_s: float, floor: float) -> str:
+    return "%d,%d" % (int(mesh_s), round(float(floor) * 100))

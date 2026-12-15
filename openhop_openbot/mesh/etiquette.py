@@ -36,7 +36,7 @@ from typing import (
 )
 
 if TYPE_CHECKING:
-    from ..engine.peers import Share
+    from ..engine.peers import Agreed, Share
 
 # config key -> (default, lowest, highest)
 LIMITS: Dict[str, Tuple[float, float, float]] = {
@@ -99,6 +99,7 @@ class Etiquette:
         self.tx_airtime_s_per_hour = self.mesh_bot_airtime_s_per_hour = 0.0
         self.congestion_floor = 0.0
         self.share: Optional["Share"] = None
+        self.agreed: Optional["Agreed"] = None
         self.configure({})
         self._last_heard: Optional[float] = None
         self._answers: Dict[Tuple[int, str], Tuple[float, str]] = {}
@@ -113,6 +114,7 @@ class Etiquette:
             v = (limits or {}).get(key)
             ok = isinstance(v, (int, float)) and not isinstance(v, bool) and lo <= v <= hi
             setattr(self, key, float(v) if ok else default)
+        self.agreed = None                  # the hub works it out again from the new votes
 
     def set_load(self, ratio: float) -> None:
         """Nearby OpenBots' busiest airtime use as a share of their budget
@@ -125,6 +127,21 @@ class Etiquette:
         self.load_factor = 1.0 + max(0.0, min(1.0, (r - 0.5) / 0.5))
 
     # --------------------------------------------------------- the budget
+
+    def set_agreed(self, agreed: Optional["Agreed"]) -> None:
+        """The shared budget and floor nearby OpenBots voted for (engine/peers.py);
+        None: this bot's own settings."""
+        self.agreed = agreed
+
+    def mesh_s(self) -> float:
+        """The shared budget in force; 0 when this bot doesn't share."""
+        if self.mesh_bot_airtime_s_per_hour <= 0:
+            return 0.0
+        return self.agreed.mesh_s if self.agreed is not None else self.mesh_bot_airtime_s_per_hour
+
+    def floor(self) -> float:
+        """The busy-mesh floor in force."""
+        return self.agreed.floor if self.agreed is not None else self.congestion_floor
 
     def set_share(self, share: Optional["Share"]) -> None:
         """This bot's part of the shared budget; None when no peers are known."""
@@ -142,7 +159,7 @@ class Etiquette:
 
     def fair_share(self) -> Optional[float]:
         """This bot's guaranteed part of the shared budget, None when sharing is off."""
-        mesh = self.mesh_bot_airtime_s_per_hour
+        mesh = self.mesh_s()
         if mesh <= 0:
             return None
         return self.share.fair_s if self.share is not None and self.share.peers else mesh
