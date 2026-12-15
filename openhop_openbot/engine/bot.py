@@ -268,10 +268,11 @@ class Engine:
     def scope_check(self, cmd: Mapping[str, Any], req: Request) -> Tuple[bool, str]:
         """Does ``cmd`` answer ``req`` here? Returns (ok, reason-if-not)."""
         scope = self.scope
-        if cmd.get("id") == OPENBOTS_ID:
-            if not req.is_dm and chan_norm(req.channel) == chan_norm(OPENBOTS_CHANNEL):
-                return True, ""
-            return False, "!openbots answers only on %s" % OPENBOTS_CHANNEL
+        openbots = cmd.get("id") == OPENBOTS_ID
+        if openbots and (req.is_dm or not _in_channels(req.channel, [OPENBOTS_CHANNEL])):
+            # its own channels and dm settings don't count: #openbot, always, only
+            return False, "channel %s not in scope (!openbots answers only on %s)" % (
+                req.channel, OPENBOTS_CHANNEL)
         if req.is_dm:
             allow = cmd.get("dm")
             if allow is None:
@@ -282,7 +283,7 @@ class Engine:
             if _in_channels(req.channel, scope.get("protected_channels")):
                 return False, "protected channel %s" % req.channel
             chans = _list(cmd.get("channels")) or _list(scope.get("channels"))
-            if chans and not _in_channels(req.channel, chans):
+            if chans and not openbots and not _in_channels(req.channel, chans):
                 return False, "channel %s not in scope" % req.channel
 
         regions = _list(cmd.get("regions")) or _list(scope.get("regions"))

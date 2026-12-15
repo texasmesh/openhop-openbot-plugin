@@ -99,3 +99,42 @@ def test_openbots_is_there_even_when_deleted():
     e = engine([])
     cmd, _ = e.match_command("!openbots")
     assert cmd is not None and e.scope_check(cmd, req())[0]
+
+
+def test_openbots_still_obeys_protected_channels_regions_and_hops():
+    e = engine([openbots_cmd()])
+    cmd, _ = e.match_command("!openbots")
+    e.cfg["scope"] = {"protected_channels": ["#openbot"]}
+    assert not e.scope_check(cmd, req())[0]
+    e.cfg["scope"] = {"max_hops": 2}
+    assert not e.scope_check(cmd, req(hops_n=3))[0]
+    assert e.scope_check(cmd, req(hops_n=2))[0]
+    e.cfg["scope"] = {"channels": ["#bot"]}                 # the bot's channel list doesn't
+    assert e.scope_check(cmd, req())[0]                     # take #openbot away from it
+
+
+def test_a_private_channel_called_openbot_is_not_openbot():
+    e = engine([openbots_cmd()])
+    cmd, _ = e.match_command("!openbots")
+    ok, why = e.scope_check(cmd, req(channel="openbot"))
+    assert not ok and "not in scope" in why
+
+
+def test_a_1_9_config_still_gets_version_and_channel_switched_on(tmp_path):
+    from openhop_openbot.config import BASELINE_COMMANDS
+    old = [c for c in defaults()["commands"] if c["id"] in BASELINE_COMMANDS]
+    for c in old:
+        c["enabled"] = c["id"] != "seen"
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"commands": old}))             # no commands_offered: before 2.0
+    got = states(load(p)[0])
+    assert got["version"] and got["channel"] and got["openbots"]
+    assert got["seen"] is False and got["ping"]
+
+
+def test_a_2_x_config_gets_new_built_ins_switched_off(tmp_path):
+    shipped = defaults()["commands"]
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"commands": [c for c in shipped if c["id"] != "me"],
+                             "commands_offered": [c["id"] for c in shipped if c["id"] != "me"]}))
+    assert states(load(p)[0])["me"] is False

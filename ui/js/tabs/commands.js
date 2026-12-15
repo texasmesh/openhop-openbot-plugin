@@ -16,7 +16,7 @@ const NEW_CMDS = [
   [/\{me\b/, { id: 'me', enabled: true, trigger: '!me', description: 'What this bot knows about you', reply: '{me}', channels: [], regions: [], dm: null, cooldown_s: 30 }],
 ];
 const ALWAYS_ON = 'openbots';
-const isOn = (m) => m.id === ALWAYS_ON || !!m.enabled;
+const isOn = (m) => m.id === ALWAYS_ON || m.enabled !== false;   // missing = on, as the bot reads it
 const missingCmds = () => NEW_CMDS.filter(([re]) => !cfg.commands.some((m) => re.test(m.reply || ''))).map(([, c]) => c);
 function aliasField(m) {
   // Only write m.aliases once the operator adds one, so opening a card is not an edit.
@@ -140,7 +140,7 @@ function tabCommands() {
     const trigEl = h('span', { class: 'cmd-trig mono' });
     const descEl = h('span', { class: 'cmd-desc' });
     const useEl = h('span', { class: 'cmd-use' });
-    const sw = switchIn('', m, 'enabled', { onchange: () => { upd(); count(); } });
+    const sw = switchIn('', m, 'enabled', { missingOn: true, onchange: () => { upd(); count(); } });
     const swIn = sw.querySelector('input');
     // !openbots always answers on #openbot, and nowhere else (the bot enforces it)
     const locked = m.id === ALWAYS_ON;

@@ -218,9 +218,12 @@ Every shipped command has `"enabled": false` (since 2.4.0), so a new install
 answers nothing until the operator switches commands on, and a built-in added by
 an upgrade arrives off. A saved config with no `commands` key at all keeps the
 shipped commands as they were before 2.4.0: all on but `wx`. `openbots` is the
-exception: the bot always answers it on `#openbot` and never anywhere else
-(not in a DM), whatever its `enabled`, `channels` and `dm` say, and even if it
-was deleted from the list.
+exception: the bot answers it on `#openbot` and never anywhere else (not in a
+DM), whatever its `enabled`, `channels` and `dm` say, and even if it was
+deleted from the list (then with the shipped trigger, `!openbots`). The rest of
+`scope` still applies to it: `protected_channels`, `regions` and `max_hops`.
+If you change its trigger, it answers the new one. A command of your own with
+the same trigger is matched first.
 
 `trigger` is matched case-insensitively against the start of the message
 text (after the sender's `name: ` prefix), on a word boundary; the longest
