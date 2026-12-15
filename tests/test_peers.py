@@ -226,3 +226,28 @@ def test_peers_share_reads_the_store():
     p.update(st, "b1", 2, NOW)
     s = p.share(72, NOW)
     assert (s.peers, s.fair_s, s.borrowable_s) == (1, 36.0, 66.0)
+
+
+async def test_a_nearby_bot_shares_the_budget(hub):
+    await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=30), 6.0, 2)
+    tx = hub._budget_runtime()
+    assert tx["peers_sharing"] == 1 and tx["fair_share_s"] == 36
+    assert tx["effective_budget_s"] == 36             # 72 - 30 = 42 borrowable, own cap 36
+
+
+async def test_a_distant_bot_does_not_share_the_budget(hub):
+    await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=30), 6.0, 5)
+    assert hub._budget_runtime()["peers_sharing"] == 0
+
+
+async def test_using_more_than_the_fair_share_sends_status_hourly(hub):
+    hub.etiquette.configure({"tx_airtime_s_per_hour": 100})   # half of it: 50 s
+    for _ in range(2):
+        await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=1), 6.0, 1)
+    assert hub.etiquette.fair_share() == 24                   # 72 s among 3
+    hub.peers.status_sent(time.time() - 3700)                 # last status over an hour ago
+    await hub._send_status()
+    assert len(hub.tx) == 0                                   # used nothing: not busy
+    hub.etiquette.spend(30.0, time.time())                    # under 50, over the fair 24
+    await hub._send_status()
+    assert len(hub.tx) == 1

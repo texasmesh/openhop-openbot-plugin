@@ -30,7 +30,7 @@ import time
 from collections import Counter, deque
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional, Tuple
 
 from . import __version__
 from .backups import Backups
@@ -53,6 +53,7 @@ from .engine.usage import (
 )
 from .mesh import airtime
 from .mesh.companion import Advert, CompanionClient, Message
+from .mesh.congestion import ChannelLoad
 from .mesh.correlate import FrameCorrelator, region_of
 from .mesh.frames import (
     PAYLOAD_TYPE_GRP_TXT,
@@ -215,9 +216,11 @@ class Hub:
         self._last_rssi: Optional[int] = None
 
         limits = self.cfg.get("limits") or {}
-        self.etiquette = Etiquette(cost=self._job_airtime_s)
+        self.channel_load = ChannelLoad(time.monotonic())
+        self.etiquette = Etiquette(cost=self._job_airtime_s, congestion=self._congestion)
         self.etiquette.configure(limits)
         self._load_budget()
+        self._refresh_share()
         self._rand = random.random
         self._groups = itertools.count(1)
         # (channel idx or DM key, requester) -> [{t, texts, job, resent}], newest last
@@ -289,6 +292,7 @@ class Hub:
             self.tx.gap_s = float(limits.get("tx_gap_s", 2.5))
             self.tx.max_per_min = int(limits.get("tx_max_per_min", 8))
             self.etiquette.configure(limits)
+            self._refresh_share()
             if (old.get("weather"), old.get("corescope")) != \
                     (cfg.get("weather"), cfg.get("corescope")):
                 self._build_services()
@@ -702,6 +706,10 @@ class Hub:
     async def _on_raw_frame(self, raw: bytes, snr: float, rssi: int) -> None:
         self.counters["rx_frames"] += 1
         self._last_rssi = rssi
+        with contextlib.suppress(Exception):
+            air = airtime.airtime_ms(len(raw), self.node.get("radio"), self._preamble())
+            if air is not None:
+                self.channel_load.heard(air / 1000.0, time.monotonic())
         frame = None
         with contextlib.suppress(Exception):
             frame = self.correlator.remember(raw, snr, rssi)
@@ -961,14 +969,19 @@ class Hub:
 
     async def _send_status(self, start: bool = False) -> bool:
         """A signed status on #openbot: at start (at most hourly), every 6 h, and
-        when this bot passes half its airtime budget (at most hourly)."""
+        when this bot passes half its airtime budget or uses more than its fair
+        share of the budget nearby OpenBots share (at most hourly)."""
         idx = self._openbot_slot()
         pub = self.node.get("pubkey")
         if idx is None or not self.active or not pub or not self.client.is_connected():
             return False
         now = time.time()
         fields = self._status_fields(now)
-        busy = fields["airtime_s"] >= openbots.BUSY_SHARE * max(fields["budget_s"], 1)
+        fair = self.etiquette.fair_share()
+        # a bot using more than its part of the shared budget reports hourly, so the
+        # others see what it borrowed
+        busy = fields["airtime_s"] >= openbots.BUSY_SHARE * max(fields["budget_s"], 1) \
+            or (fair is not None and fields["airtime_s"] > fair)
         if not self.peers.status_due(now, start=start, busy=busy):
             return False
         try:
@@ -991,7 +1004,35 @@ class Hub:
     async def _status_loop(self) -> None:
         while not await self._sleep(60.0):
             with contextlib.suppress(Exception):
+                self._refresh_share()           # peers' statuses age out
                 await self._send_status()
+
+    def _congestion(self) -> Tuple[float, float]:
+        """(budget factor, channel utilization) for the etiquette."""
+        now = time.monotonic()
+        return (self.channel_load.factor(self.etiquette.congestion_floor, now),
+                self.channel_load.utilization(now))
+
+    def _refresh_share(self) -> None:
+        """This bot's part of the airtime budget nearby OpenBots share."""
+        mesh = self.etiquette.mesh_bot_airtime_s_per_hour
+        try:
+            self.etiquette.set_share(self.peers.share(mesh) if mesh > 0 else None)
+        except Exception as exc:
+            logger.warning("shared airtime budget: %s", exc)
+            self.etiquette.set_share(None)
+
+    def _budget_reason(self) -> str:
+        """Why the airtime budget is below the configured cap, or ''."""
+        e = self.etiquette
+        factor, util = e.congestion_now()
+        why = []
+        if factor < 1.0:
+            why.append("the mesh is %d%% busy" % round(util * 100))
+        s = e.share
+        if e.fair_share() is not None and s is not None and s.peers:
+            why.append("%d OpenBots share %g s" % (s.peers + 1, e.mesh_bot_airtime_s_per_hour))
+        return ", ".join(why)
 
     async def _on_channel_data(self, idx: int, data_type: int, payload: bytes, snr: float,
                                path_len: int) -> None:
@@ -1008,6 +1049,7 @@ class Hub:
         hops = 0 if path_len in (0, 0xFF) else path_len & 0x3F
         self.peers.update(st, name, hops)
         self.etiquette.set_load(self.peers.load())
+        self._refresh_share()
         self.log_activity("info", channel=openbots.CHANNEL, sender=name,
                           detail="OpenBot %s status (verified)" % st["version"])
         self._peer_version_notice(name, st["version"])
@@ -1341,9 +1383,8 @@ class Hub:
         elif capped:
             self.log_activity("error", text=job.text, detail="tx %s: %s" % (job.label, why))
             if job.kind != "notify":
-                self.notify("problems", "Hit the hourly airtime cap (%g s); replies are being "
-                            "dropped." % self.etiquette.tx_airtime_s_per_hour,
-                            key="airtime", every_s=AIRTIME_CAP_EVERY_S)
+                self.notify("problems", self._cap_text(), key="airtime",
+                            every_s=AIRTIME_CAP_EVERY_S)
         elif not ok:
             self.log_activity("error", text=job.text, detail="tx %s: %s" % (job.label, why))
             if job.kind != "notify":            # a failed notification never notifies
@@ -1361,6 +1402,24 @@ class Hub:
         outcome = "sent" if ok else ("dropped" if why in ("queue full", "stale") or yielded
                                      or capped or cancelled else "failed")
         self._record_tx(job.kind, channel, nbytes, outcome)
+
+    def _budget_runtime(self) -> Dict[str, Any]:
+        e = self.etiquette
+        factor, util = e.congestion_now()
+        fair = e.fair_share()
+        return {"effective_budget_s": round(e.budget(), 1), "utilization": round(util, 3),
+                "congestion_factor": round(factor, 3),
+                "fair_share_s": None if fair is None else round(fair, 1),
+                "peers_sharing": e.share.peers if fair is not None and e.share else 0,
+                "budget_reason": self._budget_reason()}
+
+    def _cap_text(self) -> str:
+        cap, budget = self.etiquette.tx_airtime_s_per_hour, self.etiquette.budget()
+        if budget < cap - 0.05:
+            why = self._budget_reason()
+            return "Hit the hourly airtime cap (%.1f s of %g s%s); replies are being " \
+                "dropped." % (budget, cap, "; " + why if why else "")
+        return "Hit the hourly airtime cap (%g s); replies are being dropped." % cap
 
     def _preamble(self) -> int:
         return int((self.cfg.get("node") or {}).get("preamble_symbols")
@@ -1900,6 +1959,7 @@ class Hub:
             "notify": {"sent": self.notifier.sent, "dropped": self.notifier.dropped},
             "tx": {"airtime_hour_s": round(self.etiquette.used(time.time()), 1),
                    "budget_s": self.etiquette.tx_airtime_s_per_hour,
+                   **self._budget_runtime(),
                    "yielded": self.etiquette.yielded, "capped": self.etiquette.capped,
                    "quiet_waits": self.etiquette.quiet_waits},
             "mailbox": {"processed": list(self.mailbox_done),
