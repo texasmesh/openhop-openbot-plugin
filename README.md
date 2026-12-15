@@ -7,6 +7,27 @@
 the mesh as its own node, and answers commands. It runs entirely on the
 repeater, with no server.
 
+## Kind to the mesh
+
+Airtime is shared by everyone on the mesh, and every repeater sends a flood on
+again, so one reply costs far more than the bot's own transmission. OpenBot is
+built to use as little as it can:
+
+- **It waits its turn.** It sends only when the channel has gone quiet, keeps a
+  strict hourly airtime budget (1% by default) that survives restarts, sends
+  long replies as small packets, and never replies on Public.
+- **OpenBots coordinate with each other.** When several hear the same request,
+  the nearest one answers and the others stay quiet. OpenBots within 3 hops
+  split one hourly airtime budget, set by a vote among them, so more bots in an
+  area doesn't mean more bot traffic.
+- **It backs off when the mesh is busy.** Each bot measures how busy the channel
+  is from what its radio hears, and uses less of its budget as it fills up. All
+  the OpenBots hearing the same mesh back off together.
+
+The coordination sends no extra packets: it uses the signed status OpenBots
+already share on `#openbot`, and what each radio hears. The details are in
+[Sharing the air](docs/SETUP.md#sharing-the-air).
+
 ## Commands
 
 | Command | Reply |
