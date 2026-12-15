@@ -245,7 +245,7 @@ async def test_using_more_than_the_fair_share_sends_status_hourly(hub):
     for _ in range(2):
         await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=1), 6.0, 1)
     assert hub.etiquette.fair_share() == 24                   # 72 s among 3
-    hub.peers.status_sent(time.time() - 3700)                 # last status over an hour ago
+    hub.peers.status_sent(time.time() - 3700, votes="72,25")  # last status over an hour ago
     await hub._send_status()
     assert len(hub.tx) == 0                                   # used nothing: not busy
     hub.etiquette.spend(30.0, time.time())                    # under 50, over the fair 24
@@ -294,3 +294,113 @@ def test_a_config_reload_changes_the_shared_budget(hub, tmp_path):
     hub._cfg_sig = None
     assert hub._reload_config()
     assert hub.etiquette.budget() == 50
+
+
+def test_an_older_database_gains_the_vote_columns(tmp_path):
+    import sqlite3
+    db = tmp_path / "old.db"
+    con = sqlite3.connect(db)
+    con.execute("""CREATE TABLE openbot_bots (pubkey TEXT PRIMARY KEY, name TEXT NOT NULL,
+                   version TEXT NOT NULL, first_seen REAL NOT NULL, last_seen REAL NOT NULL,
+                   status_ts REAL NOT NULL, hops INTEGER, uptime_s INTEGER NOT NULL,
+                   active INTEGER NOT NULL, airtime_s REAL NOT NULL, budget_s INTEGER NOT NULL,
+                   replies INTEGER NOT NULL, dropped INTEGER NOT NULL)""")
+    con.commit()
+    con.close()
+    p = Peers(Store(db))
+    p.update(decode(signed(ident(), ts=NOW, mesh_budget_s=90, floor=0.1)), "b", 1, NOW)
+    (row,) = p.rows()
+    assert row["mesh_budget_s"] == 90 and row["floor"] == 0.1
+
+
+# ------------------------------------------------------------ settings votes
+
+def _voter(mesh, floor, **kw):
+    r = _row(**kw)
+    r.update(mesh_budget_s=mesh, floor=floor)
+    return r
+
+
+def test_the_median_of_the_votes_is_in_force():
+    from openhop_openbot.engine.peers import Agreed, agreed
+    rows = [_voter(120, 0.5), _voter(90, 0.1)]
+    assert agreed(rows, 72, 0.25, NOW) == Agreed(90.0, 0.25, 3)
+
+
+def test_an_even_vote_takes_the_lower_middle():
+    from openhop_openbot.engine.peers import agreed
+    a = agreed([_voter(120, 0.5)], 72, 0.25, NOW)
+    assert (a.mesh_s, a.floor, a.voters) == (72.0, 0.25, 2)
+
+
+def test_who_votes():
+    from openhop_openbot.engine.peers import agreed
+    rows = [_voter(0, 0.0),                     # not sharing: no vote
+            _voter(None, None),                 # 2.2.0: no vote
+            _voter(10, 0.0, hops=5),            # too far
+            _voter(10, 0.0, age_s=7 * 3600),    # gone quiet
+            _voter(10, 0.0, active=False)]      # turned off
+    a = agreed(rows, 72, 0.25, NOW)
+    assert (a.mesh_s, a.floor, a.voters) == (72.0, 0.25, 1)
+
+
+def test_a_bot_that_does_not_share_does_not_follow():
+    from openhop_openbot.engine.peers import agreed
+    assert agreed([_voter(10, 0.0), _voter(10, 0.0)], 0, 0.25, NOW) is None
+
+
+def test_peers_agreed_reads_the_store():
+    p = Peers(Store(":memory:"))
+    for mesh in (30, 40):
+        p.update(decode(signed(ident(), ts=NOW, mesh_budget_s=mesh, floor=0.0)), "b", 1, NOW)
+    a = p.agreed(72, 0.25, NOW)
+    assert (a.mesh_s, a.floor, a.voters) == (40.0, 0.0, 3)
+
+
+
+async def test_the_status_carries_this_bots_votes(hub):
+    await hub._send_status(start=True)
+    (job,) = list(hub.tx._jobs)
+    st = decode(job.data)
+    assert st["mesh_budget_s"] == 72 and st["floor"] == 0.25
+
+
+async def test_changed_votes_are_sent_within_ten_minutes(hub):
+    hub.peers.status_sent(time.time() - 300, votes="72,25")
+    hub.etiquette.configure({"mesh_bot_airtime_s_per_hour": 90})
+    await hub._send_status()
+    assert len(hub.tx) == 0                               # the last went 5 min ago
+    hub.peers.status_sent(time.time() - 700, votes="72,25")
+    await hub._send_status()
+    (job,) = list(hub.tx._jobs)
+    hub.tx._jobs.clear()
+    hub._on_tx_result(job, True, "")
+    assert hub.peers.votes_sent() == "90,25"
+    hub.peers.status_sent(time.time() - 700)              # same votes: nothing new to say
+    await hub._send_status()
+    assert len(hub.tx) == 0
+
+
+async def test_neighbours_votes_set_the_budget_in_force(hub):
+    for mesh, floor in ((30, 0.0), (40, 0.1)):
+        await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=0, mesh_budget_s=mesh,
+                                                        floor=floor), 6.0, 1)
+    tx = hub._budget_runtime()
+    assert (tx["mesh_in_force_s"], tx["floor_in_force"], tx["voters"]) == (40, 0.1, 3)
+    assert tx["fair_share_s"] == pytest.approx(40 / 3, abs=0.1)
+    assert tx["effective_budget_s"] == 36                 # they used nothing: 40 s to borrow
+    assert hub._budget_reason() == ""
+    await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=20, mesh_budget_s=20,
+                                                    floor=0.0), 6.0, 1)
+    tx = hub._budget_runtime()
+    assert tx["mesh_in_force_s"] == 30 and tx["voters"] == 4
+    assert "the median of 4 OpenBots' settings" in tx["budget_reason"]
+
+
+async def test_a_bot_that_does_not_share_ignores_the_votes(hub):
+    hub.etiquette.configure({"mesh_bot_airtime_s_per_hour": 0, "congestion_floor": 0.5})
+    await hub._on_channel_data(4, DATA_TYPE, signed(ident(), mesh_budget_s=10, floor=0.0),
+                               6.0, 1)
+    tx = hub._budget_runtime()
+    assert (tx["mesh_in_force_s"], tx["floor_in_force"], tx["voters"]) == (0, 0.5, 0)
+    assert tx["effective_budget_s"] == 36

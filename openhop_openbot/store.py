@@ -180,7 +180,9 @@ CREATE TABLE IF NOT EXISTS openbot_bots (
     airtime_s  REAL NOT NULL,
     budget_s   INTEGER NOT NULL,
     replies    INTEGER NOT NULL,
-    dropped    INTEGER NOT NULL
+    dropped    INTEGER NOT NULL,
+    mesh_budget_s INTEGER,        -- its shared-budget vote; 0 = not sharing (2.3.0+)
+    floor      REAL               -- its busy-mesh floor vote, 0-1 (2.3.0+)
 );
 -- Small facts the bot keeps across restarts.
 CREATE TABLE IF NOT EXISTS kv (
@@ -208,6 +210,14 @@ LIMIT_RETENTION_S = 2 * 86400       # hits and strikes: longer than any limit wi
 REGION_RETENTION_S = 30 * 86400
 
 
+# Columns added after their table first shipped: (table, column, declaration).
+# CREATE TABLE IF NOT EXISTS leaves an older table as it was, so they are added.
+ADDED_COLUMNS = (
+    ("openbot_bots", "mesh_budget_s", "INTEGER"),
+    ("openbot_bots", "floor", "REAL"),
+)
+
+
 def _row(r: sqlite3.Row) -> Dict[str, Any]:
     return {k: r[k] for k in r.keys()}
 
@@ -220,6 +230,10 @@ class Store:
         with self._lock:
             self._db.execute("PRAGMA journal_mode=WAL")
             self._db.executescript(SCHEMA)
+            for table, col, decl in ADDED_COLUMNS:
+                have = {r["name"] for r in self._db.execute("PRAGMA table_info(%s)" % table)}
+                if col not in have:
+                    self._db.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, decl))
 
     def close(self) -> None:
         with self._lock:
@@ -754,18 +768,20 @@ class Store:
                  cap: int) -> None:
         with self._lock:
             self._x("""INSERT INTO openbot_bots (pubkey, name, version, first_seen, last_seen,
-                       status_ts, hops, uptime_s, active, airtime_s, budget_s, replies, dropped)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                       status_ts, hops, uptime_s, active, airtime_s, budget_s, replies, dropped,
+                       mesh_budget_s, floor)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                        ON CONFLICT (pubkey) DO UPDATE SET name = excluded.name,
                        version = excluded.version, last_seen = excluded.last_seen,
                        status_ts = excluded.status_ts, hops = excluded.hops,
                        uptime_s = excluded.uptime_s, active = excluded.active,
                        airtime_s = excluded.airtime_s, budget_s = excluded.budget_s,
-                       replies = excluded.replies, dropped = excluded.dropped
+                       replies = excluded.replies, dropped = excluded.dropped,
+                       mesh_budget_s = excluded.mesh_budget_s, floor = excluded.floor
                        WHERE excluded.status_ts >= openbot_bots.status_ts""",
                     (st["pubkey"], name, st["version"], now, now, st["ts"], hops,
                      st["uptime_s"], int(st["active"]), st["airtime_s"], st["budget_s"],
-                     st["replies"], st["dropped"]))
+                     st["replies"], st["dropped"], st.get("mesh_budget_s"), st.get("floor")))
             self._x("""DELETE FROM openbot_bots WHERE pubkey NOT IN
                        (SELECT pubkey FROM openbot_bots ORDER BY last_seen DESC LIMIT ?)""",
                     (cap,))

@@ -217,6 +217,7 @@ class Hub:
 
         limits = self.cfg.get("limits") or {}
         self.channel_load = ChannelLoad(time.monotonic())
+        self._status_votes: Optional[str] = None     # in the status waiting to go out
         self.etiquette = Etiquette(cost=self._job_airtime_s, congestion=self._congestion)
         self.etiquette.configure(limits)
         self._load_budget()
@@ -969,7 +970,8 @@ class Hub:
         return {"version": __version__, "uptime_s": now - self.started_at,
                 "active": self.active, "airtime_s": self.etiquette.used(now),
                 "budget_s": self.etiquette.tx_airtime_s_per_hour, "replies": replies,
-                "dropped": dropped}
+                "dropped": dropped, "mesh_budget_s": self.etiquette.mesh_bot_airtime_s_per_hour,
+                "floor": self.etiquette.congestion_floor}
 
     async def _send_status(self, start: bool = False) -> bool:
         """A signed status on #openbot: at start (at most hourly), every 6 h, and
@@ -986,7 +988,9 @@ class Hub:
         # others see what it borrowed
         busy = fields["airtime_s"] >= openbots.BUSY_SHARE * max(fields["budget_s"], 1) \
             or (fair is not None and fields["airtime_s"] > fair)
-        if not self.peers.status_due(now, start=start, busy=busy):
+        votes = openbots.votes_key(fields["mesh_budget_s"], fields["floor"])
+        if not self.peers.status_due(now, start=start, busy=busy,
+                                     votes_changed=votes != self.peers.votes_sent()):
             return False
         if self.tx.find(lambda j: j.kind == "status"):
             return False                        # one is already waiting to go
@@ -1004,7 +1008,8 @@ class Hub:
                                  channel_idx=idx, label="openbot:status", kind="status")):
             return False
         # counted as sent in _on_tx_result, once it went out: one dropped at the
-        # airtime cap is tried again a minute later
+        # airtime cap is tried again a minute later. Only one waits at a time.
+        self._status_votes = votes
         logger.info("#openbot status queued (%d bytes)", len(payload))
         return True
 
@@ -1017,17 +1022,20 @@ class Hub:
     def _congestion(self) -> Tuple[float, float]:
         """(budget factor, channel utilization) for the etiquette."""
         now = time.monotonic()
-        return (self.channel_load.factor(self.etiquette.congestion_floor, now),
+        return (self.channel_load.factor(self.etiquette.floor(), now),
                 self.channel_load.utilization(now))
 
     def _refresh_share(self) -> None:
         """This bot's part of the airtime budget nearby OpenBots share."""
-        mesh = self.etiquette.mesh_bot_airtime_s_per_hour
+        e = self.etiquette
         try:
-            self.etiquette.set_share(self.peers.share(mesh) if mesh > 0 else None)
+            e.set_agreed(self.peers.agreed(e.mesh_bot_airtime_s_per_hour, e.congestion_floor))
+            mesh = e.mesh_s()
+            e.set_share(self.peers.share(mesh) if mesh > 0 else None)
         except Exception as exc:
             logger.warning("shared airtime budget: %s", exc)
-            self.etiquette.set_share(None)
+            e.set_agreed(None)
+            e.set_share(None)
 
     def _budget_reason(self) -> str:
         """Why the airtime budget is below the configured cap, or ''."""
@@ -1036,13 +1044,17 @@ class Hub:
         why = []
         if factor < 1.0:
             why.append("the mesh is %d%% busy" % round(util * 100))
-        fair, s, mesh = e.fair_share(), e.share, e.mesh_bot_airtime_s_per_hour
+        fair, s, mesh = e.fair_share(), e.share, e.mesh_s()
         if fair is not None:
             peers = s.peers if s is not None else 0
             allowed = max(fair, s.borrowable_s) if peers else mesh
             if allowed < e.tx_airtime_s_per_hour:
-                why.append("%d OpenBots share %g s" % (peers + 1, mesh) if peers
-                           else "the shared budget is %g s" % mesh)
+                voted = e.agreed is not None and e.agreed.voters > 1 \
+                    and mesh != e.mesh_bot_airtime_s_per_hour
+                why.append(("%d OpenBots share %g s" % (peers + 1, mesh) if peers
+                            else "the shared budget is %g s" % mesh)
+                           + (" (the median of %d OpenBots' settings)" % e.agreed.voters
+                              if voted else ""))
         return ", ".join(why)
 
     async def _on_channel_data(self, idx: int, data_type: int, payload: bytes, snr: float,
@@ -1385,7 +1397,7 @@ class Hub:
                 for j in self.tx.find(lambda j: j.group == job.group):
                     j.yield_to = None           # it has started answering: finish
         if ok and job.kind == "status":
-            self.peers.status_sent()
+            self.peers.status_sent(votes=self._status_votes)
         if job.usage is not None:
             self._record_usage(job.usage, "skipped" if yielded else "answered",
                                "yielded" if yielded else None)
@@ -1424,6 +1436,8 @@ class Hub:
                 "congestion_factor": round(factor, 3),
                 "fair_share_s": None if fair is None else round(fair, 1),
                 "peers_sharing": e.share.peers if fair is not None and e.share else 0,
+                "mesh_in_force_s": e.mesh_s(), "floor_in_force": e.floor(),
+                "voters": e.agreed.voters if e.agreed is not None else 0,
                 "budget_reason": self._budget_reason()}
 
     def _cap_text(self) -> str:
