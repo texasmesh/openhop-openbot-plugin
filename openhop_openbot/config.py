@@ -171,6 +171,7 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
     _validate_moderation(cfg, problems)
     _validate_notify(cfg, problems)
     _validate_discovery(cfg, problems)
+    _validate_privacy(cfg, problems)
     admins = []
     raw = cfg.get("admins")
     for i, a in enumerate(raw if isinstance(raw, list) else [], 1):
@@ -379,6 +380,25 @@ def _validate_moderation(cfg: Dict[str, Any], problems: List[str]) -> None:
     cfg["nudges"] = nudges
 
 
+MESSAGE_TEXT_DAYS_RANGE = (0, 30)
+
+
+def _validate_privacy(cfg: Dict[str, Any], problems: List[str]) -> None:
+    """privacy.message_text_days: how many days the text of received messages is kept,
+    0-30. 0 (the default) keeps no text at all: messages are still counted (sender,
+    time, channel, hops) for !me, !stats and the usage charts, but their words are
+    never stored. Only !lastmsg needs text."""
+    p = cfg.get("privacy")
+    if not isinstance(p, dict):
+        if p is not None:
+            problems.append("privacy must be an object; using the defaults")
+        p = {}
+    out: Dict[str, Any] = {"message_text_days": p.get("message_text_days", 0)}
+    _number(out, "message_text_days", 0, *MESSAGE_TEXT_DAYS_RANGE,
+            "privacy.message_text_days", problems, integer=True)
+    cfg["privacy"] = out
+
+
 def _validate_discovery(cfg: Dict[str, Any], problems: List[str]) -> None:
     """discovery: enabled, corescope (bools), admins (hex keys of 12+ digits),
     names (hashtag channel names). Bad entries are reported and dropped."""
@@ -421,6 +441,7 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
     from .engine.bot import chan_norm
     from .engine.notify import EVENTS, MAX_PER_HOUR, MAX_PER_HOUR_RANGE
     from .mesh.frames import canonical_region, region_key
+    from .services.webhook import FORMATS as WEBHOOK_FORMATS, NAME_MAX, check_url, host_of
 
     n = cfg.get("notify")
     if n is None:
@@ -470,12 +491,31 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
             name = str(t.get("name") or "").strip()[:32]
             key = ("dm", pk)
             entry = {"kind": "dm", "pubkey": pk, "name": name}
+        elif kind == "webhook":
+            # The URL is a secret (it carries the token): problems name the target
+            # by its label or position, never the address.
+            name = str(t.get("name") or "").strip()[:NAME_MAX]
+            who = name or f"#{i}"
+            url = check_url(t.get("url"))
+            if url is None:
+                problems.append(f"notify webhook {who}: url must be an https:// address with a "
+                                "host, no user:password@, and at most 500 characters; skipped")
+                continue
+            fmt = t.get("format", "generic")
+            if fmt not in WEBHOOK_FORMATS:
+                problems.append(f"notify webhook {who}: format must be one of "
+                                f"{', '.join(WEBHOOK_FORMATS)}; using generic")
+                fmt = "generic"
+            key = ("webhook", url)
+            entry = {"kind": "webhook", "name": name or host_of(url)[:NAME_MAX], "url": url,
+                     "format": fmt}
         else:
-            problems.append(f"notify target #{i}: kind must be channel or dm (got "
+            problems.append(f"notify target #{i}: kind must be channel, dm or webhook (got "
                             f"{kind if isinstance(t, dict) else t!r}); skipped")
             continue
         if key in seen:
-            problems.append(f"notify target #{i}: listed twice; skipped")
+            label = f" ({entry['name']})" if entry["kind"] == "webhook" else ""
+            problems.append(f"notify target #{i}{label}: listed twice; skipped")
             continue
         seen.add(key)
         targets.append(entry)
@@ -484,11 +524,12 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
            "max_per_hour": n.get("max_per_hour")}
     _number(out, "max_per_hour", MAX_PER_HOUR, *MAX_PER_HOUR_RANGE, "notify.max_per_hour",
             problems, integer=True)
-    if out["max_per_hour"] < len(targets):
+    on_air = sum(1 for t in targets if t["kind"] != "webhook")   # webhooks use no airtime
+    if out["max_per_hour"] < on_air:
         problems.append(f"notify.max_per_hour ({out['max_per_hour']}) is below the number of "
-                        f"targets; each notification goes to all {len(targets)}, so using "
-                        f"{len(targets)}")
-        out["max_per_hour"] = len(targets)
+                        f"targets; each notification goes to all {on_air}, so using "
+                        f"{on_air}")
+        out["max_per_hour"] = on_air
     cfg["notify"] = out
 
 

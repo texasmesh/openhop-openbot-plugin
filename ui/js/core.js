@@ -34,8 +34,23 @@ const DEFAULTS = {
   corescope: { enabled: false, base_url: '', regions: true, shortener: 'v.gd', shortener_url: '', shortener_key: '', mpath_wait_s: 30 },
   discovery: { enabled: true, admins: [], names: [], corescope: true },
   updates: { auto: false },
+  privacy: { message_text_days: 0 },
   notify: { targets: [], events: { update: false, ignored: false, started: false, problems: false, channels: false }, max_per_hour: 6 },
 };
+
+/* Why a webhook URL is not acceptable, or '' when it is. The bot checks again; this saves the round trip. */
+function webhookUrlError(u) {
+  u = String(u || '').trim();
+  if (!u) return 'enter the webhook URL';
+  if (u.length > 500) return 'is longer than 500 characters';
+  if (/\s/.test(u)) return 'must not contain spaces';
+  let p; try { p = new URL(u); } catch (e) { return 'is not a web address'; }
+  if (p.protocol !== 'https:') return 'must start with https:// (plain http is not allowed)';
+  if (p.username || p.password) return 'must not contain a username or password';
+  return '';
+}
+const webhookHost = (u) => { try { return new URL(String(u || '').trim()).host; } catch (e) { return ''; } };
+const isMeshTarget = (t) => t.kind !== 'webhook';
 
 const validChan = (v) => /^#[A-Za-z0-9_-]{1,31}$/.test(String(v || '').trim());
 
@@ -370,6 +385,15 @@ function validate() {
       else if (nseen.has('c:' + k)) e.push(n + ': ' + t.channel + ' is listed twice');
       nseen.add('c:' + k);
       if (String(t.region || '').trim().startsWith('$')) e.push(n + ': region must be empty, * or a region name');
+    } else if (t.kind === 'webhook') {
+      const nm = String(t.name || '').trim(), url = String(t.url || '').trim();
+      if (!nm) e.push(n + ': give the webhook a name');
+      else if (nm.length > 32) e.push(n + ': the name is longer than 32 characters');
+      const why = webhookUrlError(url);
+      if (why) e.push(n + ': the URL ' + why);
+      else if (nseen.has('w:' + url)) e.push(n + ': ' + (nm || 'this webhook') + ' has the same URL as another target');
+      nseen.add('w:' + url);
+      if (!['discord', 'slack', 'generic'].includes(t.format)) e.push(n + ': pick a format');
     } else if (t.kind === 'dm') {
       if (!/^[0-9a-f]{64}$/i.test(String(t.pubkey || ''))) e.push(n + ': pick the admin from the contact list');
       else if (nseen.has('d:' + t.pubkey.toLowerCase())) e.push(n + ': ' + (t.name || 'admin') + ' is listed twice');
@@ -377,7 +401,10 @@ function validate() {
     }
   });
   num(c.notify.max_per_hour, 'Notifications per hour', 1, 60, true);
-  if (c.notify.max_per_hour < c.notify.targets.length) e.push('Notifications per hour must be at least the number of targets (' + c.notify.targets.length + '): each notification goes to all of them');
+  const meshN = c.notify.targets.filter(isMeshTarget).length;
+  if (c.notify.max_per_hour < meshN) e.push('Notifications per hour must be at least the number of channel and DM targets (' + meshN + '): each notification goes to all of them');
+  const md = c.privacy.message_text_days;
+  if (typeof md !== 'number' || !Number.isInteger(md) || md < 0 || md > 30) e.push('Message text days must be a whole number from 0 to 30');
   if (c.weather.default_country && !/^[A-Za-z]{2}$/.test(c.weather.default_country)) e.push('Default country must be a 2-letter code such as us, gb or de');
   if (c.node.latitude != null) num(c.node.latitude, 'Latitude', -90, 90);
   if (c.node.longitude != null) num(c.node.longitude, 'Longitude', -180, 180);
@@ -396,7 +423,7 @@ function changed(cb) { if (cb) cb(); chrome(); }
 /* Which page a top-level config key is edited on (limits is split by key). */
 const KEY_TAB = { commands: 'commands', commands_offered: 'commands', announcements: 'announce', weather: 'weather', scope: 'scope', regions: 'scope', nudges: 'scope',
   channels: 'channels', join: 'channels', discovery: 'channels', corescope: 'corescope', bans: 'moderation', admins: 'moderation', auto_ban: 'moderation',
-  notify: 'notify', node: 'node', companion: 'node', updates: 'node', setup: 'node', active: 'status', log_level: 'advanced', limits: 'advanced' };
+  notify: 'notify', privacy: 'moderation', node: 'node', companion: 'node', updates: 'node', setup: 'node', active: 'status', log_level: 'advanced', limits: 'advanced' };
 const LIMIT_TAB = { user_cooldown_s: 'moderation', user_max_requests: 'moderation', user_window_s: 'moderation', reply_in_request_region: 'scope' };
 const SCOPE_TAB = { channels: 'channels', protected_channels: 'channels' };
 function dirtyTabs() {
@@ -415,7 +442,7 @@ function dirtyTabs() {
 }
 /* The page a validate() message belongs to, from how the message starts. */
 const ERR_TAB = [[/^Command /, 'commands'], [/^Announcement /, 'announce'], [/^(Channel |Channels: |Also join)/, 'channels'],
-  [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
+  [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Message text|Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
   [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener|!mpath)/, 'corescope'], [/^Default country/, 'weather'],
   [/^(Companion port|path_hash_bytes|Preamble|Latitude|Longitude)/, 'node']];
 const errTab = (msg) => (ERR_TAB.find(([re]) => re.test(msg)) || [0, 'advanced'])[1];

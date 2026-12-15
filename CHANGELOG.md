@@ -4,6 +4,44 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.5.0
+
+### Changed
+
+- **OpenBot no longer keeps message text by default.** A new setting,
+  **Keep message text for** on the **Moderation** page (`privacy.message_text_days`,
+  0-30 days, default 0), decides how long the words people say are kept. Each
+  message is still counted as its sender, time, channel, region and hops, for 7
+  days as before, so `!me`, `!stats`, top senders and the usage charts keep
+  working. Only `{lastmsg}` needs the text; at 0 it answers "this bot doesn't
+  keep message text".
+- **Upgrading deletes the message text already stored,** because the default is
+  0. Message counts are kept. To keep text, set the number of days; this
+  can't bring back what was deleted. Lowering the setting later erases older
+  text at once, and the database zeroes the deleted bytes on disk.
+- **Channel discovery is unchanged and still keeps encrypted samples:** up to
+  2048 packets of channel traffic it couldn't decrypt, for up to 7 days, so a
+  channel name suggested later can be confirmed. They are encrypted, but a
+  hashtag channel's key comes from its public name. The text of anything
+  decrypted is never kept.
+
+### Added
+
+- **Operator notifications to a webhook:** Discord, Slack or any service that
+  takes a JSON POST. HTTPS only, no credentials in the address, and the address
+  is never logged or shown in status. Sent in the background (10 second
+  timeout, no redirects, a queue of 50, at most 30 an hour per webhook), using
+  no airtime, not counted in **At most, per hour**, and delivered even while the
+  bot is turned off. Discord mentions are disabled and Slack text is escaped.
+  `runtime.json` lists each webhook's sent, failed and dropped counts and last
+  error under `notify.webhooks`.
+
+### Fixed
+
+- **An advert is counted once.** Relayed copies of the same advert were each
+  counted; now it is counted by the advertiser's own timestamp. Counts already
+  stored are not rewritten.
+
 ## 2.4.0
 
 ### Changed

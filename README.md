@@ -82,12 +82,23 @@ off. The exception is `!openbots`, which is always on, and only on #openbot.
 
 **Seeing the mesh**
 
-- Channel discovery: the hashtag channels active nearby, confirmed by decrypting traffic the radio hears (never storing it), with `!channel` and a notification when a new one turns up
+- Channel discovery: the hashtag channels active nearby, confirmed by decrypting traffic the radio hears (the decrypted text is never stored; see [Privacy](#privacy)), with `!channel` and a notification when a new one turns up
 - Every node the bot has heard: search, sort, page through, positions on a map
 - A region table that pulls the regions CoreScope knows and marks the ones this radio has verified on air
 - Channel traffic by region: how much of each channel's traffic has no region
 - Usage charts for each command, user, channel and region, and the airtime the bot uses
-- Operator notifications by channel or DM: a new release, someone ignored, the bot started, a new channel found, or something that needs attention
+- Operator notifications by channel, by DM, or to a Discord, Slack or JSON webhook: a new release, someone ignored, the bot started, a new channel found, or something that needs attention
+
+## Privacy
+
+By default OpenBot keeps no message text. It keeps:
+
+- **Message counts, with no text.** For each channel or DM message heard: the sender, time, channel, region and hop count, for 7 days. This feeds `!me`, `!stats`, top senders and the usage charts. Only the `{lastmsg}` reply token needs the words, and it answers "this bot doesn't keep message text".
+- **The node roster:** every node heard (name, type, position if advertised, last heard, hops, SNR, advert count), for 60 days.
+- **Encrypted discovery samples.** [Channel discovery](docs/SETUP.md#channel-discovery-channel) keeps up to 2048 packets of channel traffic the bot couldn't decrypt (at most 8 per channel hash), still encrypted, for up to 7 days, so a channel name suggested later can be checked against them. Once a name decrypts a packet, the decrypted text is discarded. These are encrypted, but a hashtag channel's key comes from its public name, so anyone who guesses the name can read them.
+- **Usage stats:** one row per command request, and traffic and airtime counts, for up to a year.
+
+Set `privacy.message_text_days` (0-30, default 0) on the **Moderation** page (**Message text**) to keep message text for that many days, so `{lastmsg}` works. Lowering it erases older text at once, and the database zeroes the deleted bytes on disk. Upgrading to 2.5.0 deletes all stored message text, because the default is 0. See [docs/CONTRACT.md](docs/CONTRACT.md#privacy).
 
 ## Install
 

@@ -247,6 +247,9 @@
   "updates": {
     "auto": false
   },
+  "privacy": {
+    "message_text_days": 0
+  },
   "notify": {
     "targets": [],
     "events": {

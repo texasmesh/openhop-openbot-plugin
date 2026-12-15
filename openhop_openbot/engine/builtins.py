@@ -341,6 +341,8 @@ def fn_lastmsg(ctx, arg):
     name = _arg(ctx, arg)
     if not name:
         return "lastmsg who?"
+    if ctx["store"].text_retention_days == 0:
+        return clamp_bytes("this bot doesn't keep message text", room(ctx))
     m = ctx["store"].last_msg(name)
     if not m:
         return "nothing heard from '%s'" % name[:24]
