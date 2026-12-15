@@ -395,6 +395,40 @@ a protected channel is skipped and reported. One entry per channel.
 `reply` is a template; see [TEMPLATES.md](TEMPLATES.md). A reply that renders
 empty is not sent and does not use the cooldown.
 
+### Privacy
+
+```json
+"privacy": {"message_text_days": 0}
+```
+
+`message_text_days` is how many days the text of received messages (channel
+and DM) is kept: a whole number, 0-30, default 0. A value outside that range
+or not a whole number is reported in `config_problems` and 0 is used.
+
+Every message heard is still recorded in the `msgs` table of `openbot.db` as
+sender, time, channel, region and hop count (and path), and deleted after 7
+days, whatever this setting is. These rows feed `!me`, `!stats`, top senders
+and the usage charts. Only the text is governed by `message_text_days`:
+
+- At `0` the `text` column is stored as `''`. `{lastmsg}` (the only thing that
+  reads text) answers `this bot doesn't keep message text`.
+- Above 0, text is kept for that many days (never longer than the 7-day row
+  retention), then replaced by `''` while the row stays. `{lastmsg}` skips
+  rows with no text.
+- Lowering the setting (or starting with 0) scrubs older text at once, when the
+  config is applied, not at the next prune. The database runs with
+  `PRAGMA secure_delete=ON`, so deleted and overwritten text is zeroed in the
+  file, not left in free pages.
+- Upgrading to 2.5.0 deletes the message text already stored, because the
+  default is 0. Rows are kept.
+
+Not covered by this setting: the node roster (`nodes`, 60 days; its
+`last_advert_ts` column is the advertiser's own clock, used to count one
+advert once), usage and traffic tables, and the channel discovery samples
+described under [Channel discovery](#channel-discovery): up to 2048 packets
+(8 per hash byte) of channel traffic the bot could not decrypt, stored
+encrypted, for up to 7 days.
+
 ### Announcements
 
 ```json
@@ -410,7 +444,9 @@ empty is not sent and does not use the cooldown.
 ```json
 "notify": {
   "targets": [{"kind": "channel", "channel": "#ops", "region": ""},
-              {"kind": "dm", "pubkey": "<64 hex>", "name": "zach"}],
+              {"kind": "dm", "pubkey": "<64 hex>", "name": "zach"},
+              {"kind": "webhook", "name": "ops-discord", "url": "https://discord.com/api/webhooks/...",
+               "format": "discord"}],
   "events": {"update": false, "ignored": false, "started": false, "problems": false},
   "max_per_hour": 6
 }
@@ -420,11 +456,12 @@ Off until there is a target and an event is on. A `channel` target is a
 configured slot (hashtag or private), never a protected channel; `region` as
 for announcements. A `dm` target is a companion contact by full public key;
 the bot can only DM contacts the companion has, and reports the ones it
-can't. Each event goes to every target as one message (in numbered parts
+can't. A `webhook` target is described below. Each event goes to every target as one message (in numbered parts
 when longer than one packet), through the TX queue (kind `notify`). `max_per_hour` (1-60, at least the
 number of targets) caps frames on the air across every event: one event to
-three targets counts three, and an event goes to every target or none. Extra
-ones are dropped. Events:
+three channel or DM targets counts three, and an event goes to every mesh
+target or none. Extra ones are dropped. Webhook targets don't count toward it
+or toward its minimum. Events:
 
 | Event | When | Repeats |
 |---|---|---|
@@ -433,6 +470,27 @@ ones are dropped. Events:
 | `started` | The first companion connection after the bot starts | Once per run |
 | `channels` | Channel discovery confirmed a new hashtag channel (`New channel heard nearby: #houston (suggested by bob)`); not for hidden channels or the bot's own slots | Once per channel |
 | `problems` | New config problems after a save (the count only: problem text can quote config); CoreScope's region list failing 3 times in a row; 3 transmissions failing within 10 minutes (notifications themselves excluded) | Once per kind per 6 hours |
+
+A `webhook` target is `{"kind": "webhook", "name", "url", "format"}`, with
+`format` one of `discord`, `slack` or `generic` (the default; also used, with a
+config problem, for an unknown value). `name` is a label of up to 32
+characters (the URL's host when empty). The `url` must be `https://` with a
+host, no `user:password@`, at most 500 characters; otherwise the target is
+skipped with a config problem that names it by label, never by address. A URL
+used twice is skipped. The URL is a secret (it carries the token): it is never
+logged, never in an error or in `runtime.json`.
+
+- `generic` POSTs `{"text", "event", "bot": "OpenBot"}` as JSON; `discord`
+  POSTs `{"content", "allowed_mentions": {"parse": []}}`, so no mention can
+  fire; `slack` POSTs `{"text"}` with `&`, `<` and `>` escaped.
+- Sending is off the event loop: a bounded queue of 50 (a full queue drops the
+  event and counts it), one POST at a time, 10 s timeout, redirects not
+  followed. Any 2xx is ok; anything else is a failure.
+- At most 30 an hour per webhook target; more are reported as failed
+  (`webhook hourly cap`).
+- A webhook uses no airtime and is delivered even while the bot is turned off
+  or the mesh `max_per_hour` cap is reached. A webhook gets each event the
+  mesh targets get, the `notify_test` message included.
 
 ### Channel discovery
 
@@ -445,7 +503,10 @@ is `sha256("#name")[:16]`, so it can test a name against the traffic it hears
 on channels it hasn't joined: each group-text packet starts with a 1-byte hash
 of its key, and a name whose key decrypts a packet with that hash is a channel
 in use. Only payloads and counts are stored (`chan_*` tables in `openbot.db`);
-decrypting proves a key and the text is discarded.
+decrypting proves a key and the text is discarded. The samples are the
+undecrypted packets themselves, so they are stored encrypted, but a hashtag
+channel's key comes from its public name: anyone who guesses the name and has
+the database can read them.
 
 - Packets on the bot's own slots and on confirmed channels are counted for
   them (a slot with a private key counts as private). Any other packet counts
@@ -661,7 +722,10 @@ comes back as the action's error.
              "auto_state": null | {"version": "1.8.0", "state": "downloading" | "installing"
                                    | "restarting" | "failed", "error": null, "at": 1731170000}},
   "contacts": [{"name": "zach", "pubkey": "<64 hex>"}],
-  "notify": {"sent": 3, "dropped": 0},
+  "notify": {"sent": 3, "dropped": 0,
+             "webhooks": [{"name": "ops-discord", "host": "discord.com", "format": "discord",
+                           "sent": 5, "failed": 1, "dropped": 0, "last_ok": 1731170000.1,
+                           "last_error": "HTTP 429", "last_error_at": 1731169000.4}]},
   "tx": {"airtime_hour_s": 4.2, "budget_s": 36, "effective_budget_s": 18.0,
          "utilization": 0.24, "congestion_factor": 0.775, "fair_share_s": 24.0,
          "peers_sharing": 2, "budget_reason": "the mesh is 24% busy, 3 OpenBots share 72 s",
@@ -697,7 +761,11 @@ reply), `ban` (an automatic ban began or was lifted), `notify` (an operator
 notification was queued), `announce`, `tx`, `error`. `contacts` is the
 companion's contact list (up to 300), for picking notification admins.
 `update` is the bot's own release check; `notify` counts notifications sent
-and dropped by the hourly cap since start. `tx.airtime_hour_s` is airtime
+and dropped by the hourly cap since start. `notify.webhooks` has one entry per
+webhook target, with its `name`, `host` (never the URL), `format`, and counts
+since start of `sent`, `failed` and `dropped` (queue full); `last_ok` and
+`last_error_at` are timestamps and `last_error` a short reason (`HTTP 404`,
+`timed out`, `connection failed (...)`), `null` until they happen. `tx.airtime_hour_s` is airtime
 used in the last hour and `budget_s` the configured cap. `effective_budget_s` is
 the budget in force now: `min(budget_s, max(fair_share_s, what the peers left))
 × congestion_factor`. `utilization` is the share of the last 10 minutes the radio

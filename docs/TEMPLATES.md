@@ -127,4 +127,7 @@ from the UI.
   inline.
 - Roster functions (`{seen}`, `{stats}`, `{online}`, `{new_nodes}`,
   `{lastmsg}`, `{top_talkers}`, `{top_relays}`) count only what this radio
-  heard. Messages are kept 7 days, nodes 60.
+  heard. Messages are counted for 7 days and nodes kept 60. `{lastmsg}` also
+  needs message text, which OpenBot keeps only if **Message text** (on the
+  Moderation page) is set above 0 days; at 0, the default, it answers
+  "this bot doesn't keep message text".

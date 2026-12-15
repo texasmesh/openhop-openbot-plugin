@@ -647,7 +647,10 @@ restarts.
 
 The bot finds the hashtag channels active nearby by trying names against
 traffic it hears on channels it hasn't joined; a name is listed once its key
-decrypts a packet. No message text is kept. Names come from common ones,
+decrypts a packet. The decrypted text is never kept. Until a name is
+found, up to 2048 packets it couldn't read are held, still encrypted, for up
+to 7 days, so a name suggested later can be checked against them (see
+[Message text and privacy](#message-text-and-privacy)). Names come from common ones,
 your regions, CoreScope's channel list, `#tags` people mention, and
 `!channel add #name`.
 
@@ -835,7 +838,8 @@ The bot can tell you when something needs you, so you don't have to log in
 to find out. On the **Notifications** page, add where to send them and turn
 on what you want. Everything is off until you do.
 
-- **Send to**: a channel slot, optionally in a region, or an admin by DM.
+- **Send to**: a channel slot, optionally in a region, an admin by DM, or a
+  webhook (below).
   Everyone on a channel sees what is sent there, so use a private slot (one
   with a secret) for operator-only notices. Admins are picked from the
   companion's contacts and kept by public key, because anyone can copy a
@@ -858,7 +862,37 @@ on what you want. Everything is off until you do.
   least the number of targets. Each counts in the Usage page's airtime as
   "notifications".
 
+**Webhooks.** **Add a webhook** sends notifications to Discord, Slack or any
+service that takes a JSON POST. Give it a name, paste the webhook address and
+pick the format (Discord, Slack or generic). The address must start with
+`https://`, can't carry a user name or password, and is a secret: anyone who
+has it can post to that channel, so the page hides it until you click **Show**,
+and the bot never logs it or shows it in status. A webhook uses no airtime, so
+it isn't counted in **At most, per hour**, and it is delivered even while the
+bot is turned off. It is limited to 30 messages an hour. Each is sent in the
+background (10 second timeout, redirects not followed), and a dead webhook
+never delays the radio. The page shows each webhook's sent, failed and dropped
+counts and its last error.
+
 **Send a test notification** sends one to every target now.
+
+## Message text and privacy
+
+By default OpenBot keeps no message text. For each message it hears, channel or
+DM, it keeps the sender, time, channel, region and hop count for 7 days, so
+`!me`, `!stats`, top senders and the usage charts work. Only `{lastmsg}` needs
+the words; at the default it answers "this bot doesn't keep message text".
+
+On the **Moderation** page, **Message text** sets **Keep message text for**
+0 to 30 days. Raising it keeps what people say for that long (never past the
+7 days messages are kept). Lowering it erases older text as soon as you save,
+and the database zeroes the deleted bytes on disk. Upgrading to 2.5.0 deletes
+any text already stored, because the default is 0.
+
+Not governed by this setting: the node roster (60 days), usage statistics, and
+channel discovery's encrypted samples (up to 2048 packets, up to 7 days). The
+samples are encrypted, but a hashtag channel's key comes from its public name,
+so anyone who guesses the name can read them.
 
 ## Updating
 
