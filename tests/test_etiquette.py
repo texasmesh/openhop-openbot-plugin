@@ -288,8 +288,8 @@ def test_a_broken_congestion_hook_counts_as_an_idle_channel():
 def test_config_checks_the_sharing_limits():
     cfg, problems = validate({"limits": {"mesh_bot_airtime_s_per_hour": -1,
                                          "congestion_floor": 2}})
-    assert cfg["limits"]["mesh_bot_airtime_s_per_hour"] == 72
-    assert cfg["limits"]["congestion_floor"] == 0.25
+    assert cfg["limits"]["mesh_bot_airtime_s_per_hour"] == 120
+    assert cfg["limits"]["congestion_floor"] == 0
     assert any("mesh_bot_airtime_s_per_hour" in p for p in problems)
     assert any("congestion_floor" in p for p in problems)
 
@@ -305,5 +305,11 @@ def test_the_agreed_settings_replace_this_bots_own():
     e.set_agreed(Agreed(30.0, 0.1, 3))
     e.set_share(Share(2, 10.0, 12.0))
     assert e.budget() == 12.0
-    e.configure({"mesh_bot_airtime_s_per_hour": 72})               # a reload clears it
+    e.configure({"mesh_bot_airtime_s_per_hour": 72, "congestion_floor": 0.25})  # a reload clears it
     assert (e.mesh_s(), e.floor()) == (72.0, 0.25)
+
+
+def test_new_installs_share_120_s_and_go_quiet_on_a_congested_mesh():
+    e = Etiquette()
+    e.configure({})
+    assert (e.mesh_bot_airtime_s_per_hour, e.congestion_floor) == (120.0, 0.0)

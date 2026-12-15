@@ -13,7 +13,9 @@ from .test_hub import FakeClient, deliver
 
 @pytest.fixture
 def hub(tmp_path):
-    cfg = {"limits": {"user_cooldown_s": 0, "yield_hop_s": 2, "yield_jitter_s": 2,
+    # the sharing tests use the 2.2-2.5 defaults as their numbers
+    cfg = {"limits": {"mesh_bot_airtime_s_per_hour": 72, "congestion_floor": 0.25,
+                      "user_cooldown_s": 0, "yield_hop_s": 2, "yield_jitter_s": 2,
                       "max_packet_bytes": 255}}
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     h = Hub(tmp_path / "config.json", tmp_path)
@@ -160,7 +162,7 @@ def test_the_cap_notification_says_why_the_budget_shrank(hub):
 
 
 def test_sharing_off_reports_no_fair_share(hub):
-    hub.etiquette.configure({"mesh_bot_airtime_s_per_hour": 0})
+    hub.etiquette.configure({**hub.cfg["limits"], "mesh_bot_airtime_s_per_hour": 0})
     hub._refresh_share()
     tx = hub._budget_runtime()
     assert tx["fair_share_s"] is None and tx["peers_sharing"] == 0
