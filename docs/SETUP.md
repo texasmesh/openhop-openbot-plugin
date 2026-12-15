@@ -422,12 +422,14 @@ total down. Neither sends anything extra.
   by default) at 30% busy or more. Every OpenBot hearing the same mesh backs off
   at once.
 - **OpenBots nearby share one budget.** OpenBots within 3 hops that have sent
-  their #openbot status in the last 3 hours share
+  their #openbot status in the last 6½ hours (a quiet bot sends one every 6) share
   `mesh_bot_airtime_s_per_hour` (72 s). Each is always allowed an equal share
   (72 s among 3 is 24 s), and may use what the others left, up to its own
   `tx_airtime_s_per_hour`. A status more than 90 minutes old counts as that
   bot having used its whole share, so old news makes the bot more careful, not
-  less.
+  less. It is best effort: each bot goes by the others' last status, so for a
+  while the total can come out above the shared budget, though never above what
+  each bot's own airtime per hour allows.
 
 The Overview's airtime card shows the budget in use right now and why it is
 lower than yours (for example "Budget 36 s → 18 s: the mesh is 24% busy, 3

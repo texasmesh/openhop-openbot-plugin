@@ -706,6 +706,10 @@ class Hub:
     async def _on_raw_frame(self, raw: bytes, snr: float, rssi: int) -> None:
         self.counters["rx_frames"] += 1
         self._last_rssi = rssi
+        # Channel load. Approximate: openHop cuts long frames short in LOG_RX_DATA
+        # and frames heard before the radio settings are known aren't counted (both
+        # make the mesh look quieter), and every radio counts at the companion's
+        # settings.
         with contextlib.suppress(Exception):
             air = airtime.airtime_ms(len(raw), self.node.get("radio"), self._preamble())
             if air is not None:
@@ -984,6 +988,8 @@ class Hub:
             or (fair is not None and fields["airtime_s"] > fair)
         if not self.peers.status_due(now, start=start, busy=busy):
             return False
+        if self.tx.find(lambda j: j.kind == "status"):
+            return False                        # one is already waiting to go
         try:
             body = beacon.unsigned_status(bytes.fromhex(pub), int(now), **fields)
             sig = await self.client.sign(body)
@@ -997,7 +1003,8 @@ class Hub:
         if not self.tx.put(TxJob(text="", data=payload, data_type=beacon.DATA_TYPE,
                                  channel_idx=idx, label="openbot:status", kind="status")):
             return False
-        self.peers.status_sent(now)
+        # counted as sent in _on_tx_result, once it went out: one dropped at the
+        # airtime cap is tried again a minute later
         logger.info("#openbot status queued (%d bytes)", len(payload))
         return True
 
@@ -1029,9 +1036,13 @@ class Hub:
         why = []
         if factor < 1.0:
             why.append("the mesh is %d%% busy" % round(util * 100))
-        s = e.share
-        if e.fair_share() is not None and s is not None and s.peers:
-            why.append("%d OpenBots share %g s" % (s.peers + 1, e.mesh_bot_airtime_s_per_hour))
+        fair, s, mesh = e.fair_share(), e.share, e.mesh_bot_airtime_s_per_hour
+        if fair is not None:
+            peers = s.peers if s is not None else 0
+            allowed = max(fair, s.borrowable_s) if peers else mesh
+            if allowed < e.tx_airtime_s_per_hour:
+                why.append("%d OpenBots share %g s" % (peers + 1, mesh) if peers
+                           else "the shared budget is %g s" % mesh)
         return ", ".join(why)
 
     async def _on_channel_data(self, idx: int, data_type: int, payload: bytes, snr: float,
@@ -1373,6 +1384,8 @@ class Hub:
             elif ok and job.part and job.part[0] == 1:
                 for j in self.tx.find(lambda j: j.group == job.group):
                     j.yield_to = None           # it has started answering: finish
+        if ok and job.kind == "status":
+            self.peers.status_sent()
         if job.usage is not None:
             self._record_usage(job.usage, "skipped" if yielded else "answered",
                                "yielded" if yielded else None)

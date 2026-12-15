@@ -28,7 +28,8 @@ MAX_AHEAD_S = 600.0
 RECENT_S = 7 * 86400.0
 MAX_PEERS = 500
 SHARE_MAX_HOPS = 3              # further OpenBots don't compete for the same air
-SHARE_WINDOW_S = 3 * 3600.0     # a peer shares the budget while its status is this recent
+# a peer shares the budget until it misses a status: a quiet one sends every 6 h
+SHARE_WINDOW_S = STATUS_EVERY_S + 1800.0
 SHARE_FRESH_S = 90 * 60.0       # its reported airtime is trusted this long
 
 
