@@ -404,3 +404,33 @@ async def test_a_bot_that_does_not_share_ignores_the_votes(hub):
     tx = hub._budget_runtime()
     assert (tx["mesh_in_force_s"], tx["floor_in_force"], tx["voters"]) == (0, 0.5, 0)
     assert tx["effective_budget_s"] == 36
+
+
+
+async def test_one_status_at_a_time_from_signing_to_sent(hub):
+    import asyncio
+    gate = asyncio.Event()
+    sign = hub.client.sign
+
+    async def slow_sign(data):
+        await gate.wait()
+        return await sign(data)
+    hub.client.sign = slow_sign
+    first = asyncio.ensure_future(hub._send_status(start=True))
+    await asyncio.sleep(0)
+    assert await hub._send_status(start=True) is False    # the first is still signing
+    gate.set()
+    assert await first
+    (job,) = list(hub.tx._jobs)
+    hub.tx._jobs.clear()                                  # in flight: off the queue
+    assert await hub._send_status(start=True) is False
+    hub.etiquette.configure({"mesh_bot_airtime_s_per_hour": 90})
+    hub._on_tx_result(job, True, "")
+    assert hub.peers.votes_sent() == "72,25"              # what that status carried
+
+
+def test_the_reason_says_when_the_floor_was_voted(hub):
+    from openhop_openbot.engine.peers import Agreed
+    hub.etiquette.set_agreed(Agreed(72.0, 0.1, 3))
+    hub.etiquette.congestion = lambda: (0.5, 0.25)
+    assert "busy-mesh floor 10%, the median of 3 OpenBots' settings" in hub._budget_reason()

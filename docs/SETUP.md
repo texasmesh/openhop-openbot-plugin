@@ -432,8 +432,10 @@ total down. Neither sends anything extra.
   each bot's own airtime per hour allows.
 
 **The settings are a vote.** Each OpenBot puts its shared budget and floor in
-its #openbot status, and the OpenBots that share use the median: one very strict
-or very loose operator can't set the rule for everyone. Your bot's own airtime
+its #openbot status, and the OpenBots that share use the median: the middle
+setting, or the stricter of the two middle ones for an even count. So with two
+bots the stricter setting wins, and with three or more one very strict or very
+loose operator can't set the rule for everyone. Your bot's own airtime
 per hour still caps it. Set the shared budget to 0 to opt out: your bot neither
 votes nor follows. The **Channels** page shows each OpenBot's vote and the
 settings in force.

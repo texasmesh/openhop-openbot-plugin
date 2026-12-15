@@ -217,7 +217,9 @@ class Hub:
 
         limits = self.cfg.get("limits") or {}
         self.channel_load = ChannelLoad(time.monotonic())
-        self._status_votes: Optional[str] = None     # in the status waiting to go out
+        # a status is being signed, queued or sent: one at a time, from the first
+        # await until _on_tx_result
+        self._status_busy = False
         self.etiquette = Etiquette(cost=self._job_airtime_s, congestion=self._congestion)
         self.etiquette.configure(limits)
         self._load_budget()
@@ -992,8 +994,19 @@ class Hub:
         if not self.peers.status_due(now, start=start, busy=busy,
                                      votes_changed=votes != self.peers.votes_sent()):
             return False
-        if self.tx.find(lambda j: j.kind == "status"):
-            return False                        # one is already waiting to go
+        if self._status_busy:
+            return False                        # one is already on its way
+        self._status_busy = True
+        queued = False
+        try:
+            queued = await self._queue_status(idx, pub, now, fields)
+        finally:
+            if not queued:
+                self._status_busy = False       # else _on_tx_result clears it
+        return queued
+
+    async def _queue_status(self, idx: int, pub: str, now: float,
+                            fields: Dict[str, Any]) -> bool:
         try:
             body = beacon.unsigned_status(bytes.fromhex(pub), int(now), **fields)
             sig = await self.client.sign(body)
@@ -1009,7 +1022,6 @@ class Hub:
             return False
         # counted as sent in _on_tx_result, once it went out: one dropped at the
         # airtime cap is tried again a minute later. Only one waits at a time.
-        self._status_votes = votes
         logger.info("#openbot status queued (%d bytes)", len(payload))
         return True
 
@@ -1043,7 +1055,11 @@ class Hub:
         factor, util = e.congestion_now()
         why = []
         if factor < 1.0:
-            why.append("the mesh is %d%% busy" % round(util * 100))
+            floor_voted = e.agreed is not None and e.agreed.voters > 1 \
+                and e.floor() != e.congestion_floor
+            why.append("the mesh is %d%% busy" % round(util * 100)
+                       + (" (busy-mesh floor %d%%, the median of %d OpenBots' settings)"
+                          % (round(e.floor() * 100), e.agreed.voters) if floor_voted else ""))
         fair, s, mesh = e.fair_share(), e.share, e.mesh_s()
         if fair is not None:
             peers = s.peers if s is not None else 0
@@ -1397,7 +1413,11 @@ class Hub:
                 for j in self.tx.find(lambda j: j.group == job.group):
                     j.yield_to = None           # it has started answering: finish
         if ok and job.kind == "status":
-            self.peers.status_sent(votes=self._status_votes)
+            st = beacon.decode(job.data or b"")   # the votes this status carried
+            self.peers.status_sent(votes=None if st is None or st["mesh_budget_s"] is None
+                                   else openbots.votes_key(st["mesh_budget_s"], st["floor"]))
+        if job.kind == "status":
+            self._status_busy = False
         if job.usage is not None:
             self._record_usage(job.usage, "skipped" if yielded else "answered",
                                "yielded" if yielded else None)

@@ -13,8 +13,9 @@ OpenBots nearby now agree on how they share the air.
 - **The shared-budget settings are a vote.** Each OpenBot sends its **Shared
   with nearby OpenBots** and **Least budget on a busy mesh** settings in its
   signed #openbot status. The OpenBots within 3 hops use the median of the votes
-  (the lower middle one for an even count), so one very strict or very loose
-  operator can't set the rule for everyone. Each bot's own **Airtime per hour**
+  (the stricter middle one for an even count: with two bots the stricter
+  setting wins; with three or more, one very strict or very loose operator
+  can't set the rule for everyone). Each bot's own **Airtime per hour**
   still caps it. A bot set to 0 doesn't share: it neither votes nor follows.
 - A bot sends its status within 10 minutes of its operator changing a vote.
 - The **Channels** page shows each OpenBot's vote (**Shares**) and the
