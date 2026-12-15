@@ -26,6 +26,9 @@ built to use as little as it can:
 - **It backs off when the mesh is busy.** Each bot measures how busy the channel
   is from what its radio hears, and uses less of its budget as it fills up. All
   the OpenBots hearing the same mesh back off together.
+- **Weather alerts are capped, sent once and shared.** Each alert goes out as
+  one short line, at most a few an hour, and an OpenBot that hears another
+  announce it first stays quiet.
 
 The coordination sends no extra packets: it uses the signed status OpenBots
 already share on `#openbot`, and what each radio hears. The details are in
@@ -42,6 +45,7 @@ already share on `#openbot`, and what each radio hears. The details are in
 | `!whois <hash>` | Node names for a hop hash |
 | `!stats` | Roster and traffic counts |
 | `!wx <place>` | Weather forecast (off by default) |
+| `!alerts` | Active National Weather Service alerts for the areas you set, US only (off by default) |
 | `!help` | The list of commands |
 | `!about` | What the bot is and the version it runs |
 | `!version` | Just the version: `openbot 2.0.0` |
@@ -83,6 +87,7 @@ off. The exception is `!openbots`, which is always on, and only on #openbot.
 **Seeing the mesh**
 
 - Channel discovery: the hashtag channels active nearby, confirmed by decrypting traffic the radio hears (the decrypted text is never stored; see [Privacy](#privacy)), with `!channel` and a notification when a new one turns up
+- NOAA weather alerts (US only): National Weather Service alerts for areas picked from where the mesh's nodes are, announced once on one channel and shared between OpenBots, plus `!alerts`. Best effort only, not an official warning system; use NOAA Weather Radio or Wireless Emergency Alerts ([docs/SETUP.md](docs/SETUP.md#weather-alerts-noaa))
 - Every node the bot has heard: search, sort, page through, positions on a map
 - A region table that pulls the regions CoreScope knows and marks the ones this radio has verified on air
 - Channel traffic by region: how much of each channel's traffic has no region
@@ -145,6 +150,8 @@ pytest -q
 
 - Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Weather alerts from the [National Weather Service](https://www.weather.gov/)
+  (api.weather.gov), US government data in the public domain.
 - Place search by [Nominatim](https://nominatim.org/). Data ©
   [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under
   the [ODbL](https://opendatacommons.org/licenses/odbl/).

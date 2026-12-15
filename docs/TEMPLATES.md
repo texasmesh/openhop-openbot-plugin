@@ -59,6 +59,7 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{top_talkers N}` | Busiest senders, 24h (N up to 5, default 3) | `bob(12) / amy(7)` |
 | `{top_relays N}` | Busiest relays in heard paths, 24h | `RptA(40) / RptB(22)` |
 | `{forecast PLACE}` / `{wx PLACE}` | Open-Meteo forecast for a postal code, city or `lat,lon` anywhere, geocoded with OpenStreetMap Nominatim (see `weather.*` in SETUP). No argument replies with usage | `Karlsruhe, DE: 7C Lt rain, wind 1km/h \| Today 9/7C Lt showers 73% \| Wed 13/8C Lt showers 75%` |
+| `{alerts}` | Active National Weather Service alerts in the areas set under **Weather alerts**, from the last check (refreshed when over 5 minutes old). When the last good check is over 10 minutes old it says so instead of "no active alerts". US only; see [SETUP.md](SETUP.md#weather-alerts-noaa) | `alerts as of 14:02: Flood Warning (Williamson, TX) til 9:30 AM` |
 | `{roll 2d6}` / `{roll 100}` | Dice, up to 20 dice | `2d6: 3+4 = 7` |
 | `{pick a, b, c}` | One of the options | `b` |
 | `{8ball}` | Magic 8-ball | `outlook good` |

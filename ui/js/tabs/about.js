@@ -14,8 +14,10 @@ function tabAbout() {
       p('Weather data by ', a('https://open-meteo.com/', 'Open-Meteo.com'), ', licensed under ', a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), '.'),
       p('Place search by ', a('https://nominatim.org/', 'Nominatim'), '. Data © ', a('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ', available under the ',
         a('https://opendatacommons.org/licenses/odbl/', 'Open Database License'), '. Position links open ', a('https://www.openstreetmap.org/', 'OpenStreetMap'), '.'),
+      p('Weather alerts from the ', a('https://www.weather.gov/', 'National Weather Service'), ' (api.weather.gov), a US government service whose data is in the public domain.'),
       table(['Service', 'Used for', 'Terms'], [
         ['Open-Meteo', '!wx forecasts', a('https://open-meteo.com/en/terms', 'Free for non-commercial use; CC BY 4.0')],
+        ['National Weather Service (api.weather.gov)', 'Weather alerts for the areas you pick (US only)', a('https://www.weather.gov/disclaimer', 'US government data, public domain')],
         ['Nominatim', 'Turning the place in !wx into a position', a('https://operations.osmfoundation.org/policies/nominatim/', 'Usage policy: one request a second, identified, cached (all kept)')],
         ['CoreScope (your server)', '!path map links, !mpath, region and channel lists', 'Its operator\'s terms'],
         ['v.gd, is.gd, TinyURL, da.gd or your own', 'Short map links (optional)', 'Their own terms; only the map link is sent'],
@@ -27,6 +29,8 @@ function tabAbout() {
       table(['To', 'What is sent', 'When'], [
         ['Nominatim', 'The place typed after !wx, the default country, and the User-Agent (OpenBot version and repository, plus your contact if set)', 'A !wx for a place not looked up in 30 days'],
         ['Open-Meteo', 'The place\'s latitude and longitude, and the same User-Agent', 'A !wx not answered for that place in 10 minutes'],
+        ['National Weather Service', 'The zone codes of the areas you picked, and the User-Agent (with your contact if set)', 'Every few minutes while weather alerts are on'],
+        ['National Weather Service', 'Positions rounded to 0.1 degrees (about 11 km): this bot\'s if ticked, and up to 25 places where nodes advertised one, to find their county and forecast zone', 'Only when you press "Find areas in my mesh"'],
         ['Your CoreScope server', 'Hop and packet hashes; requests for its region and channel lists', 'When CoreScope is on'],
         ['A link shortener', 'The CoreScope map link', 'When a shortener is chosen'],
         ['GitHub', 'A request for this repository\'s releases (User-Agent: openhop-openbot/version, never your contact); the release wheel', 'Update notices or automatic updates on'],

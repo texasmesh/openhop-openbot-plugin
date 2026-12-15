@@ -130,6 +130,23 @@ def test_a_1_9_config_still_gets_version_and_channel_switched_on(tmp_path):
     got = states(load(p)[0])
     assert got["version"] and got["channel"] and got["openbots"]
     assert got["seen"] is False and got["ping"]
+    assert got["alerts"] is False                       # new after 2.4.0: arrives off
+
+
+def test_a_saved_config_without_a_command_list_has_alerts_off(tmp_path):
+    p = tmp_path / "config.json"
+    p.write_text(json.dumps({"limits": {"tx_gap_s": 3}}))
+    assert states(load(p)[0])["alerts"] is False
+
+
+def test_alerts_ships_off_in_both_defaults():
+    manifest = json.loads((ROOT / "openhop-plugin.json").read_text())
+    want = {"id": "alerts", "enabled": False, "trigger": "!alerts",
+            "description": "Weather alerts for this mesh's areas (US)", "reply": "{alerts}",
+            "channels": [], "regions": [], "dm": None, "cooldown_s": 60, "yield": False}
+    shipped = json.loads((ROOT / "config.default.json").read_text())["commands"]
+    assert shipped[-1] == want
+    assert manifest["config"]["defaults"]["commands"] == shipped
 
 
 def test_a_2_x_config_gets_new_built_ins_switched_off(tmp_path):

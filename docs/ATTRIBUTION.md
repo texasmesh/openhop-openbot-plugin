@@ -13,6 +13,7 @@ attribution each asks for is given here and on the plugin page.
 | Service | Used for | License and terms |
 |---|---|---|
 | [Open-Meteo](https://open-meteo.com/) | `!wx` forecasts | Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Free API for non-commercial use ([terms](https://open-meteo.com/en/terms)). |
+| [National Weather Service](https://www.weather.gov/) (`api.weather.gov`) | Weather alerts for the areas you pick (US only), and the county and forecast zone of a position | Data from a US government service, a work of the US government and in the public domain ([disclaimer](https://www.weather.gov/disclaimer)). It needs no key and asks for a contact in the User-Agent. |
 | [Nominatim](https://nominatim.org/) | Turning the place in `!wx` into a position | Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/). Used under the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/): at most one request a second, with an identifying User-Agent, and results cached. |
 | [OpenStreetMap](https://www.openstreetmap.org/) | Position links on the plugin page | Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). The page only links to openstreetmap.org; it loads no map tiles itself. |
 | CoreScope (your choice of server) | `!path` map links, `!mpath`, the region list, channel names | Data from the CoreScope server you configure, under its operator's terms. |
@@ -32,6 +33,8 @@ telemetry.
 |---|---|---|
 | Nominatim | The place typed after `!wx`, the default country, and the User-Agent (OpenBot's version and repository, plus `weather.contact` if set) | A `!wx` for a place not looked up in the last 30 days |
 | Open-Meteo | The place's latitude and longitude, and the same User-Agent | A `!wx` not answered for that place in the last 10 minutes |
+| The National Weather Service (`api.weather.gov`) | The zone codes of the areas you picked, and the User-Agent (OpenBot's version and repository, plus `weather.contact` if set) | Every 3 minutes while weather alerts are on, and for `!alerts` or **Check now** when the last check is over 5 minutes old |
+| The National Weather Service | Positions rounded to 0.1 degrees (about 11 km): this bot's if ticked, and up to 25 places where nodes advertised one, to look up their county and forecast zone; or the one code you add by hand | Only when you press **Find areas in my mesh** or add a code |
 | Your CoreScope server | Hop hashes and packet hashes (`!path`, `!mpath`), and requests for its region and channel lists | When CoreScope is on |
 | A link shortener | The CoreScope map link | When a shortener is chosen |
 | GitHub | A request for this repository's releases, with `openhop-openbot/<version>` as User-Agent (never your contact); the release wheel | Update notices or automatic updates on |

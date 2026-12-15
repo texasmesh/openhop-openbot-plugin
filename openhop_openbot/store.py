@@ -364,6 +364,12 @@ class Store:
             return None
         return (rows[0]["lat"], rows[0]["lon"])
 
+    def positions_since(self, since: float, exclude: str = "") -> List[tuple[float, float]]:
+        """Positions of nodes heard since ``since`` (one per node), but ``exclude``'s."""
+        rows = self._q("SELECT lat, lon FROM nodes WHERE lat IS NOT NULL AND lon IS NOT NULL "
+                       "AND last_heard >= ? AND pubkey <> ?", (int(since), str(exclude).lower()))
+        return [(float(r["lat"]), float(r["lon"])) for r in rows]
+
     def whois(self, prefix: str, limit: int = 3) -> List[str]:
         rows = self._q(
             """SELECT DISTINCT name FROM nodes WHERE substr(pubkey, 1, ?) = ? AND name <> ''

@@ -221,13 +221,37 @@
       "regions": [],
       "dm": false,
       "cooldown_s": 30
+    },
+    {
+      "id": "alerts",
+      "enabled": false,
+      "trigger": "!alerts",
+      "description": "Weather alerts for this mesh's areas (US)",
+      "reply": "{alerts}",
+      "channels": [],
+      "regions": [],
+      "dm": null,
+      "cooldown_s": 60,
+      "yield": false
     }
   ],
   "announcements": [],
   "weather": {
     "units": "auto",
     "default_country": "us",
-    "contact": ""
+    "contact": "",
+    "alerts": {
+      "enabled": false,
+      "channel": "",
+      "region": "",
+      "zones": [],
+      "severities": [
+        "Extreme",
+        "Severe"
+      ],
+      "max_per_hour": 4,
+      "include_own_position": true
+    }
   },
   "corescope": {
     "enabled": false,
