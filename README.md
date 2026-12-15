@@ -47,6 +47,7 @@ plugin's page in the openHop web UI.
 **Good on the air**
 
 - Waits for a quiet channel, keeps an hourly airtime budget that survives restarts, and lets the nearest bot answer when several hear the same request
+- Shares the air: uses less of its budget as the mesh gets busy (measured from what the radio hears, at no extra airtime), and splits one hourly budget with the OpenBots nearby
 - Joins `#openbot` in a free channel slot (never overwriting one), where OpenBots share a signed status that chat apps don't show: each lists the others (`!openbots`), backs off when its neighbours are busy, and says when a neighbour runs a newer version
 - Per-sender limits that follow the sender across channels; admins who skip them
 - Bans by regular expression, and optional automatic bans for senders who keep hitting the limits
