@@ -181,3 +181,48 @@ def test_runtime(hub, tmp_path):
     hub._write_runtime()
     ob = json.loads((tmp_path / "runtime.json").read_text())["openbots"]
     assert ob["slot"] == 4 and ob["peers"] == [] and ob["load_factor"] == 1.0
+
+
+# ------------------------------------------------------------ shared budget
+
+def _row(airtime_s=0.0, hops=1, active=True, age_s=60.0):
+    return {"pubkey": "x", "airtime_s": airtime_s, "hops": hops, "active": active,
+            "last_seen": NOW - age_s, "budget_s": 36}
+
+
+def test_share_with_no_peers_is_the_whole_mesh_budget():
+    from openhop_openbot.engine.peers import Share, share
+    assert share([], 72, NOW) == Share(0, 72.0, 72.0)
+
+
+def test_share_fair_and_borrowable_from_fresh_peers():
+    from openhop_openbot.engine.peers import share
+    s = share([_row(10), _row(5)], 72, NOW)
+    assert (s.peers, s.fair_s, s.borrowable_s) == (2, 24.0, 57.0)
+
+
+def test_a_stale_peer_counts_as_using_its_fair_share():
+    from openhop_openbot.engine.peers import share
+    s = share([_row(1, age_s=2 * 3600), _row(5)], 72, NOW)
+    assert s.peers == 2 and s.borrowable_s == pytest.approx(72 - 24 - 5)
+
+
+@pytest.mark.parametrize("row", [_row(10, hops=4), _row(10, hops=None),
+                                 _row(10, active=False), _row(10, age_s=4 * 3600)])
+def test_distant_inactive_and_old_peers_do_not_share(row):
+    from openhop_openbot.engine.peers import share
+    s = share([row], 72, NOW)
+    assert (s.peers, s.fair_s, s.borrowable_s) == (0, 72.0, 72.0)
+
+
+def test_borrowable_is_never_negative():
+    from openhop_openbot.engine.peers import share
+    assert share([_row(100), _row(100)], 72, NOW).borrowable_s == 0.0
+
+
+def test_peers_share_reads_the_store():
+    p = Peers(Store(":memory:"))
+    st = decode(signed(ident(), ts=NOW, airtime_s=6.0))
+    p.update(st, "b1", 2, NOW)
+    s = p.share(72, NOW)
+    assert (s.peers, s.fair_s, s.borrowable_s) == (1, 36.0, 66.0)
