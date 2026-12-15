@@ -15,9 +15,17 @@ from ..mesh.frames import REGION_DIRECT, REGION_UNKNOWN, REGION_UNSCOPED, canoni
 from . import moderation as mod
 from . import parts
 from .builtins import BUILTINS
+from .peers import CHANNEL as OPENBOTS_CHANNEL
 from .templates import render
 
 DM = "dm"
+
+# !openbots always answers, on #openbot only (Engine.commands, scope_check).
+OPENBOTS_ID = "openbots"
+OPENBOTS_CMD: Dict[str, Any] = {
+    "id": OPENBOTS_ID, "enabled": True, "trigger": "!openbots",
+    "description": "The OpenBots heard on #openbot", "reply": "{openbots}",
+    "channels": [OPENBOTS_CHANNEL], "regions": [], "dm": False, "cooldown_s": 30}
 
 # A reply that comes later: (seconds to wait, blocking fn returning the text).
 FollowUp = Tuple[float, Callable[[], str]]
@@ -110,7 +118,13 @@ class Engine:
         return self.cfg.get("scope") or {}
 
     def commands(self) -> List[Mapping[str, Any]]:
-        return [c for c in self.cfg.get("commands") or [] if c.get("enabled", True)]
+        """The commands that answer. !openbots always does (on #openbot only, see
+        ``scope_check``), switched off or deleted: it is how OpenBots find each other."""
+        cmds = self.cfg.get("commands") or []
+        out = [c for c in cmds if c.get("enabled", True) and c.get("id") != OPENBOTS_ID]
+        mine = next((c for c in cmds if c.get("id") == OPENBOTS_ID), None)
+        out.append({**(mine or OPENBOTS_CMD), "enabled": True})
+        return out
 
     def match_command(self, text: str) -> Tuple[Optional[Mapping[str, Any]], str]:
         """(command, the trigger or alias it matched by): the longest trigger or
@@ -254,6 +268,11 @@ class Engine:
     def scope_check(self, cmd: Mapping[str, Any], req: Request) -> Tuple[bool, str]:
         """Does ``cmd`` answer ``req`` here? Returns (ok, reason-if-not)."""
         scope = self.scope
+        openbots = cmd.get("id") == OPENBOTS_ID
+        if openbots and (req.is_dm or not _in_channels(req.channel, [OPENBOTS_CHANNEL])):
+            # its own channels and dm settings don't count: #openbot, always, only
+            return False, "channel %s not in scope (!openbots answers only on %s)" % (
+                req.channel, OPENBOTS_CHANNEL)
         if req.is_dm:
             allow = cmd.get("dm")
             if allow is None:
@@ -264,7 +283,7 @@ class Engine:
             if _in_channels(req.channel, scope.get("protected_channels")):
                 return False, "protected channel %s" % req.channel
             chans = _list(cmd.get("channels")) or _list(scope.get("channels"))
-            if chans and not _in_channels(req.channel, chans):
+            if chans and not openbots and not _in_channels(req.channel, chans):
                 return False, "channel %s not in scope" % req.channel
 
         regions = _list(cmd.get("regions")) or _list(scope.get("regions"))

@@ -65,7 +65,7 @@
   "commands": [
     {
       "id": "path",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!path",
       "description": "Trace the RF path your message took to this bot",
       "reply": "{path}",
@@ -76,7 +76,7 @@
     },
     {
       "id": "ping",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!ping",
       "description": "Signal report",
       "reply": "@[{sender}] pong! {hops} hops traversed, took {took} seconds.",
@@ -87,7 +87,7 @@
     },
     {
       "id": "mpath",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!mpath",
       "description": "Every route your message took to CoreScope's observers (needs CoreScope)",
       "reply": "{mpath}",
@@ -98,7 +98,7 @@
     },
     {
       "id": "seen",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!seen",
       "description": "When a node was last heard",
       "reply": "{seen}",
@@ -109,7 +109,7 @@
     },
     {
       "id": "whois",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!whois",
       "description": "Resolve a hop hash prefix to node names",
       "reply": "{whois}",
@@ -120,7 +120,7 @@
     },
     {
       "id": "stats",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!stats",
       "description": "Roster and traffic counts",
       "reply": "{stats}",
@@ -142,7 +142,7 @@
     },
     {
       "id": "help",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!help",
       "description": "List commands",
       "reply": "{help}",
@@ -153,7 +153,7 @@
     },
     {
       "id": "about",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!about",
       "description": "What this bot is and the version it runs",
       "reply": "{about}",
@@ -164,7 +164,7 @@
     },
     {
       "id": "version",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!version",
       "description": "The OpenBot version this bot runs",
       "reply": "{version}",
@@ -175,7 +175,7 @@
     },
     {
       "id": "region",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!region",
       "description": "Whether your message carried a region",
       "reply": "{region_check}",
@@ -186,7 +186,7 @@
     },
     {
       "id": "me",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!me",
       "description": "What this bot knows about you",
       "reply": "{me}",
@@ -197,7 +197,7 @@
     },
     {
       "id": "channel",
-      "enabled": true,
+      "enabled": false,
       "trigger": "!channel",
       "aliases": [
         "!channels"

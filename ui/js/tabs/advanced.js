@@ -19,7 +19,7 @@ function backupsCard() {
     const c = await fetchOne(b.id);
     if (!c) return;
     const keep = { companion: clone(cfg.companion), setup: clone(cfg.setup || {}) };
-    cfg = deepMerge(DEFAULTS, c);
+    cfg = deepMerge(DEFAULTS, withCommands(c));
     Object.assign(cfg, keep);
     draw();
     toast('Loaded the backup from ' + when(b.saved_at) + '. Review the tabs, then Save to apply it.');
@@ -97,7 +97,7 @@ function tabAdvanced() {
         h('div', { class: 'raw stack' }, raw,
           h('div', { class: 'row' },
             h('button', { type: 'button', text: 'Apply to the form', onclick: () => {
-              try { cfg = deepMerge(DEFAULTS, parse()); draw(); toast('Applied. Review the other pages, then Save.'); }
+              try { cfg = deepMerge(DEFAULTS, withCommands(parse())); draw(); toast('Applied. Review the other pages, then Save.'); }
               catch (e) { toast('Not applied: ' + e.message, true); }
             } }),
             h('button', { type: 'button', text: 'Reset', onclick: load }), status))))) };

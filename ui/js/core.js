@@ -218,22 +218,35 @@ function showAuth(on, err) {
  * offered (the 1.9.0 set). Newer ones are added once; one you delete stays
  * deleted. The bot applies the same rule (config.offer_new_commands). */
 const BASELINE_COMMANDS = ['path', 'ping', 'mpath', 'seen', 'whois', 'stats', 'wx', 'help', 'about', 'region', 'me'];
+/* Shipped commands that were off before 2.4.0; since then every one ships off.
+ * Configs from before then keep the old states (config.load, offer_new_commands). */
+const OFF_BEFORE_2_4 = ['wx'];
+const pre24 = (c) => Object.assign(clone(c), { enabled: !OFF_BEFORE_2_4.includes(c.id) });
 let newCommands = [];    // triggers added by offerNewCommands on the last load
 function offerNewCommands(out, saved, dflt) {
   const shipped = ((dflt && dflt.commands) || []).filter((c) => isObj(c) && c.id);
   if (!saved || !Array.isArray(saved.commands) || !shipped.length) return [];
-  const offered = Array.isArray(out.commands_offered) ? out.commands_offered : BASELINE_COMMANDS;
+  const legacy = !Array.isArray(out.commands_offered);   // saved before 2.0
+  const offered = legacy ? BASELINE_COMMANDS : out.commands_offered;
   const have = new Set(out.commands.map((c) => String(c.id)));
   const added = shipped.filter((c) => !offered.includes(c.id) && !have.has(c.id));
-  added.forEach((c) => out.commands.push(clone(c)));
+  added.forEach((c) => out.commands.push(legacy ? pre24(c) : clone(c)));
   out.commands_offered = [...new Set([...offered, ...shipped.map((c) => c.id)])].sort();
   return added.map((c) => c.trigger || c.id);
+}
+/* A saved config with no command list has run on the shipped commands as they
+ * were before 2.4.0 (all on but !wx): show those, as the bot uses them. */
+let shippedDefaults = null;   // openHop's copy of config.default.json, from the last load
+function withCommands(c, dflt = shippedDefaults) {
+  if (!isObj(c) || Array.isArray(c.commands) || !Object.keys(c).length) return c;
+  return Object.assign({}, c, { commands: ((dflt && dflt.commands) || []).filter(isObj).map(pre24) });
 }
 async function fetchConfig() {
   const r = await api('GET', API_SETTINGS + '?id=' + encodeURIComponent(PLUGIN_ID));
   const saved = r.config || r.saved || null;
+  shippedDefaults = r.defaults || null;
   const c = saved || r.defaults || {};
-  const out = deepMerge(DEFAULTS, c);
+  const out = deepMerge(DEFAULTS, withCommands(c, r.defaults));
   delete out._cmd; delete out._runtime;
   newCommands = offerNewCommands(out, saved, r.defaults);
   return out;

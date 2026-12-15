@@ -508,7 +508,7 @@ def fn_me(ctx, arg):
     return _fit_parts(head, parts)
 
 
-ABOUT_LINK = "github.com/zfouts/openhop-openbot-plugin"
+ABOUT_LINK = "https://openbot.party"
 
 
 def _help_trigger(ctx: Dict[str, Any]) -> Optional[str]:

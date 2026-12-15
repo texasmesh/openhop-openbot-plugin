@@ -16,6 +16,10 @@ from openhop_openbot.engine.templates import clamp_bytes, render
 from openhop_openbot.store import Store
 
 DEFAULTS = json.loads((Path(__file__).parent.parent / "config.default.json").read_text())
+# Commands ship off since 2.4.0; these tests exercise them, so switch them on
+# as 2.3 shipped them (all but !wx).
+for _c in DEFAULTS["commands"]:
+    _c["enabled"] = _c["id"] != "wx"
 
 
 def make(cfg_over=None, **node):
@@ -266,7 +270,7 @@ def test_default_about_reply():
     res = eng.handle(req("!about"))
     assert res.matched == "about"
     assert res.reply == ("OpenBot %s: MeshCore command bot for openHop Repeater. Up 3d04h."
-                         " !help for commands. github.com/zfouts/openhop-openbot-plugin"
+                         " !help for commands. https://openbot.party"
                          % __version__)
 
 
@@ -285,15 +289,15 @@ def test_about_without_uptime_leaves_it_out():
 
 
 def test_about_drops_uptime_then_help_then_link_to_fit(monkeypatch):
-    monkeypatch.setattr(builtins, "__version__", "1.2.1+edge." + "9" * 40)
+    monkeypatch.setattr(builtins, "__version__", "1.2.1+edge." + "9" * 50)
     ctx = {"started_at": time.time() - 3600,
            "commands": [{"trigger": "!help", "reply": "{help}"}]}
     out = BUILTINS["about"](ctx, None)
     assert out.startswith("OpenBot 1.2.1+edge.999") and len(out.encode()) <= 160
-    assert " Up " not in out and out.endswith("github.com/zfouts/openhop-openbot-plugin")
+    assert " Up " not in out and out.endswith("https://openbot.party")
     monkeypatch.setattr(builtins, "__version__", "1.2.1+edge." + "9" * 80)
     out = BUILTINS["about"](ctx, None)
-    assert len(out.encode()) <= 160 and "github.com" not in out
+    assert len(out.encode()) <= 160 and "openbot.party" not in out
 
 
 @pytest.mark.parametrize("listed,channel,ok", [

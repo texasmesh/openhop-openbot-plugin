@@ -492,6 +492,10 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
     cfg["notify"] = out
 
 
+# Shipped commands that were off before 2.4.0, when the rest shipped on. Since
+# 2.4.0 every command ships off (but !openbots, see engine/bot.py).
+OFF_BEFORE_2_4 = ("wx",)
+
 # Built-in commands a config saved before ``commands_offered`` existed has
 # already been offered: the 1.9.0 defaults. Anything newer is added once.
 BASELINE_COMMANDS = ("path", "ping", "mpath", "seen", "whois", "stats", "wx", "help", "about",
@@ -508,7 +512,10 @@ def offer_new_commands(cfg: Dict[str, Any], dflt: Mapping[str, Any]
     the record."""
     shipped = [c for c in dflt.get("commands") or [] if isinstance(c, dict) and c.get("id")]
     offered = cfg.get("commands_offered")
-    if not isinstance(offered, list):
+    # A config without the record predates 2.0: until 2.4.0 it was given each new
+    # built-in switched on, every time it loaded, so it keeps getting them that way.
+    legacy = not isinstance(offered, list)
+    if legacy:
         offered = list(BASELINE_COMMANDS)
     cmds = cfg.get("commands")
     if not isinstance(cmds, list):
@@ -517,7 +524,10 @@ def offer_new_commands(cfg: Dict[str, Any], dflt: Mapping[str, Any]
     added = []
     for c in shipped:
         if c["id"] not in offered and c["id"] not in have:
-            cmds.append(copy.deepcopy(c))
+            c = copy.deepcopy(c)
+            if legacy:
+                c["enabled"] = c["id"] not in OFF_BEFORE_2_4
+            cmds.append(c)
             added.append(c["id"])
     cfg["commands_offered"] = sorted(set(map(str, offered)) | {c["id"] for c in shipped})
     return cfg, added
@@ -527,6 +537,12 @@ def load(path: Path) -> Tuple[Dict[str, Any], List[str]]:
     raw = read_json(path)
     dflt = defaults()
     cfg = deep_merge(dflt, raw)
+    if isinstance(raw, dict) and raw and "commands" not in raw:
+        # A saved config without a command list has run on the shipped commands
+        # as they were: keep them on, so an upgrade doesn't switch them off.
+        for c in cfg.get("commands") or []:
+            if isinstance(c, dict):
+                c["enabled"] = c.get("id") not in OFF_BEFORE_2_4
     if isinstance(raw, dict) and "commands" in raw:
         cfg, added = offer_new_commands(cfg, dflt)
         if added:
