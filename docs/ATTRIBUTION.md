@@ -15,6 +15,7 @@ attribution each asks for is given here and on the plugin page.
 | [Open-Meteo](https://open-meteo.com/) | `!wx` forecasts | Weather data by [Open-Meteo.com](https://open-meteo.com/), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Free API for non-commercial use ([terms](https://open-meteo.com/en/terms)). |
 | [National Weather Service](https://www.weather.gov/) (`api.weather.gov`) | Weather alerts for the areas you pick (US only), and the county and forecast zone of a position | Data from a US government service, a work of the US government and in the public domain ([disclaimer](https://www.weather.gov/disclaimer)). It needs no key and asks for a contact in the User-Agent. |
 | [Nominatim](https://nominatim.org/) | Turning the place in `!wx` into a position | Data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License (ODbL)](https://opendatacommons.org/licenses/odbl/). Used under the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/): at most one request a second, with an identifying User-Agent, and results cached. |
+| [CelesTrak](https://celestrak.org/) | Orbital elements for `!sat` satellite passes | Free, no key. Fetched one satellite at a time and cached for a day, as CelesTrak's [usage guidance](https://celestrak.org/NORAD/documentation/gp-data-formats.php) asks (no more often than the data changes). |
 | [OpenStreetMap](https://www.openstreetmap.org/) | Position links on the plugin page | Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). The page only links to openstreetmap.org; it loads no map tiles itself. |
 | CoreScope (your choice of server) | `!path` map links, `!mpath`, the region list, channel names | Data from the CoreScope server you configure, under its operator's terms. |
 | Link shorteners: [v.gd](https://v.gd/), [is.gd](https://is.gd/), [TinyURL](https://tinyurl.com/), [da.gd](https://da.gd/), or your own | Short `!path` and `!mpath` map links (optional) | Third-party services under their own terms. Only the CoreScope map link is sent. |
@@ -35,6 +36,7 @@ telemetry.
 | Open-Meteo | The place's latitude and longitude, and the same User-Agent | A `!wx` not answered for that place in the last 10 minutes |
 | The National Weather Service (`api.weather.gov`) | The zone codes of the areas you picked, and the User-Agent (OpenBot's version and repository, plus `weather.contact` if set) | Every 3 minutes while weather alerts are on, and for `!alerts` or **Check now** when the last check is over 5 minutes old |
 | The National Weather Service | Positions rounded to 0.1 degrees (about 11 km): this bot's if ticked, and up to 25 places where nodes advertised one, to look up their county and forecast zone; or the one code you add by hand | Only when you press **Find areas in my mesh** or add a code |
+| CelesTrak | A satellite's NORAD catalogue number, and the User-Agent (OpenBot's version and repository, plus `weather.contact` if set). Never a position: passes are worked out on the node | The first `!sat` (or **Try it**) for a satellite, then at most once a day for it, or an hour after a failed fetch |
 | Your CoreScope server | Hop hashes and packet hashes (`!path`, `!mpath`), and requests for its region and channel lists | When CoreScope is on |
 | A link shortener | The CoreScope map link | When a shortener is chosen |
 | GitHub | A request for this repository's releases, with `openhop-openbot/<version>` as User-Agent (never your contact); the release wheel | Update notices or automatic updates on |
@@ -52,6 +54,7 @@ OpenBot runs on these libraries (installed by openHop's plugin manager):
 | [pycparser](https://github.com/eliben/pycparser) | BSD-3-Clause | Used by cffi |
 | [PyCryptodome](https://www.pycryptodome.org/) | BSD-2-Clause, Unlicense and MIT | Used by openhop-core |
 | [PyYAML](https://pyyaml.org/) | MIT | Used by openhop-core |
+| [sgp4](https://pypi.org/project/sgp4/) | MIT | Satellite orbit propagation for `!sat` (Brandon Rhodes, after Vallado et al.) |
 
 OpenBot speaks the [MeshCore](https://github.com/meshcore-dev/MeshCore)
 companion protocol and packet formats (MeshCore is MIT licensed) and runs as a

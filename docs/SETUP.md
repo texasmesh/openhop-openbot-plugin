@@ -931,6 +931,58 @@ are refused there when they are sent. The page leaves these channels out of
 its lists, and config validation disables an announcement whose channel is a
 number or a protected channel, with a config problem on the page.
 
+## Satellite passes (`!sat`)
+
+`!sat` (off by default; turn it on with **Add the !sat command** on the
+**Satellites** page, or on the Commands page) answers with the next pass of a
+satellite, in one packet:
+
+```
+!sat iss                  ISS for you: Wed 04:06 SSW>NE 35° 11m
+!sat so-50 Karlsruhe      SO-50 for Karlsruhe, DE: Tue 16:49 NW>SSE 71° 14m
+!sat 25544 32.9,-97.3     ISS (ZARYA) for 32.90,-97.30: Wed 04:06 SSW>NE 35° 11m
+!sat 51850                GOES 18 is geostationary; from Hilltop: az 237° el 33°
+```
+
+The pass reads: the day and time it rises (always in this node's timezone,
+even for a faraway place), the
+direction it rises and sets, how high it climbs, and how long it is up. `vis`
+means you can see it by eye: it is in sunlight while the sky where you are is
+dark. A pass already under way shows `now-19:48 >SE 67°` (sets at 19:48 in the
+southeast).
+
+**Which satellite.** A built-in short name (ISS, CSS/Tiangong, Hubble, and
+amateur satellites: SO-50, AO-7, FO-29, AO-27, AO-73, RS-44, IO-117, AO-123,
+CAS-9), one of your own short names, or any NORAD catalogue number (look one up
+on [celestrak.org](https://celestrak.org/)). Spaces and dashes don't matter:
+`so-50`, `so50` and `so 50` are the same.
+
+**Where.** First match wins: a place after the name (looked up like `!wx`:
+postal code, city or `lat,lon`), else the sender's advertised position (a DM
+sender by key, a channel sender by name), else this node's position (Node &
+companion, or the radio's). With none of these it asks for a place.
+
+**Settings** (Satellites page, `satellites` in config.json):
+
+| Setting | Default | |
+|---|---|---|
+| Lowest peak (`min_elevation_deg`) | 10 | Only passes that climb at least this high count (0-60 degrees). |
+| Look ahead (`hours`) | 48 | How far ahead to look (6-72 hours). |
+| Short names (`aliases`) | none | Your own names for NORAD numbers, up to 50. Yours win over the built-in ones. |
+
+**Try it** shows what the bot would answer, for this node or a place, without
+sending anything. **Cached orbit data** lists the satellites people have asked
+about and how old their orbit data is.
+
+**Where the data comes from.** Orbital elements come from CelesTrak, free and
+without a key, one satellite at a time: fetched the first time someone asks
+about it, then refreshed after a day (an hour after a failed fetch, using the
+cached copy meanwhile). Elements more than 14 days old are not used. The
+passes are worked out on the node with SGP4, so only the satellite's number
+goes to CelesTrak, never anyone's position. The cache (up to 100 satellites)
+is kept in the bot's database. See
+[ATTRIBUTION.md](ATTRIBUTION.md#what-leaves-the-repeater).
+
 ## CoreScope map links (optional)
 
 If you run or use a [CoreScope](https://github.com/Kpa-clawbot/CoreScope)

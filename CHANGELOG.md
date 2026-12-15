@@ -4,6 +4,27 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.8.0
+
+### Added
+
+- **Satellite passes: `!sat`.** `!sat iss`, `!sat so-50 Karlsruhe` or
+  `!sat 25544` answers with the next pass of a satellite in one packet:
+  `ISS for you: Wed 04:06 SSW>NE 35° 11m` (when it rises in this node's
+  timezone, where it rises and sets, how high it climbs, how long it is up;
+  `vis` when you can see it by eye). Off by default, like every command.
+  - For the place given, else the sender's advertised position, else this
+    node. Geostationary satellites get where to point instead.
+  - Built-in short names for the ISS, Tiangong, Hubble and active amateur
+    satellites (SO-50, AO-7, FO-29, RS-44, IO-117 and more), any NORAD number,
+    and your own short names on the new **Satellites** page, which also has
+    the lowest peak (10° by default), the look-ahead (48 h), a **Try it** box
+    that sends nothing, and the orbit data cached so far.
+  - Passes are worked out on the node with SGP4 from CelesTrak's orbital
+    elements: free, no key, fetched once a day per satellite asked about.
+    Only the satellite's number goes to CelesTrak, never anyone's position.
+  - New dependency: `sgp4` (MIT), installed with the update.
+
 ## 2.7.0
 
 ### Added
