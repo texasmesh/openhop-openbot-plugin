@@ -186,6 +186,7 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
     _validate_discovery(cfg, problems)
     _validate_privacy(cfg, problems)
     _validate_weather(cfg, problems)
+    _validate_satellites(cfg, problems)
     admins = []
     raw = cfg.get("admins")
     for i, a in enumerate(raw if isinstance(raw, list) else [], 1):
@@ -583,6 +584,54 @@ def _validate_weather(cfg: Dict[str, Any], problems: List[str]) -> None:
         good = []
     a["severities"] = good or ["Extreme", "Severe"]
     _number(a, "max_per_hour", 4, 1, 12, "weather.alerts.max_per_hour", problems, integer=True)
+
+
+SAT_ALIASES_MAX = 50
+SAT_ALIAS_LEN = 24
+
+
+def _validate_satellites(cfg: Dict[str, Any], problems: List[str]) -> None:
+    """satellites (!sat): pass search settings and the sysop's short names.
+    Alias names are stored normalised (lowercase, no spaces, dashes or
+    underscores), the form !sat looks them up in."""
+    from .services.satellites import NORAD_MAX, norm
+
+    s = cfg.get("satellites")
+    if not isinstance(s, dict):
+        if s is not None:
+            problems.append("satellites must be an object; using the defaults")
+        s = {}
+    cfg["satellites"] = s
+    _number(s, "min_elevation_deg", 10, 0, 60, "satellites.min_elevation_deg", problems,
+            integer=True)
+    _number(s, "hours", 48, 6, 72, "satellites.hours", problems, integer=True)
+    raw = s.get("aliases")
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        problems.append("satellites.aliases must be an object of name: NORAD number; ignored")
+        raw = {}
+    out: Dict[str, int] = {}
+    for k, v in raw.items():
+        name = norm(k)
+        if not name or len(name) > SAT_ALIAS_LEN or not name.isalnum() or not name.isascii():
+            problems.append(f"satellites.aliases: {_clean_name(str(k))!r} is not a short name "
+                            f"(letters and digits, at most {SAT_ALIAS_LEN}); skipped")
+            continue
+        try:
+            if isinstance(v, bool):
+                raise ValueError
+            n = int(str(v).strip())
+        except (TypeError, ValueError):
+            n = 0
+        if not 0 < n <= NORAD_MAX:
+            problems.append(f"satellites.aliases.{name}: {v!r} is not a NORAD number; skipped")
+            continue
+        if len(out) >= SAT_ALIASES_MAX:
+            problems.append(f"satellites.aliases: at most {SAT_ALIASES_MAX}; the rest are skipped")
+            break
+        out[name] = n
+    s["aliases"] = out
 
 
 def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:

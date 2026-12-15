@@ -248,6 +248,17 @@
           "dm": null,
           "cooldown_s": 60,
           "yield": false
+        },
+        {
+          "id": "sat",
+          "enabled": false,
+          "trigger": "!sat",
+          "description": "Satellite passes: !sat iss, !sat so-50 76131",
+          "reply": "{satpass}",
+          "channels": [],
+          "regions": [],
+          "dm": null,
+          "cooldown_s": 60
         }
       ],
       "announcements": [],
@@ -267,6 +278,11 @@
           "max_per_hour": 4,
           "include_own_position": true
         }
+      },
+      "satellites": {
+        "min_elevation_deg": 10,
+        "hours": 48,
+        "aliases": {}
       },
       "corescope": {
         "enabled": false,
