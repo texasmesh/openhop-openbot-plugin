@@ -47,7 +47,7 @@ POINT_MAX_BYTES = 256 * 1024
 FEATURES_MAX = 500
 REFERENCES_MAX = 50
 POINTS_GAP_S = 1.0
-CHUNK = 64 * 1024
+CHUNK = 16 * 1024        # one read: what has arrived, up to this
 TIME_MAX_LEN = 40
 
 # (lat_min, lat_max, lon_min, lon_max); coarse on purpose, the API has the last word
@@ -140,11 +140,15 @@ def _build_opener() -> urllib.request.OpenerDirector:
 
 
 def _read_capped(fp, deadline: float, max_bytes: int, clock: Callable[[], float]) -> bytes:
+    """The body, at most ``max_bytes``, read before ``deadline``. ``read1``
+    returns whatever has arrived (``read(n)`` waits for all n bytes), so a
+    slow trickle still meets the deadline check between reads."""
+    read = getattr(fp, "read1", None) or fp.read
     buf = bytearray()
     while True:
         if clock() > deadline:
             raise NWSError("NWS request timed out")
-        chunk = fp.read(min(CHUNK, max_bytes + 1 - len(buf)))
+        chunk = read(min(CHUNK, max_bytes + 1 - len(buf)))
         if not chunk:
             return bytes(buf)
         buf += chunk

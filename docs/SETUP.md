@@ -853,13 +853,17 @@ a node's name or exact position.
 
 ### How bots share one announcement
 
-Several OpenBots in one area can watch the same zones. Each waits 5 to 35
+Several OpenBots in one area can watch the same zones. They check weather.gov
+at the same moments (every 3 minutes on the clock), and each waits 5 to 35
 seconds before sending, a delay worked out from its own key and the alert's
-code, so they don't all pick the same one. If a bot hears a verified OpenBot
-announce the same `WX: <event>, ... [CODE]` line first, it marks the alert as
-announced and doesn't send its own. Only a message from an OpenBot whose
-signed status the bot has heard counts, so someone typing a code on the
-channel can't silence an alert.
+code, so they don't all pick the same one. If a bot hears another OpenBot
+announce the same `WX: <event>, ... [CODE]` line, before or after its own
+check, it marks the alert as announced and doesn't send its own. The line
+must come from a sender using the name of an OpenBot whose signed status the
+bot has heard on #openbot in the last 6½ hours. Channel messages carry only a
+name, not a key, so someone who copies a nearby OpenBot's name could still
+silence an alert. Every alert silenced this way is shown on the page, with the
+name it was heard from.
 
 An announcement goes through the normal send queue like any message: it waits
 for quiet air and counts against the airtime budget, and when the mesh is
@@ -880,13 +884,17 @@ refreshes it first when that is older than 5 minutes. It works with
 announcements off, as long as areas are set.
 
 ```
-alerts as of 14:02: Flood Warning (Williamson, TX) til 9:30 AM; High Wind Warning (Travis, TX) til 6:00 PM
-no active alerts in 3 areas as of 14:02
+Extreme/Severe alerts as of 14:02: Flood Warning (Williamson, TX) til 9:30 AM; High Wind Warning (Travis, TX) til 6:00 PM
+no Extreme/Severe alerts in 3 areas as of 14:02
 alerts unavailable since 13:41
 ```
 
-When the last good check is more than 10 minutes old it says `alerts
-unavailable since HH:MM` and never "no active alerts", because it can't know.
+It lists the severities ticked under **Which alerts** and names them (left out
+when all four are ticked), so "no Extreme/Severe alerts" doesn't hide an
+advisory you didn't ask for. An alert NWS has cancelled, or that no longer
+covers your areas, leaves the list at the next check. When the last good check
+is more than 10 minutes old it says `alerts unavailable since HH:MM` and never
+"no alerts", because it can't know.
 
 ### Telling you when something is wrong
 

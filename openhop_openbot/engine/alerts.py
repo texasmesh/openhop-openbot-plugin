@@ -15,7 +15,12 @@ Every announcement costs airtime the whole mesh shares, so:
   or during the first poll after a start (``baseline``), is recorded as seen.
   An id seen again after its chain was pruned stays seen.
 - **One bot per alert.** ``heard`` matches another bot's line by event and
-  code; the chain is then suppressed here.
+  code; the chain is then suppressed here. A line is also kept for ``FRESH_S``
+  (``HEARD_MAX`` lines at most), so a chain this bot first sees after another
+  bot announced it is recorded as heard and never becomes due.
+- **Only what NWS still lists.** Every ``observe`` is one successful fetch;
+  ``active`` lists only chains present in the latest one, and a chain still
+  waiting to go out (pending) that is no longer listed ends (seen, "ended").
 - **An hourly cap**, whose last slot is kept for Extreme and Severe.
 - **Safe text.** A line is ``WX: <event>, <area>, until <when> [CODE]`` built
   only from the characters ``LINE_RE`` allows: never ``@``, ``#``, ``!``,
@@ -41,6 +46,8 @@ FRESH_S = 1800
 KEEP_MAX_S = 7 * 86400
 BOOK_MAX = 200
 TOMBS_MAX = 1000        # ids of dropped chains, most recent kept
+HEARD_MAX = 200         # peer lines kept for FRESH_S
+PRESENT_MAX = 1000      # chain keys in the latest fetch, as persisted
 LINE_RE = re.compile(
     r"^WX: ([A-Za-z0-9 ,.;:/()'&-]+), [A-Za-z0-9 ,.;:/()'&-]*\[([0-9A-F]{4})\]$")
 
@@ -196,6 +203,10 @@ class AlertBook:
         self._chains: Dict[str, Chain] = {}
         self._ids: Dict[str, str] = {}                      # id -> chain key
         self._tombs: "OrderedDict[str, None]" = OrderedDict()  # ids of dropped chains
+        # (code, event, sender, ts on the NWS clock) of peer lines, oldest first
+        self._heard: List[Tuple[str, str, str, float]] = []
+        # chain keys in the latest fetch; None: no fetch recorded (an older book)
+        self._present: Optional[set] = None
 
     # ------------------------------------------------------------ persist --
 
@@ -209,7 +220,11 @@ class AlertBook:
             d.pop("code")
             d["ids"] = ids.get(key, [])
             chains.append(d)
-        return {"v": 1, "chains": chains, "tombs": list(self._tombs)}
+        out = {"v": 1, "chains": chains, "tombs": list(self._tombs),
+               "heard": [list(h) for h in self._heard]}
+        if self._present is not None:
+            out["present"] = sorted(self._present)
+        return out
 
     @classmethod
     def from_json(cls, data: Any) -> "AlertBook":
@@ -229,6 +244,15 @@ class AlertBook:
             for i in list(data.get("tombs") or ())[-TOMBS_MAX:]:
                 if isinstance(i, str) and 0 < len(i) <= _STR_MAX:
                     book._tombs[i] = None
+            for h in list(data.get("heard") or ())[-HEARD_MAX:]:
+                entry = _heard_from(h)
+                if entry is not None:
+                    book._heard.append(entry)
+            book._heard.sort(key=lambda h: h[3])
+            present = data.get("present")
+            if isinstance(present, list):
+                book._present = {k for k in present[:PRESENT_MAX]
+                                 if isinstance(k, str) and 0 < len(k) <= _STR_MAX}
         except Exception:
             return cls()
         return book
@@ -237,9 +261,16 @@ class AlertBook:
 
     def observe(self, alerts: Iterable["Alert"], zones: Mapping[str, str], severities: set,
                 server_now: float, baseline: bool) -> List[Chain]:
-        """Record ``alerts`` and return the chains newly due (state "pending"):
-        Extreme first, then Severe, Moderate, Minor; by sent within each."""
+        """Record ``alerts``, one successful fetch, and return the chains newly
+        due (state "pending"): Extreme first, then Severe, Moderate, Minor; by
+        sent within each.
+
+        A chain whose line a peer was heard sending in the last ``FRESH_S`` is
+        recorded as heard instead of due. Chains no fetched message belongs to
+        leave ``active``; a pending one ends (seen, "ended")."""
+        self._expire_heard(server_now)
         due: Dict[str, Chain] = {}
+        present: set = set()
         for a in sorted(alerts, key=lambda a: (a.sent, a.id)):
             refs = sorted(a.references, key=lambda r: (r[1], r[0]))
             ids = [a.id] + [r[0] for r in refs]
@@ -271,7 +302,14 @@ class AlertBook:
                 self._chains[key] = chain
                 self._index(key, ids)
                 if state == "pending":
-                    due[key] = chain
+                    # the code exists from the chain's first message on
+                    peer = self._heard_line(chain.code, chain.event,
+                                            refs[0][1] if refs else a.sent)
+                    if peer is not None:
+                        chain.state, chain.reason, chain.heard_from = "heard", "suppressed", peer
+                    else:
+                        due[key] = chain
+                present.add(key)
                 continue
 
             self._index(chain.key, ids)
@@ -282,7 +320,10 @@ class AlertBook:
                 chain.sent = max(chain.sent, a.sent)
                 chain.expires = min(chain.expires, server_now)
                 due.pop(chain.key, None)
+                present.discard(chain.key)
                 continue
+            if a.message_type in WANTED_TYPES and area:
+                present.add(chain.key)
             if a.sent < chain.sent:
                 continue                    # an older message of the chain
             if a.message_type not in WANTED_TYPES or not area:
@@ -296,13 +337,35 @@ class AlertBook:
             if (wanted and chain.state in ("sent", "heard") and a.severity == "Extreme"
                     and was != "Extreme" and chain.announced_severity != "Extreme"
                     and not baseline and server_now - a.sent <= FRESH_S):
-                chain.state, chain.reason, chain.heard_from = "pending", "", ""
-                due[chain.key] = chain
+                # a peer's line since this message was sent is the upgrade's
+                peer = self._heard_line(chain.code, chain.event, a.sent)
+                if peer is not None:
+                    chain.state, chain.reason, chain.heard_from = "heard", "suppressed", peer
+                    chain.announced_severity = "Extreme"
+                else:
+                    chain.state, chain.reason, chain.heard_from = "pending", "", ""
+                    due[chain.key] = chain
+        for key, chain in self._chains.items():
+            if key not in present and chain.state == "pending":
+                chain.state, chain.reason = "seen", "ended"
+                due.pop(key, None)
+        self._present = present
         return sorted(due.values(), key=_order)
 
     def _index(self, key: str, ids: Iterable[str]) -> None:
         for i in ids:
             self._ids.setdefault(i, key)
+
+    def _heard_line(self, code: str, event: str, since: float) -> Optional[str]:
+        """Who was heard sending this line, the latest first; only lines heard
+        at or after ``since`` (an upgrade's line, not the first one's)."""
+        for c, e, sender, ts in reversed(self._heard):
+            if c == code and e == event and ts >= since:
+                return sender
+        return None
+
+    def _expire_heard(self, now: float) -> None:
+        self._heard = [h for h in self._heard if now - h[3] <= FRESH_S][-HEARD_MAX:]
 
     def _tomb(self, ids: Iterable[str]) -> None:
         for i in ids:
@@ -316,8 +379,14 @@ class AlertBook:
     def get(self, key: str) -> Optional[Chain]:
         return self._chains.get(key)
 
+    def chains(self) -> List[Chain]:
+        """Every chain in the book, listed by NWS or not, expired or not."""
+        return list(self._chains.values())
+
     def active(self, server_now: float) -> List[Chain]:
-        live = [c for c in self._chains.values() if c.expires > server_now]
+        """Chains in the latest fetch that have not expired, newest first."""
+        live = [c for c in self._chains.values() if c.expires > server_now
+                and (self._present is None or c.key in self._present)]
         return sorted(live, key=lambda c: (c.sent, c.key), reverse=True)
 
     def mark(self, key: str, state: str, reason: str = "", heard_from: str = "") -> None:
@@ -330,8 +399,11 @@ class AlertBook:
         if state == "sent":
             chain.announced_severity = chain.severity
 
-    def heard(self, text: str, sender: str, sender_is_peer: bool) -> Optional[str]:
-        """Another bot announced one of our chains: suppress it here.
+    def heard(self, text: str, sender: str, sender_is_peer: bool,
+              now: Optional[float] = None) -> Optional[str]:
+        """Another bot announced one of our chains: suppress it here, and
+        return its key. With ``now`` (the NWS clock) the line is also kept for
+        ``FRESH_S``, chain or no chain, for ``observe`` to match later.
 
         The event is read up to the first ", " (no NWS event name has a comma;
         LINE_RE's greedy first group would swallow the area too)."""
@@ -342,6 +414,11 @@ class AlertBook:
         if not m:
             return None
         event, code = line[4:line.index(", ")], m.group(2)
+        sender = str(sender or "")[:_STR_MAX]
+        if now is not None and math.isfinite(now):
+            self._heard = [h for h in self._heard if h[:3] != (code, event, sender)]
+            self._heard.append((code, event, sender, float(now)))
+            self._expire_heard(now)
         for chain in self._chains.values():
             if chain.code != code or chain.event != event:
                 continue
@@ -391,12 +468,34 @@ def _chain_from(d: Any) -> Tuple[Optional[Chain], List[str]]:
     return Chain(code=code_for(s["key"]), **s, **{k: float(v) for k, v in n.items()}), ids
 
 
+def _heard_from(h: Any) -> Optional[Tuple[str, str, str, float]]:
+    if not isinstance(h, (list, tuple)) or len(h) != 4:
+        return None
+    code, event, sender, ts = h
+    if not isinstance(code, str) or not re.fullmatch(r"[0-9A-F]{4}", code):
+        return None
+    if not isinstance(event, str) or not 0 < len(event) <= _STR_MAX:
+        return None
+    if not isinstance(sender, str) or len(sender) > _STR_MAX:
+        return None
+    if not isinstance(ts, (int, float)) or isinstance(ts, bool) or not math.isfinite(ts):
+        return None
+    return code, event, sender, float(ts)
+
+
 # --------------------------------------------------------------- summary ---
 
 def summary(chains: Iterable[Chain], ok_at: Optional[float], now: float, tz: str,
-            zones_n: int) -> str:
-    """The ``!alerts`` reply. Never contains @ # ! [ ]; the caller splits it."""
+            zones_n: int, *, severities: Optional[Iterable[str]] = None) -> str:
+    """The ``!alerts`` reply. Never contains @ # ! [ ]; the caller splits it.
+
+    ``severities`` is the configured filter: unless it is all four (or not
+    given), the reply names it ("Extreme/Severe alerts as of ...")."""
     chains = list(chains)
+    wanted = set(severities) if severities is not None else set(RANK)
+    named = "/".join(s for s in RANK if s in wanted)
+    if not named or wanted >= set(RANK):
+        named = ""
     if chains:
         items = []
         for c in chains:
@@ -408,11 +507,12 @@ def summary(chains: Iterable[Chain], ok_at: Optional[float], now: float, tz: str
             if when:
                 item += " til " + when
             items.append(item)
-        return "alerts as of %s: %s" % (_hhmm(ok_at if ok_at is not None else now, tz),
-                                        "; ".join(items))
+        return "%salerts as of %s: %s" % (named + " " if named else "",
+                                          _hhmm(ok_at if ok_at is not None else now, tz),
+                                          "; ".join(items))
     if ok_at is not None and now - ok_at <= OK_FRESH_S:
-        return "no active alerts in %d area%s as of %s" % (
-            zones_n, "" if zones_n == 1 else "s", _hhmm(ok_at, tz))
+        return "no %s alerts in %d area%s as of %s" % (
+            named or "active", zones_n, "" if zones_n == 1 else "s", _hhmm(ok_at, tz))
     if ok_at is not None:
         return "alerts unavailable since %s" % _hhmm(ok_at, tz)
     return "alerts unavailable"

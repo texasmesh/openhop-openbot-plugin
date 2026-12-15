@@ -1,9 +1,16 @@
-/* The name a zone goes on air with: "Lemhi, ID", so listeners know where it is. */
+'use strict';
+/* The name a zone goes on air with: "Lemhi, ID", so listeners know where it is.
+ * A plain suffix test: no pattern is built from NWS data. */
+/* "Extreme/Severe " when only some severities are ticked, "" for all four. */
+const sevWords = () => {
+  const order = ['Extreme', 'Severe', 'Moderate', 'Minor'];
+  const on = order.filter((x) => ((cfg.weather.alerts || {}).severities || []).includes(x));
+  return on.length && on.length < 4 ? on.join('/') + ' ' : '';
+};
 const withState = (name, state) => {
   const n = String(name || '').trim(), st = String(state || '').trim();
-  return st && !new RegExp(',\\s*' + st + '$', 'i').test(n) ? n + ', ' + st : n;
+  return st && !n.replace(/\s+/g, ' ').toLowerCase().endsWith(', ' + st.toLowerCase()) ? n + ', ' + st : n;
 };
-'use strict';
 // ---------------------------------------------------------------- tab: weather
 function tabWeather() {
   const w = cfg.weather;
@@ -128,7 +135,7 @@ function alertsCard() {
     if (a.zones.some((z) => z.code === c)) { addMsg.textContent = c + ' is already in the list.'; return; }
     if (a.zones.length >= 30) { addMsg.className = 'hint warn-text'; addMsg.textContent = 'At most 30 areas. Untick one first.'; return; }
     addMsg.textContent = 'Looking up ' + c + '…';
-    const r = await busyWhile(addBtn, runAction('alert_zone', { code: c }));
+    const r = await busyWhile(addBtn, runAction('alert_zone', { code: c }, { timeout: 30000 }));
     const res = r && r.result;
     if (!res) { addMsg.className = 'hint warn-text'; addMsg.textContent = 'The bot did not answer. Is it running?'; return; }
     if (!res.ok || !res.zone) { addMsg.className = 'hint warn-text'; addMsg.textContent = 'Could not add ' + c + ': ' + (res.error || 'not found') + '.'; return; }
@@ -176,18 +183,18 @@ function alertsCard() {
       kids.push(h('ul', { class: 'alert-list' }, act.map((c) => h('li', {},
         h('b', { text: c.event }), ' ', c.area ? h('span', { text: 'for ' + c.area }) : null, c.expires ? h('span', { text: ', until ' + when(c.expires) }) : null,
         h('span', { class: 'pill ' + ((ALERT_STATE[c.state] || [])[1] || ''), text: stateText(c) })))));
-    } else if (r.enabled) kids.push(h('p', { class: 'hint', text: 'No active alerts in your areas.' }));
+    } else if (r.enabled) kids.push(h('p', { class: 'hint', text: 'No ' + sevWords() + 'alerts active in your areas.' }));
     statusBox.replaceChildren(...kids);
   };
   let cool = null;
   checkBtn.addEventListener('click', async () => {
     checkOut.className = 'hint'; checkOut.textContent = 'Checking weather.gov…';
-    const r = await busyWhile(checkBtn, runAction('alerts_check', {}, { timeout: 20000 }));
+    const r = await busyWhile(checkBtn, runAction('alerts_check', {}, { timeout: 30000 }));
     const res = r && r.result;
     if (!res) { checkOut.className = 'hint warn-text'; checkOut.textContent = r ? 'The bot did not answer. Is it running?' : ''; return; }
     if (!res.ok) { checkOut.className = 'hint warn-text'; checkOut.textContent = 'Could not check: ' + (res.error || 'unknown error'); return; }
     const n = (res.active || []).length, m = (res.would_announce || []).length;
-    checkOut.textContent = n ? plural(n, 'alert') + ' active in your areas; ' + (m ? m + ' would be announced now (' + res.would_announce.join(', ') + ').' : 'none would be announced now.') : 'No active alerts in your areas.';
+    checkOut.textContent = n ? plural(n, 'alert') + ' active in your areas; ' + (m ? m + ' would be announced now (' + res.would_announce.join(', ') + ').' : 'none would be announced now.') : 'No ' + sevWords() + 'alerts active in your areas.';
     checkBtn.disabled = true; clearTimeout(cool); cool = setTimeout(() => { checkBtn.disabled = false; }, 30000);
     fetchRuntime().then(() => { paintStatus(); });
   });

@@ -26,8 +26,10 @@ the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
     and announced once more if it becomes Extreme. Alerts more than 30 minutes
     old when first seen, and everything active when you turn it on, are not
     announced.
-  - OpenBots share one announcement: each waits 5 to 35 seconds, and stays
-    quiet if it hears a verified OpenBot announce the same alert first.
+  - OpenBots share one announcement: they check weather.gov at the same
+    moments, each waits 5 to 35 seconds, and stays quiet if it hears another
+    OpenBot (by the name in its signed #openbot status) announce the same
+    alert. Each silenced alert is shown on the page with who announced it.
   - The bot checks weather.gov every 3 minutes (10 after a failure). It
     notifies you (**Something needs attention**) when a Severe or Extreme
     alert was not sent (at most hourly), after three failed checks in a row,

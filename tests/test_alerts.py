@@ -7,9 +7,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from openhop_openbot.engine.alerts import (BOOK_MAX, FRESH_S, KEEP_MAX_S, LINE_RE, AlertBook,
-                                           area_text, cap_allows, code_for, format_line,
-                                           summary)
+from openhop_openbot.engine.alerts import (BOOK_MAX, FRESH_S, HEARD_MAX, KEEP_MAX_S, LINE_RE,
+                                           AlertBook, area_text, cap_allows, code_for,
+                                           format_line, summary)
 
 TZ = "America/Chicago"
 # Tue 2026-12-15 14:02 in Chicago
@@ -495,3 +495,152 @@ def test_an_upgrade_to_extreme_is_due_after_another_bot_announced_it():
     assert [(x.severity, x.state) for x in up] == [("Extreme", "pending")]
     line = format_line(up[0].event, up[0].area, up[0].expires, "UTC", up[0].code, 120, now=now)
     assert b.heard(line, "BotN", True) == c.key          # one bot still sends the upgrade
+
+
+# ------------------------------------------------- heard before it was polled
+
+def test_a_peer_line_heard_before_the_poll_suppresses_the_new_chain():
+    book = AlertBook()
+    code = code_for(oid(1))
+    assert book.heard(_line(code), "Bot2", True, now=NOW - 30) is None   # no chain yet
+    assert observe(book, Alert(oid(1))) == []
+    c = book.get(oid(1))
+    assert (c.state, c.reason, c.heard_from) == ("heard", "suppressed", "Bot2")
+    assert [x.key for x in book.active(NOW)] == [oid(1)]
+
+
+def test_a_buffered_line_needs_the_same_event_code_and_a_peer():
+    code = code_for(oid(1))
+    for text, peer in ((_line(code, "Flood Watch"), True), (_line(code_for(oid(2))), True),
+                       (_line(code), False), ("WX: Flood Warning [%s]" % code, True)):
+        book = AlertBook()
+        book.heard(text, "Bot2", peer, now=NOW - 30)
+        assert [c.key for c in observe(book, Alert(oid(1)))] == [oid(1)], text
+
+
+def test_a_buffered_line_counts_from_the_chains_first_message():
+    # the peer announced the alert; this bot first sees the chain through an update
+    book = AlertBook()
+    book.heard(_line(code_for(oid(1))), "Bot2", True, now=NOW - 500)
+    upd = Alert(oid(2), message_type="Update", sent=NOW - 60,
+                references=((oid(1), NOW - 600),))
+    assert observe(book, upd) == []
+    assert book.get(oid(1)).state == "heard"
+
+
+def test_the_heard_buffer_expires_after_fresh_s():
+    book = AlertBook()
+    book.heard(_line(code_for(oid(1))), "Bot2", True, now=NOW - FRESH_S - 1)
+    assert [c.key for c in observe(book, Alert(oid(1)))] == [oid(1)]
+    assert book.to_json()["heard"] == []
+
+
+def test_the_heard_buffer_is_capped_and_keeps_one_entry_per_line_and_sender():
+    book = AlertBook()
+    for n in range(HEARD_MAX + 50):
+        book.heard(_line(code_for(oid(n))), "Bot2", True, now=NOW - 100 + n * 0.1)
+    book.heard(_line(code_for(oid(HEARD_MAX + 49))), "Bot2", True, now=NOW)
+    heard = book.to_json()["heard"]
+    assert len(heard) == HEARD_MAX and heard[-1][3] == NOW
+    assert heard[0][0] == code_for(oid(50))
+
+
+def test_an_upgrade_heard_before_the_poll_is_not_sent_again():
+    book = AlertBook()
+    observe(book, Alert(oid(1)))
+    book.mark(oid(1), "sent")
+    code = code_for(oid(1))
+    book.heard(_line(code), "Bot2", True, now=NOW - 50)       # the first line: not the upgrade
+    up = Alert(oid(2), severity="Extreme", message_type="Update", sent=NOW - 20,
+               references=((oid(1), NOW - 60),))
+    assert [c.key for c in observe(book, up)] == [oid(1)]
+    book.mark(oid(1), "sent")
+
+    book2 = AlertBook()
+    observe(book2, Alert(oid(1)))
+    book2.mark(oid(1), "sent")
+    book2.heard(_line(code), "Bot2", True, now=NOW - 10)      # after the upgrade was sent
+    assert observe(book2, up) == []
+    c = book2.get(oid(1))
+    assert (c.state, c.heard_from, c.announced_severity) == ("heard", "Bot2", "Extreme")
+
+
+def test_the_heard_buffer_round_trips_and_is_validated():
+    book = AlertBook()
+    book.heard(_line(code_for(oid(1))), "Bot2", True, now=NOW - 30)
+    data = json.loads(json.dumps(book.to_json()))
+    assert data["heard"] == [[code_for(oid(1)), "Flood Warning", "Bot2", NOW - 30]]
+    again = AlertBook.from_json(data)
+    assert again.to_json() == book.to_json()
+    assert observe(again, Alert(oid(1))) == []
+    data["heard"] += [None, 5, ["abcd", "E", "B", 1], ["ABCD", "", "B", 1],
+                      ["ABCD", "E", 3, 1], ["ABCD", "E", "B", float("nan")],
+                      ["ABCD", "E", "B", True], ["ABCD", "E", "B"], ["ABCD", "x" * 301, "B", 1]]
+    assert AlertBook.from_json(data).to_json()["heard"] == [list(h) for h in book._heard]
+    assert len(AlertBook.from_json({"heard": "x"})) == 0
+
+
+# --------------------------------------------------- absent from the fetch
+
+def test_an_alert_absent_from_the_next_fetch_is_no_longer_active():
+    book = AlertBook()
+    observe(book, Alert(oid(1)), Alert(oid(2), event="Wind Advisory"), baseline=True)
+    assert len(book.active(NOW)) == 2
+    observe(book, Alert(oid(2), event="Wind Advisory"))
+    assert [c.key for c in book.active(NOW)] == [oid(2)]
+    assert "Flood Warning" not in summary(book.active(NOW), NOW, NOW, TZ, 3)
+    observe(book)                                            # nothing listed
+    assert book.active(NOW) == []
+    assert summary(book.active(NOW), NOW, NOW, TZ, 3) == "no active alerts in 3 areas as of 14:02"
+    # listed again: back in the list, but not announced again
+    assert observe(book, Alert(oid(1))) == []
+    assert [c.key for c in book.active(NOW)] == [oid(1)]
+
+
+def test_a_pending_chain_that_leaves_the_fetch_ends():
+    book = AlertBook()
+    assert [c.key for c in observe(book, Alert(oid(1)))] == [oid(1)]
+    assert observe(book) == []
+    c = book.get(oid(1))
+    assert (c.state, c.reason) == ("seen", "ended")
+    assert observe(book, Alert(oid(1))) == []                # not due again
+
+
+def test_an_update_moving_out_of_the_zones_leaves_the_list():
+    book = AlertBook()
+    observe(book, Alert(oid(1)), baseline=True)
+    moved = Alert(oid(2), message_type="Update", sent=NOW - 30, ugc=("OKC001",),
+                  references=((oid(1), NOW - 60),))
+    observe(book, moved)
+    assert book.active(NOW) == []
+
+
+def test_present_round_trips_and_an_older_book_lists_everything():
+    book = AlertBook()
+    observe(book, Alert(oid(1)), Alert(oid(2)), baseline=True)
+    observe(book, Alert(oid(2)))
+    data = json.loads(json.dumps(book.to_json()))
+    assert data["present"] == [oid(2)]
+    assert [c.key for c in AlertBook.from_json(data).active(NOW)] == [oid(2)]
+    data.pop("present")                                      # written by 2.7.0
+    assert len(AlertBook.from_json(data).active(NOW)) == 2
+    data["present"] = [oid(2), 5, "", None]
+    assert [c.key for c in AlertBook.from_json(data).active(NOW)] == [oid(2)]
+
+
+# ------------------------------------------------------- summary's filter
+
+def test_summary_names_the_severity_filter():
+    book = AlertBook()
+    observe(book, Alert(oid(1), sent=NOW - 100, expires=EXP), baseline=True)
+    sev = {"Severe", "Extreme"}
+    assert summary(book.active(NOW), NOW - 60, NOW, TZ, 3, severities=sev).startswith(
+        "Extreme/Severe alerts as of 14:01: Flood Warning")
+    assert summary([], NOW, NOW, TZ, 3, severities=sev) == \
+        "no Extreme/Severe alerts in 3 areas as of 14:02"
+    assert summary([], NOW, NOW, TZ, 1, severities=["Minor", "Extreme", "Moderate"]) == \
+        "no Extreme/Moderate/Minor alerts in 1 area as of 14:02"
+    assert summary([], NOW, NOW, TZ, 3, severities=ALL) == \
+        "no active alerts in 3 areas as of 14:02"
+    assert summary(book.active(NOW), NOW, NOW, TZ, 3, severities=ALL).startswith("alerts as of")
+    assert summary([], None, NOW, TZ, 3, severities=sev) == "alerts unavailable"

@@ -502,18 +502,22 @@ doesn't repeat them. A Severe or Extreme alert that was not sent sends a
 
 **One announcement per area.** A bot waits 5 to 35 seconds before sending
 (from a hash of its public key and the code). If, in that time, it hears a line
-`WX: <event>, ... [CODE]` on the channel from a verified OpenBot (a peer whose
-signed status it has heard) whose event and code match a chain it has not yet
-announced, it marks the chain `heard` and sends nothing. A line from anyone
-else does not count.
+`WX: <event>, ... [CODE]` on the channel from a sender whose name is that of an
+OpenBot peer (one whose signed status it heard in the last 6.5 h), whose event
+and code match a chain it has not yet announced, or one it finds on its next
+check (heard lines are kept for 30 minutes), it marks the chain `heard` and
+sends nothing. Channel text carries only the sender's name, so this is a name
+check, not a signature check. Polls run on 180 s wall-clock boundaries.
 
 **`!alerts`.** The shipped command
 `{"id": "alerts", "enabled": false, "trigger": "!alerts", "reply": "{alerts}", "yield": false, "cooldown_s": 60}`
 (see Commands). `{alerts}` answers from the last check and refreshes it when
-older than 5 minutes: `alerts as of 14:02: Flood Warning (Williamson, TX) til
-9:30 AM; ...`, `no active alerts in 3 areas as of 14:02`, or, when the last
-good check is more than 10 minutes old, `alerts unavailable since 13:41` (or
-`alerts unavailable` if there has been none).
+older than 5 minutes: `Extreme/Severe alerts as of 14:02: Flood Warning
+(Williamson, TX) til 9:30 AM; ...`, `no Extreme/Severe alerts in 3 areas as of
+14:02`, or, when the last good check is more than 10 minutes old, `alerts
+unavailable since 13:41` (or `alerts unavailable` if there has been none). The
+severities are named unless all four are configured. Only alerts present in
+the latest successful check are listed, so cancelled or moved alerts drop out.
 
 `data/nws_zones.json` caches the zones found for each 0.1 degree cell
 (`alert_zones`) for 30 days.

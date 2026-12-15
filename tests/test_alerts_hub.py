@@ -165,12 +165,35 @@ async def test_not_configured_does_not_poll(tmp_path):
     assert not h._alerts_poll_due()
 
 
-async def test_polls_every_3_min_and_10_after_a_failure(hub):
+async def test_polls_fall_on_3_min_boundaries_and_10_min_after_a_failure(hub):
+    t0 = time.time()
     await hub.poll_alerts()
-    now = hub.alerts_polled
-    assert not hub._alerts_poll_due(now + 179) and hub._alerts_poll_due(now + 180)
-    hub.alerts_fail_n = 1
-    assert not hub._alerts_poll_due(now + 599) and hub._alerts_poll_due(now + 600)
+    nxt = hub.alerts_next_at
+    assert nxt % 180 == 0 and t0 < nxt <= time.time() + 180
+    assert not hub._alerts_poll_due(nxt - 0.5) and hub._alerts_poll_due(nxt)
+    assert hub._alerts_wait(nxt - 30) == 30 and hub._alerts_wait(nxt - 500) == 60
+    assert hub._alerts_wait(nxt + 5) == 1.0
+    hub.cfg["weather"]["alerts"]["enabled"] = False
+    assert hub._alerts_wait(nxt + 5) == 60                # turned off: no busy loop
+    hub.cfg["weather"]["alerts"]["enabled"] = True
+    assert hub._alerts_poll_due(nxt - 700)              # the clock was set back
+    hub.nws.fail = True
+    t1 = time.time()
+    await hub.poll_alerts()
+    assert t1 + 600 <= hub.alerts_next_at <= time.time() + 600
+    assert not hub._alerts_poll_due(t1 + 599) and hub._alerts_poll_due(time.time() + 600)
+
+
+async def test_two_bots_started_apart_poll_at_the_same_moment(tmp_path, monkeypatch):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    a, b = make(tmp_path / "a"), make(tmp_path / "b")
+    clock = [1_800_000_007.0]
+    monkeypatch.setattr(time, "time", lambda: clock[0])
+    await a.poll_alerts()
+    clock[0] = 1_800_000_121.0
+    await b.poll_alerts()
+    assert a.alerts_next_at == b.alerts_next_at == 1_800_000_180.0
 
 
 # --------------------------------------------------------------------- cap
@@ -324,6 +347,139 @@ async def test_a_line_in_another_region_does_not(tmp_path):
     assert alert_jobs(h) == [job]
 
 
+def wx_line(n=1, event="Flood Warning"):
+    return "WX: %s, Tarrant, TX [%s]" % (event, code_of(n))
+
+
+async def test_a_peer_line_heard_before_our_poll_suppresses_it(hub):
+    add_peer(hub, "OtherBot")
+    await enabled(hub)
+    await hear(hub, "OtherBot", wx_line())              # the peer polled first
+    assert json.loads(hub.store.kv_get("nws_alert_book"))["heard"][0][:3] == \
+        [code_of(), "Flood Warning", "OtherBot"]
+    hub.nws.alerts = [alert()]
+    hub.alerts_polled = None
+    assert await hub.poll_alerts()
+    assert alert_jobs(hub) == [] and hub.alerts_queued == {}
+    c = hub.alert_book.active(0)[0]
+    assert (c.state, c.reason, c.heard_from) == ("heard", "suppressed", "OtherBot")
+    assert not [n for n in hub.notes if n[2] == "alerts-dropped"]
+
+
+async def test_a_line_from_a_stranger_heard_before_our_poll_does_not(hub):
+    await enabled(hub)
+    await hear(hub, "Rando", wx_line())
+    hub.nws.alerts = [alert()]
+    hub.alerts_polled = None
+    await hub.poll_alerts()
+    assert len(alert_jobs(hub)) == 1
+
+
+async def test_a_line_in_an_unknown_region_counts(tmp_path):
+    h = make(tmp_path, region="#tx-dfw")
+    add_peer(h, "OtherBot")
+    await enabled(h, alert())
+    (job,) = alert_jobs(h)
+    full = "OtherBot: " + job.text
+    _, pl = grp_frame(full, channel="#wx")
+    await h._on_message(channel_msg(full, pl, idx=2))   # no frame matched: region "?"
+    assert alert_jobs(h) == []
+    assert h.alert_book.active(0)[0].state == "heard"
+
+
+# --------------------------------------------------- no longer listed
+
+async def test_an_alert_no_longer_listed_leaves_the_list_and_its_job_is_cancelled(hub):
+    await enabled(hub, alert(1), alert(2, event="Tornado Warning", age=30))
+    assert len(alert_jobs(hub)) == 2
+    hub.nws.alerts = [alert(2, event="Tornado Warning", age=30)]   # 1 was cancelled
+    hub.alerts_polled = None
+    assert await hub.poll_alerts()
+    assert [j.label for j in alert_jobs(hub)] == ["alert:" + code_of(2)]
+    assert list(hub.alerts_queued) == ["urn:oid:2.49.0.1.840.0.2"]
+    c = hub.alert_book.get("urn:oid:2.49.0.1.840.0.1")
+    assert (c.state, c.reason) == ("seen", "ended")
+    assert [x["code"] for x in hub._alerts_runtime()["active"]] == [code_of(2)]
+    assert "Flood Warning" not in say(hub) and "Tornado Warning" in say(hub)
+    assert not [n for n in hub.notes if n[2] == "alerts-dropped"]
+    hub.nws.alerts = []
+    hub.alerts_polled = None
+    await hub.poll_alerts()
+    assert alert_jobs(hub) == [] and hub.alerts_queued == {}
+    assert hub._alerts_runtime()["active"] == []
+    assert say(hub).startswith("no Extreme/Severe alerts in 1 area as of ")
+
+
+async def test_a_cancel_in_the_feed_cancels_the_queued_job(hub):
+    await enabled(hub, alert(1))
+    cancel = alert(2, mtype="Cancel", age=10, refs=(("urn:oid:2.49.0.1.840.0.1",
+                                                     time.time() - 60),))
+    hub.nws.alerts = [cancel]
+    hub.alerts_polled = None
+    await hub.poll_alerts()
+    assert alert_jobs(hub) == [] and hub.alerts_queued == {}
+
+
+# ------------------------------------------------------- config reloads
+
+def rewrite(h, tmp_path, **alerts_cfg):
+    cfg = json.loads((tmp_path / "config.json").read_text())
+    cfg["weather"]["alerts"].update(alerts_cfg)
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    h._cfg_sig = None
+    assert h._reload_config()
+
+
+@pytest.mark.parametrize("change", [{"enabled": False}, {"channel": ""}, {"zones": []},
+                                    {"channel": "#bot"}])
+async def test_a_config_change_cancels_queued_alerts(tmp_path, change):
+    h = make(tmp_path)
+    await enabled(h, alert())
+    assert len(alert_jobs(h)) == 1
+    rewrite(h, tmp_path, **change)
+    assert alert_jobs(h) == [] and h.alerts_queued == {}
+    (c,) = h.alert_book.chains()
+    assert (c.state, c.reason) == ("skipped", "config")
+    assert json.loads(h.store.kv_get("nws_alert_book"))["chains"][0]["reason"] == "config"
+
+
+async def test_a_config_change_keeping_the_channel_keeps_queued_alerts(tmp_path):
+    h = make(tmp_path)
+    await enabled(h, alert())
+    rewrite(h, tmp_path, max_per_hour=6)
+    assert len(alert_jobs(h)) == 1 and h.alert_book.chains()[0].state == "pending"
+
+
+# ------------------------------------------------------- baselines
+
+async def test_a_valid_empty_book_after_a_restart_is_not_a_baseline(tmp_path):
+    h = make(tmp_path)
+    assert await h.poll_alerts()                        # the baseline: nothing active
+    assert json.loads(h.store.kv_get("nws_alert_book"))["chains"] == []
+    h.store.close()
+    h2 = make(tmp_path)
+    h2.nws.alerts = [alert()]
+    assert await h2.poll_alerts()
+    assert len(alert_jobs(h2)) == 1
+
+
+@pytest.mark.parametrize("stored", ["", "{not json", "[]", "null"])
+async def test_a_missing_or_unreadable_book_is_a_baseline(tmp_path, stored):
+    h = make(tmp_path)
+    assert await h.poll_alerts()                        # the signature is stored
+    h.store.kv_set("nws_alert_book", stored)
+    h.store.close()
+    h2 = make(tmp_path)
+    h2.nws.alerts = [alert()]
+    assert await h2.poll_alerts()
+    assert alert_jobs(h2) == []
+    assert h2.alert_book.active(0)[0].reason == "baseline"
+    h2.nws.alerts = [alert(), alert(2, age=10)]         # the next poll announces
+    h2.alerts_polled = None
+    await h2.poll_alerts()
+    assert [j.label for j in alert_jobs(h2)] == ["alert:" + code_of(2)]
+
+
 # ------------------------------------------------------------------ failures
 
 async def test_failures_count_and_the_third_notifies(hub):
@@ -374,7 +530,8 @@ async def test_alerts_text_when_fresh_does_not_fetch(hub):
     await hub.poll_alerts()
     calls = len(hub.nws.calls)
     text = say(hub)
-    assert text.startswith("alerts as of ") and "Flood Warning (Tarrant, TX) til" in text
+    assert text.startswith("Extreme/Severe alerts as of ")
+    assert "Flood Warning (Tarrant, TX) til" in text
     assert len(hub.nws.calls) == calls
 
 
@@ -399,6 +556,8 @@ async def test_alerts_text_when_nws_is_down(hub):
     assert say(hub) == "alerts unavailable"
     hub.nws.fail = False
     await hub.poll_alerts()
+    assert say(hub).startswith("no Extreme/Severe alerts in 1 area as of ")
+    hub.cfg["weather"]["alerts"]["severities"] = ["Extreme", "Severe", "Moderate", "Minor"]
     assert say(hub).startswith("no active alerts in 1 area as of ")
 
 

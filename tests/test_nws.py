@@ -434,6 +434,43 @@ def test_default_fetch_slow_trickle_hits_the_deadline(monkeypatch):
     assert now[0] < 5
 
 
+class TrickleResp(FakeResp):
+    """``read1`` hands out one byte a call while the clock moves on; ``read``
+    would block for the whole chunk, so it must not be used."""
+
+    def __init__(self, body, clock, step):
+        super().__init__(body)
+        self.clock, self.step, self.read1_calls = clock, step, []
+
+    def read(self, n):
+        raise AssertionError("read() used although read1() exists")
+
+    def read1(self, n):
+        self.read1_calls.append(n)
+        self.clock[0] += self.step
+        return self.fp.read(min(n, 1))
+
+
+def test_default_fetch_reads_what_arrived_and_stops_at_the_deadline(monkeypatch):
+    now = [0.0]
+    resp = TrickleResp(b"x" * 10_000, now, 0.25)
+    use_opener(monkeypatch, resp)
+    with pytest.raises(NWSError, match="timed out"):
+        nws._default_fetch("ua", clock=lambda: now[0])(BASE + "/x", 3.0, 1_000_000)
+    assert 12 <= len(resp.read1_calls) <= 13 and now[0] <= 3.25
+    assert max(resp.read1_calls) <= nws.CHUNK <= 16 * 1024
+
+
+def test_read1_keeps_the_size_cap(monkeypatch):
+    now = [0.0]
+    use_opener(monkeypatch, TrickleResp(b"x" * 101, now, 0.0))
+    with pytest.raises(NWSError, match="larger"):
+        nws._default_fetch("ua", clock=lambda: now[0])(BASE + "/x", 3.0, 100)
+    use_opener(monkeypatch, TrickleResp(b"x" * 100, now, 0.0))
+    assert nws._default_fetch("ua", clock=lambda: now[0])(BASE + "/x", 3.0, 100)[2] == \
+        b"x" * 100
+
+
 def test_default_fetch_connection_errors_are_wrapped(monkeypatch):
     use_opener(monkeypatch, urllib.error.URLError(OSError("secret 39.7,-105.0")))
     with pytest.raises(NWSError) as ei:

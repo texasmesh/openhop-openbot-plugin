@@ -215,15 +215,16 @@ class Hub:
         # NOAA alerts: kept here, not in the NWS client, so a config save keeps it
         self.nws = NWS(self.user_agent)
         self._book_lock = threading.Lock()          # the engine thread reads the book
+        self._alert_book_lost = False                 # no readable book at the start
         self.alert_book = self._load_alert_book()
         self.alerts_polled: Optional[float] = None    # monotonic, last poll started
+        self.alerts_next_at: Optional[float] = None   # wall clock, next poll due
         self.alerts_ok_at: Optional[float] = None
         self.alerts_checked_at: Optional[float] = None
         self.alerts_error: Optional[str] = None
         self.alerts_fail_n = 0
         self.alerts_skew_s: Optional[float] = None    # local clock minus NWS's
         self.alerts_queued: Dict[str, TxJob] = {}     # chain key -> its job
-        self._alerts_polled_ok = False                # this run
         self._alerts_polling = False
         self._alerts_check_at: Optional[float] = None  # monotonic, last "Check now"
         self._alerts_sync_lock = threading.Lock()    # !alerts' own refresh
@@ -354,6 +355,7 @@ class Hub:
             if (old.get("weather"), old.get("corescope")) != \
                     (cfg.get("weather"), cfg.get("corescope")):
                 self._build_services()
+            self._alerts_reconfigured()
             oc, nc = old.get("companion") or {}, cfg.get("companion") or {}
             if (oc.get("host"), oc.get("port")) != (nc.get("host"), nc.get("port")) \
                     and hasattr(self.client, "retarget"):
@@ -1679,15 +1681,22 @@ class Hub:
 
     def _load_alert_book(self) -> wx_alerts.AlertBook:
         """The book from the last run. A chain that was waiting to go out then has
-        lost its queued job: it is recorded as not sent, never sent late."""
+        lost its queued job: it is recorded as not sent, never sent late. With no
+        readable book the first poll is a baseline (``_alert_book_lost``)."""
         try:
             raw = self.store.kv_get(ALERT_BOOK_KEY)
-            book = wx_alerts.AlertBook.from_json(json.loads(raw)) if raw else \
-                wx_alerts.AlertBook()
+            data = json.loads(raw) if raw else None
+            if not isinstance(data, dict):
+                self._alert_book_lost = True
+                if raw:
+                    logger.error("weather alert book unreadable, starting empty")
+                return wx_alerts.AlertBook()
+            book = wx_alerts.AlertBook.from_json(data)
         except Exception as exc:
             logger.error("weather alert book unreadable, starting empty: %s", exc)
+            self._alert_book_lost = True
             return wx_alerts.AlertBook()
-        lost = [c.key for c in book.active(float("-inf")) if c.state == "pending"]
+        lost = [c.key for c in book.chains() if c.state == "pending"]
         for key in lost:
             book.mark(key, "skipped", "restart")
         if lost:
@@ -1716,13 +1725,23 @@ class Hub:
         return sum(1 for r in rows if r["kind"] == "alert" and r["outcome"] == "sent")
 
     def _alerts_poll_due(self, now: Optional[float] = None) -> bool:
+        """``now`` is the wall clock: polls fall on its ALERTS_EVERY_S boundaries,
+        so bots that hear each other poll at about the same moment and the
+        per-bot delay decides which one sends."""
         if not self._alerts_configured() or self._alerts_polling:
             return False
-        if self.alerts_polled is None:
+        if self.alerts_polled is None or self.alerts_next_at is None:
             return True
-        now = time.monotonic() if now is None else now
-        wait = ALERTS_RETRY_S if self.alerts_fail_n else ALERTS_EVERY_S
-        return now - self.alerts_polled >= wait
+        now = time.time() if now is None else now
+        # further off than any wait: the clock was set back
+        return now >= self.alerts_next_at or self.alerts_next_at - now > ALERTS_RETRY_S
+
+    def _alerts_wait(self, now: Optional[float] = None) -> float:
+        """How long the loop sleeps: until the next poll is due, at most a tick."""
+        if self.alerts_next_at is None or not self._alerts_configured():
+            return ALERTS_TICK_S
+        now = time.time() if now is None else now
+        return max(1.0, min(ALERTS_TICK_S, self.alerts_next_at - now))
 
     async def _alerts_loop(self) -> None:
         while not self._stop.is_set():
@@ -1731,8 +1750,13 @@ class Hub:
                     await self.poll_alerts()
             except Exception as exc:
                 logger.error("weather alert check failed: %s", exc, exc_info=True)
-            if await self._sleep(ALERTS_TICK_S):
+            if await self._sleep(self._alerts_wait()):
                 return
+
+    def _alerts_baseline(self, sig: str) -> bool:
+        """The next poll records what is active without announcing it: no
+        readable book at the start, or the zones, severities or channel changed."""
+        return self._alert_book_lost or self.store.kv_get(ALERT_SIG_KEY) != sig
 
     async def poll_alerts(self) -> bool:
         """Fetch the active alerts for the configured zones, record them and queue
@@ -1750,6 +1774,7 @@ class Hub:
         codes = [str(z["code"]) for z in a.get("zones") or []]
         self.alerts_polled = time.monotonic()
         self.alerts_checked_at = time.time()
+        self.alerts_next_at = self.alerts_checked_at + ALERTS_RETRY_S     # unless it works
         try:
             fetched = await asyncio.to_thread(self.nws.active, codes)
         except Exception as exc:
@@ -1766,6 +1791,7 @@ class Hub:
             self._dirty.set()
             return False
         now = time.time()
+        self.alerts_next_at = (math.floor(now / ALERTS_EVERY_S) + 1) * ALERTS_EVERY_S
         server_now = fetched.server_time
         self.alerts_skew_s = round(now - server_now, 1)
         if abs(now - server_now) > ALERTS_SKEW_S:
@@ -1774,15 +1800,23 @@ class Hub:
                             abs(now - server_now), "ahead of" if now > server_now else "behind"),
                         key="alerts-clock", every_s=PROBLEM_EVERY_S)
         sig = self._alerts_sig(a)
-        baseline = self.store.kv_get(ALERT_SIG_KEY) != sig or \
-            (len(self.alert_book) == 0 and not self._alerts_polled_ok)
+        baseline = self._alerts_baseline(sig)
         zones, severities = self._alerts_observe_args(a)
         with self._book_lock:
             due = self.alert_book.observe(fetched.alerts, zones, severities, server_now,
                                           baseline)
             self.alert_book.prune(server_now)
+            # queued, but ended (no longer listed, or cancelled) or gone from the book
+            done = [(k, j) for k, j in self.alerts_queued.items()
+                    if (self.alert_book.get(k) is None
+                        or self.alert_book.get(k).state != "pending")]
+        for key, job in done:
+            self.alerts_queued.pop(key, None)
+            self.tx.cancel(lambda j, job=job: j is job, "ended")
+            logger.info("weather alert %s: no longer active; not sent", job.label)
+            self.log_activity("skip", detail="%s: no longer active" % job.label)
         self.store.kv_set(ALERT_SIG_KEY, sig)
-        self._alerts_polled_ok = True
+        self._alert_book_lost = False
         self.alerts_ok_at, self.alerts_error, self.alerts_fail_n = now, None, 0
         if baseline:
             logger.info("NOAA alerts: baseline taken (%d active); nothing announced",
@@ -1794,6 +1828,30 @@ class Hub:
             self._queue_alert(chain, a, sent, server_now)
         self._save_alert_book()
         return True
+
+    def _alerts_reconfigured(self) -> None:
+        """After a config reload: queued alerts are cancelled when alerts are no
+        longer set up, or their channel now resolves to another slot."""
+        if not self.alerts_queued:
+            return
+        a = self._alerts_cfg()
+        idx = self.resolve_channel(str(a.get("channel") or "")) \
+            if self._alerts_configured(a) else None
+        gone = [(k, j) for k, j in self.alerts_queued.items()
+                if idx is None or j.channel_idx != idx]
+        if not gone:
+            return
+        with self._book_lock:
+            for key, _ in gone:
+                chain = self.alert_book.get(key)
+                if chain is not None and chain.state == "pending":
+                    self.alert_book.mark(key, "skipped", "config")
+        for key, job in gone:
+            self.alerts_queued.pop(key, None)
+            self.tx.cancel(lambda j, job=job: j is job, "config")
+            logger.info("weather alert %s not sent: the alerts settings changed", job.label)
+            self.log_activity("skip", detail="%s: config" % job.label)
+        self._save_alert_book()
 
     def _skip_alert(self, chain: wx_alerts.Chain, reason: str) -> None:
         with self._book_lock:
@@ -1855,7 +1913,7 @@ class Hub:
         if key is None:
             code = job.label.partition(":")[2]
             with self._book_lock:
-                key = next((c.key for c in self.alert_book.active(float("-inf"))
+                key = next((c.key for c in self.alert_book.chains()
                             if c.code == code and c.state == "pending"), None)
         if key is None:
             return
@@ -1884,7 +1942,8 @@ class Hub:
         if not channel or not channel_matches(channel, req.channel):
             return
         region = str(a.get("region") or "").strip()
-        if region and canonical_region(region) != req.region:
+        # "?": a frame not matched to its region, maybe ours; another known one is not
+        if region and req.region != REGION_UNKNOWN and canonical_region(region) != req.region:
             return
         now, who = time.time(), (req.sender or "").strip().lower()
         is_peer = bool(who) and any(
@@ -1892,9 +1951,12 @@ class Hub:
             and 0 <= now - float(r.get("last_seen") or 0) <= ALERTS_PEER_S
             for r in self.peers.rows())
         with self._book_lock:
-            key = self.alert_book.heard(text, req.sender, is_peer)
+            key = self.alert_book.heard(text, req.sender, is_peer,
+                                        now=self._alerts_server_now())
             chain = self.alert_book.get(key) if key else None
         if chain is None:
+            if is_peer:
+                self._save_alert_book()             # the line is kept for later polls
             return
         self.tx.cancel(lambda j: j.kind == "alert" and j.label == "alert:" + chain.code,
                        "heard")
@@ -1925,7 +1987,8 @@ class Hub:
             ok_at = self.alerts_ok_at
             with self._book_lock:
                 chains = self.alert_book.active(self._alerts_server_now())
-        return wx_alerts.summary(chains, ok_at, now, self._alerts_tz(), len(a["zones"]))
+        return wx_alerts.summary(chains, ok_at, now, self._alerts_tz(), len(a["zones"]),
+                                 severities=self._alerts_observe_args(a)[1])
 
     def _alerts_refresh_view(self, a: Dict[str, Any]) -> None:
         if not self._alerts_sync_lock.acquire(blocking=False):
@@ -1941,9 +2004,7 @@ class Hub:
             except Exception as exc:
                 logger.warning("!alerts refresh failed (%s)", type(exc).__name__)
                 return
-            sig = self._alerts_sig(a)
-            baseline = self.store.kv_get(ALERT_SIG_KEY) != sig or \
-                (len(self.alert_book) == 0 and not self._alerts_polled_ok)
+            baseline = self._alerts_baseline(self._alerts_sig(a))
             zones, severities = self._alerts_observe_args(a)
             with self._book_lock:
                 book = wx_alerts.AlertBook.from_json(self.alert_book.to_json())
