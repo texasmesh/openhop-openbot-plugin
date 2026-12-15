@@ -119,6 +119,7 @@ CHANNEL_SOURCES = {"chat": "seen in chat", "corescope": "from CoreScope",
 # Operator notifications (engine/notify.py).
 UPDATE_EVERY_S = 6 * 3600
 UPDATE_RETRY_S = 3600           # after a failed check
+UPDATE_RESTART_S = 600.0       # a restart request counts as an update this long
 UPDATE_FIRST_S = 60.0           # first check this long after start
 UPDATE_TICK_S = 60.0
 IGNORED_EVERY_S = 24 * 3600     # per sender
@@ -1733,7 +1734,13 @@ class Hub:
                 logger.error("could not save notification state: %s", exc)
 
     def _update_busy(self) -> bool:
-        return self._update_task is not None and not self._update_task.done()
+        """An update is running, or has asked openHop to restart the bot (the old
+        process still runs until then; at most UPDATE_RESTART_S)."""
+        if self._update_task is not None and not self._update_task.done():
+            return True
+        st = self.update_info.get("auto_state") or {}
+        return st.get("state") == "restarting" and \
+            time.time() - float(st.get("at") or 0) < UPDATE_RESTART_S
 
     def _start_update(self, latest: Dict[str, Any], manual: bool = False) -> None:
         self._update_task = asyncio.ensure_future(self._auto_update(latest, manual=manual))
@@ -1873,8 +1880,12 @@ class Hub:
                 raise ValueError("the latest release is %s, not %s" % (latest["version"], want))
             if self._update_busy():                 # another started during the fetch
                 raise ValueError("an update is already running")
+            # Its state now, so the page can tell this attempt from an earlier one.
+            at = time.time()
+            self.update_info["auto_state"] = {"version": str(latest["version"]),
+                                              "state": "downloading", "error": None, "at": at}
             self._start_update(latest, manual=True)
-            return {"started": True, "version": latest["version"]}
+            return {"started": True, "version": latest["version"], "at": at}
         if action == "usage":
             tz = (self.cfg.get("node") or {}).get("timezone") or "America/Chicago"
             window = parse_window(args, time.time(), tz)

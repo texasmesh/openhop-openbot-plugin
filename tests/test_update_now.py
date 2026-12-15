@@ -42,7 +42,7 @@ async def test_update_now_installs_and_restarts(setup, monkeypatch):
     sent = []
     monkeypatch.setattr(h, "notify", lambda *a, **k: sent.append(a) or {"sent": 1})
     out = await h.execute("update_now", {"version": "99.0.0"})
-    assert out == {"started": True, "version": "99.0.0"}
+    assert out["started"] is True and out["version"] == "99.0.0" and out["at"] > 0
     await _settle(pm)
     await h._update_task
     assert [c[0] for c in pm.calls] == ["install", "restart"]
@@ -112,3 +112,25 @@ async def test_auto_does_not_start_a_second_update(setup):
         assert pm.calls == []
     finally:
         h._update_task.cancel()
+
+
+async def test_update_now_records_its_start_and_returns_it(setup, monkeypatch):
+    h, pm = setup(auto=False)
+    monkeypatch.setattr(h, "_fetch_latest", lambda: LATEST)
+    monkeypatch.setattr(h, "notify", lambda *a, **k: {"sent": 1})
+    out = await h.execute("update_now", {"version": "99.0.0"})
+    st = h.update_info["auto_state"]
+    assert out["at"] == pytest.approx(st["at"], abs=5) and st["version"] == "99.0.0"
+    await h._update_task
+
+
+async def test_a_restart_request_counts_as_busy_for_a_while(setup):
+    import time
+    h, pm = setup(auto=False)
+    h.update_info["auto_state"] = {"version": "99.0.0", "state": "restarting",
+                                   "error": None, "at": time.time()}
+    assert h._update_busy()
+    with pytest.raises(ValueError, match="already running"):
+        await h.execute("update_now", {})
+    h.update_info["auto_state"]["at"] = time.time() - 3600
+    assert not h._update_busy()

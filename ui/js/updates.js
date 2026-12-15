@@ -22,6 +22,17 @@ function botBusy() {
   return cmpVer(a.version, rt && rt.version) > 0 ? a : null;
 }
 let botChecking = false;
+let botAutoChecked = false;   // once per page load
+const BOT_CHECK_EVERY_S = 6 * 3600;
+/* In bot mode the bot only asks GitHub on its own when automatic updates or update
+ * notices are on, so the page asks it once per load when its answer is old or missing. */
+function botAutoCheck() {
+  if (botAutoChecked || !botMode() || isDirty() || updRunning()) return;
+  const at = Number(botUpd().checked_at) || 0;
+  if (at && Date.now() / 1000 - at < BOT_CHECK_EVERY_S) return;
+  botAutoChecked = true;
+  botCheck();
+}
 
 const updRunning = () => !!run && run.phase !== 'failed';
 const updAvailable = () => upd.state === 'ok' && !!upd.info && !!upd.info.updateAvailable && !!upd.info.latestVersion;
@@ -58,6 +69,7 @@ async function checkUpdates(force) {
   try {
     const r = await api('GET', API_UPDATES + '?id=' + encodeURIComponent(PLUGIN_ID) + (force ? '&refresh=1' : ''));
     upd = { state: 'ok', info: r, error: '', at: Date.now() / 1000 };
+    botAutoCheck();
   } catch (e) {
     upd = { state: e.auth ? 'idle' : 'error', info: null, error: e.message, status: e.status || 0, at: Date.now() / 1000 };
   }
@@ -113,9 +125,16 @@ async function startBotUpdate(version) {
   const sent = await runAction('update_now', { version }, { timeout: 30000 });
   if (!sent || !sent.result) return fail('The bot didn\'t answer. Check that it\'s running.');
   if (sent.result.ok === false) return fail(sent.result.error || 'The bot refused the update.');
+  const since = Number(sent.result.at) || 0;   // this attempt's start, from the bot
+  const mine = (a) => (since ? Number(a.at) >= since : JSON.stringify(a) !== before);
   updRedraw();
-  const deadline = Date.now() + 10 * 60 * 1000;
-  while (Date.now() < deadline) {
+  // openHop may take up to 15 minutes to install on a Pi: wait while the bot reports
+  // progress for this version, up to 20 minutes in all.
+  const started = Date.now(), quiet = 10 * 60 * 1000, cap = 20 * 60 * 1000;
+  while (Date.now() - started < cap) {
+    const a0 = botUpd().auto_state;
+    const working = a0 && noV(a0.version) === version && ['downloading', 'installing', 'restarting'].includes(a0.state);
+    if (!working && Date.now() - started > quiet) break;
     await sleep(2000);
     await fetchRuntime();
     if (rtState === 'ok' && rt.version === version && !stale()) {
@@ -127,7 +146,7 @@ async function startBotUpdate(version) {
     }
     const a = botUpd().auto_state;
     if (a && a.version && noV(a.version) === version) {
-      if (a.state === 'failed' && JSON.stringify(a) !== before) return fail(a.error || 'the update failed');
+      if (a.state === 'failed' && mine(a)) return fail(a.error || 'the update failed');
       if (a.state === 'downloading' || a.state === 'installing') run.phase = 'installing';
       if (a.state === 'restarting') run.phase = 'restarting';
     }
@@ -170,7 +189,7 @@ function updNotice() {
         h('button', { type: 'button', class: 'sm', text: 'Try again', onclick: () => { const t = run.target; run = null; if (run0bot) startBotUpdate(t); else startUpdate(); } }),
         h('button', { type: 'button', class: 'sm', text: 'Dismiss', onclick: () => { run = null; updRedraw(); } }));
     }
-    if (avail) {
+    if (avail && !(bot && botBusy())) {
       const url = safeUrl(bot ? botUpd().url : i.releaseUrl);
       return show('', h('span', {}, h('b', { text: 'OpenBot ' + latestV + ' is available' }), ' (running ' + (runningVersion() || '?') + ').'),
         url ? h('a', { href: url, target: '_blank', rel: 'noopener', text: 'Release notes' }) : null,

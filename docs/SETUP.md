@@ -953,7 +953,8 @@ repository a plugin comes from when it installs it from its own catalogue, so
 after an upload, or an openCatalog install (which installs a wheel the same
 way), openHop's updater can't offer an update. From 2.5.1 the page then uses
 OpenBot's own updater instead, with no setup: the card shows the latest
-release the bot found, **Check again** asks GitHub through the bot, and
+release the bot found (the page asks it to check when it opens, if its last
+check is more than 6 hours old), **Check again** asks GitHub through the bot, and
 **Update now** has the bot download the release, check its SHA-256, install it
 through openHop's plugin manager and restart: the same steps as automatic
 updates, above. Only one update runs at a time, and never to an older version.

@@ -34,6 +34,15 @@ const FIXED_TOKENS = [
   ['snr', 'Signal-to-noise ratio the message was heard at'], ['gateway', 'This node\'s name'],
   ['region_tag', 'The region the message carried'], ['args', 'Text after the trigger'],
 ];
+/* A command's channel list as the bot reads it (engine/bot.py _list): a list, or a
+ * comma-separated string. */
+const listOf = (v) => (typeof v === 'string' ? v.split(',') : Array.isArray(v) ? v : []).map((x) => String(x).trim()).filter(Boolean);
+/* Does a listed name cover channel ch? As engine/bot.py channel_matches: '#name' is that
+ * hashtag channel only; a name without '#' covers either; case never matters. */
+function chanCovers(listed, ch) {
+  const a = String(listed || '').trim().toLowerCase(), b = String(ch || '').trim().toLowerCase();
+  return a.startsWith('#') ? a === b : a.replace(/^#/, '') === b.replace(/^#/, '');
+}
 const isProtected = (n) => (cfg.scope.protected_channels || []).some((p) => chanNorm(p) === chanNorm(n));
 const REGION_LABEL = { '*': 'No region (unscoped flood)', '?': 'Unknown region', direct: 'Direct route' };
 const regionLabel = (v) => REGION_LABEL[v] || v;
@@ -146,12 +155,14 @@ function tabCommands() {
     ((rt && rt.channels) || []).forEach((c) => { if (c && c.idx !== 0 && c.ok !== false) add(c.name); });
     (cfg.channels || []).forEach((c) => add(c.name));
     (cfg.join || []).forEach(add);
-    const extra = (m.channels || []).filter((n) => !out.includes(n));
+    // listed names that cover none of the bot's channels (renamed, or not joined)
+    const extra = listOf(m.channels).filter((n) => !out.some((o) => chanCovers(n, o)));
     return { out, extra };
   }
   function scopeText(m) {
     if (m.id === ALWAYS_ON) return 'on #openbot only';
-    let t = (m.channels || []).length ? 'on ' + m.channels.join(', ') : 'on the bot\'s channels';
+    const listed = listOf(m.channels);
+    let t = listed.length ? 'on ' + listed.join(', ') : 'on the bot\'s channels';
     if (m.dm === true) t += ', DMs'; else if (m.dm === false) t += ', no DMs';
     return t;
   }
@@ -216,11 +227,12 @@ function tabCommands() {
     yl.value = m.yield == null ? '' : String(m.yield);
     dm.addEventListener('change', upd);
 
-    // Channels: one checkbox per channel the bot can answer on. m.channels keeps option order.
-    if (!Array.isArray(m.channels)) m.channels = [];
+    // Channels: one checkbox per channel the bot can answer on, ticked the way the bot
+    // matches names (engine/bot.py channel_matches). m.channels is written only when a
+    // box changes, so opening the page never edits the config.
     const chanHint = h('small', { class: 'hint', 'aria-live': 'polite' });
     const showChanHint = () => {
-      chanHint.textContent = m.channels.length ? 'Answers only on the ticked channels.' : 'None ticked: answers on the bot\'s channels (' + inheritChannels() + ').';
+      chanHint.textContent = listOf(m.channels).length ? 'Answers only on the ticked channels.' : 'None ticked: answers on the bot\'s channels (' + inheritChannels() + ').';
     };
     let chanWhere;
     if (locked) {
@@ -228,14 +240,14 @@ function tabCommands() {
     } else {
       const { out, extra } = channelOptions(m);
       const opts = [...out.map((n) => [n, n]), ...extra.map((n) => [n, n + ' (not on the radio)'])];
-      const order = opts.map(([n]) => n);
+      const boxes = [];
       chanWhere = h('fieldset', { class: 'chan-set' }, h('legend', { text: 'Channels' }),
         opts.length ? h('div', { class: 'chan-opts' }, opts.map(([n, lbl]) => {
-          const cb = h('input', { type: 'checkbox', checked: m.channels.includes(n) });
+          const cb = h('input', { type: 'checkbox', checked: listOf(m.channels).some((x) => chanCovers(x, n) || x === n) });
+          boxes.push([n, cb]);
           cb.addEventListener('change', () => {
-            const on = new Set(m.channels); cb.checked ? on.add(n) : on.delete(n);
-            const rest = m.channels.filter((x) => !order.includes(x) && on.has(x));
-            m.channels = [...order.filter((x) => on.has(x)), ...rest];
+            // the ticked boxes, in their order, as the exact names the bot's list uses
+            m.channels = boxes.filter(([, b]) => b.checked).map(([name]) => name);
             showChanHint(); upd(); changed();
           });
           return h('label', { class: 'chan-opt' }, cb, h('span', { text: lbl }));
