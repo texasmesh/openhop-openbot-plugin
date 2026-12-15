@@ -106,6 +106,8 @@ class Engine:
         self.shortener = shortener
         self.discovery = None           # mesh/discovery.py, set by the hub
         self.peers = None               # engine/peers.py, set by the hub
+        # () -> the !alerts answer (hub.alerts_text), set by the hub
+        self.alerts_text: Optional[Callable[[], str]] = None
         # live node facts the hub keeps current: name, self_pos, started_at
         self.node = node if node is not None else {}
         self._bans_src: Any = None
@@ -309,6 +311,7 @@ class Engine:
             "shortener": self.shortener,
             "discovery": self.discovery,
             "peers": self.peers,
+            "alerts_text": self.alerts_text,
             "self_pubkey": self.node.get("pubkey"),
             "cfg": self.cfg,
             "commands": self.commands(),

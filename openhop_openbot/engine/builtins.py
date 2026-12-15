@@ -610,6 +610,18 @@ def fn_openbots(ctx, arg):
     return "openbots: " + ", ".join(items)
 
 
+def fn_alerts(ctx, arg):
+    """`!alerts`: active NWS alerts for the configured areas. The hub supplies
+    ``alerts_text`` (hub.py), which may refresh a stale list; it never sends."""
+    fn = ctx.get("alerts_text")
+    if fn is None:
+        return "weather alerts are not available"
+    try:
+        return str(fn())
+    except Exception:
+        return "alerts unavailable"
+
+
 def fn_region_tag(ctx, arg):
     r = ctx.get("region") or ""
     return " [%s]" % r if r.startswith(("#", "$")) else ""
@@ -659,6 +671,7 @@ BUILTINS = {
     "me": fn_me,
     "channels": fn_channels,
     "openbots": fn_openbots,
+    "alerts": fn_alerts,
 }
 
 HELP = {
@@ -708,6 +721,8 @@ HELP = {
                 " (!openbots)",
     "channels": "Hashtag channels heard nearby, busiest first (!channel); 'add #name' tries"
                 " a name (anyone), 'del #name' hides one (discovery admins, by DM)",
+    "alerts": "US National Weather Service alerts active in this mesh's areas (set on the"
+              " Weather tab), as of the last check (!alerts)",
     "me": "What this bot knows about the sender: this message's hops and SNR, their"
           " adverts, distance, and messages in 24h (!me)",
 }

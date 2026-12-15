@@ -108,9 +108,9 @@ function radioLabel(r) {
   const cr = r.cr <= 4 ? r.cr + 4 : r.cr;
   return (r.freq_khz / 1000).toFixed(3) + ' MHz · SF' + r.sf + ' · ' + (r.bw_hz / 1000) + ' kHz · CR 4/' + cr;
 }
-const TX_CHART = { keys: ['reply', 'follow-up', 'nudge', 'announce', 'send', 'advert', 'notify'],
-  colors: { reply: '--c1', 'follow-up': '--c5', nudge: '--c2', announce: '--c3', send: '--c4', advert: '--c6', notify: '--c-other' },
-  names: { reply: 'replies', 'follow-up': 'follow-ups', nudge: 'unscoped replies', announce: 'announcements', send: 'manual sends', advert: 'adverts', notify: 'notifications' },
+const TX_CHART = { keys: ['reply', 'follow-up', 'nudge', 'announce', 'alert', 'send', 'advert', 'notify'],
+  colors: { reply: '--c1', 'follow-up': '--c5', nudge: '--c2', announce: '--c3', alert: '--c7', send: '--c4', advert: '--c6', notify: '--c-other' },
+  names: { reply: 'replies', 'follow-up': 'follow-ups', nudge: 'unscoped replies', announce: 'announcements', alert: 'weather alerts', send: 'manual sends', advert: 'adverts', notify: 'notifications' },
   what: 'messages the bot sent', legend: 'What the bot sent', none: 'Nothing sent' };
 function usageAirtime(d, host) {
   const a = d.airtime;

@@ -233,7 +233,8 @@ def summarize_traffic(rows: Sequence[Mapping[str, Any]], nudges: Sequence[Mappin
     }
 
 
-TX_KINDS = ("reply", "follow-up", "nudge", "announce", "send", "advert", "notify")
+TX_KINDS = ("reply", "follow-up", "nudge", "announce", "alert", "send", "advert", "notify",
+            "status")
 
 
 def summarize_airtime(rows: Sequence[Mapping[str, Any]], window: Mapping[str, Any],

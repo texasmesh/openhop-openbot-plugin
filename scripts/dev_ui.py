@@ -74,7 +74,7 @@ class State:
         if fx:
             # Shift the fixture's clock so "3m ago" still reads "3m ago".
             shift = time.time() - float(fx.get("timestamp") or time.time())
-            for k in FROM_FIXTURE + (("update",) if "update" in fx else ()):
+            for k in FROM_FIXTURE + tuple(k for k in ("update", "alerts") if k in fx):
                 if k in fx:
                     live[k] = json.loads(json.dumps(fx[k]))
             for ev in live.get("activity") or []:

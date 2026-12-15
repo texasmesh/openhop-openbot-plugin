@@ -30,7 +30,8 @@ const DEFAULTS = {
   limits: { tx_gap_s: 2.5, tx_max_per_min: 8, user_cooldown_s: 5, user_max_requests: 8, user_window_s: 600, reply_in_request_region: true, quiet_s: 2, quiet_max_s: 15, yield_hop_s: 2, yield_jitter_s: 2, tx_airtime_s_per_hour: 36, mesh_bot_airtime_s_per_hour: 120, congestion_floor: 0, max_packet_bytes: 99, max_parts: 4, part_gap_s: 10 },
   bans: [], admins: [], auto_ban: { enabled: false, strikes: 5, window_s: 600, ban_h: 24 }, nudges: [],
   commands: [], announcements: [],
-  weather: { units: 'auto', default_country: 'us', contact: '' },
+  weather: { units: 'auto', default_country: 'us', contact: '',
+    alerts: { enabled: false, channel: '', region: '', zones: [], severities: ['Extreme', 'Severe'], max_per_hour: 4, include_own_position: true } },
   corescope: { enabled: false, base_url: '', regions: true, shortener: 'v.gd', shortener_url: '', shortener_key: '', mpath_wait_s: 30 },
   discovery: { enabled: true, admins: [], names: [], corescope: true },
   updates: { auto: false },
@@ -235,7 +236,7 @@ function showAuth(on, err) {
 const BASELINE_COMMANDS = ['path', 'ping', 'mpath', 'seen', 'whois', 'stats', 'wx', 'help', 'about', 'region', 'me'];
 /* Shipped commands that were off before 2.4.0; since then every one ships off.
  * Configs from before then keep the old states (config.load, offer_new_commands). */
-const OFF_BEFORE_2_4 = ['wx'];
+const OFF_BEFORE_2_4 = ['wx', 'alerts'];
 const pre24 = (c) => Object.assign(clone(c), { enabled: !OFF_BEFORE_2_4.includes(c.id) });
 let newCommands = [];    // triggers added by offerNewCommands on the last load
 function offerNewCommands(out, saved, dflt) {
@@ -406,6 +407,20 @@ function validate() {
   const md = c.privacy.message_text_days;
   if (typeof md !== 'number' || !Number.isInteger(md) || md < 0 || md > 30) e.push('Message text days must be a whole number from 0 to 30');
   if (c.weather.default_country && !/^[A-Za-z]{2}$/.test(c.weather.default_country)) e.push('Default country must be a 2-letter code such as us, gb or de');
+  const al = c.weather.alerts;
+  if (al) {
+    const zs = al.zones || [];
+    zs.forEach((z) => { if (!/^[A-Z]{2}[CZ][0-9]{3}$/.test(String(z.code || ''))) e.push('Weather alerts: "' + (z.code || '') + '" is not a zone code such as TXC491 or TXZ192'); });
+    if (zs.length > 30) e.push('Weather alerts: at most 30 areas (you have ' + zs.length + ')');
+    if (al.enabled && !String(al.channel || '').trim()) e.push('Weather alerts: choose the channel to announce on');
+    if (al.enabled && !zs.length) e.push('Weather alerts: choose at least one area');
+    const ach = String(al.channel || '').trim();
+    if (ach && /^[0-9]+$/.test(ach)) e.push('Weather alerts: the channel must be a name, not a number');
+    else if (ach && c.scope.protected_channels.some((p) => chanNorm(p) === chanNorm(ach))) e.push('Weather alerts: ' + ach + ' is protected; the bot never sends there');
+    if (al.region === '*') e.push('Weather alerts: the region must be empty or a #region name, not *');
+    if (!(al.severities || []).length) e.push('Weather alerts: keep at least one severity ticked');
+    if (!Number.isInteger(al.max_per_hour) || al.max_per_hour < 1 || al.max_per_hour > 12) e.push('Weather alerts: "At most, per hour" must be a whole number from 1 to 12');
+  }
   if (c.node.latitude != null) num(c.node.latitude, 'Latitude', -90, 90);
   if (c.node.longitude != null) num(c.node.longitude, 'Longitude', -180, 180);
   if (c.scope.max_hops != null) num(c.scope.max_hops, 'max_hops', 0);
@@ -443,7 +458,7 @@ function dirtyTabs() {
 /* The page a validate() message belongs to, from how the message starts. */
 const ERR_TAB = [[/^Command /, 'commands'], [/^Announcement /, 'announce'], [/^(Channel |Channels: |Also join)/, 'channels'],
   [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Message text|Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
-  [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener|!mpath)/, 'corescope'], [/^Default country/, 'weather'],
+  [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener|!mpath)/, 'corescope'], [/^(Default country|Weather alerts)/, 'weather'],
   [/^(Companion port|path_hash_bytes|Preamble|Latitude|Longitude)/, 'node']];
 const errTab = (msg) => (ERR_TAB.find(([re]) => re.test(msg)) || [0, 'advanced'])[1];
 

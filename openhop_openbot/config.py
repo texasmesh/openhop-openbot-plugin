@@ -17,9 +17,11 @@ import os
 import re
 import site
 import sys
+import unicodedata
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Tuple
 
+from .engine.bot import channel_matches
 from .engine.schedule import Schedule
 
 logger = logging.getLogger("openbot.config")
@@ -165,13 +167,25 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
         if not str(a.get("channel") or "").strip():
             problems.append(f"announcement {aid}: no channel")
             continue
-        anns.append({**a, "id": aid})
+        ann = {**a, "id": aid}
+        ch = str(a.get("channel")).strip()
+        if ch.isdigit():
+            problems.append(f"announcement {aid}: channel must be a slot name, not a number; "
+                            "disabled")
+            ann["enabled"] = False
+        elif any(channel_matches(p, ch) for p in _str_list(
+                (cfg.get("scope") or {}).get("protected_channels"))):
+            problems.append(f"announcement {aid}: {ch} is a protected channel, the bot never "
+                            "sends there; disabled")
+            ann["enabled"] = False
+        anns.append(ann)
     cfg["announcements"] = anns
 
     _validate_moderation(cfg, problems)
     _validate_notify(cfg, problems)
     _validate_discovery(cfg, problems)
     _validate_privacy(cfg, problems)
+    _validate_weather(cfg, problems)
     admins = []
     raw = cfg.get("admins")
     for i, a in enumerate(raw if isinstance(raw, list) else [], 1):
@@ -435,6 +449,142 @@ def _validate_discovery(cfg: Dict[str, Any], problems: List[str]) -> None:
     cfg["discovery"] = out
 
 
+ZONE_RE = re.compile(r"^[A-Z]{2}[CZ][0-9]{3}$")
+ZONES_MAX = 30
+ZONE_NAME_MAX = 60
+CONTACT_MAX = 100
+SEVERITIES = ("Extreme", "Severe", "Moderate", "Minor")
+_NAME_OK = re.compile(r"[^A-Za-z0-9 ,.;:/()'&-]")
+
+
+def _clean_name(raw: Any) -> str:
+    """A zone name as it can go on air (services/nws.py clean): accents become their
+    base letters ("Doña Ana" -> "Dona Ana"), then only ASCII letters, digits, space
+    and ,.;:/()'&- are kept."""
+    t = unicodedata.normalize("NFKD", str(raw if raw is not None else ""))
+    t = "".join(c for c in t if not unicodedata.combining(c))
+    t = _NAME_OK.sub(" ", t)
+    return " ".join(t.split())[:ZONE_NAME_MAX].strip()
+
+
+def _validate_weather(cfg: Dict[str, Any], problems: List[str]) -> None:
+    """weather.contact and weather.alerts. Bad values fall back to the defaults."""
+    from .engine.bot import chan_norm
+    from .mesh.frames import region_key
+
+    w = cfg.get("weather")
+    if not isinstance(w, dict):
+        if w is not None:
+            problems.append("weather must be an object; using the defaults")
+        w = {}
+    cfg["weather"] = w
+    contact = w.get("contact")
+    if contact is None:
+        contact = ""
+    if not isinstance(contact, str):
+        problems.append("weather.contact must be text; using none")
+        contact = ""
+    elif any(unicodedata.category(c).startswith("C") for c in contact):
+        problems.append("weather.contact must not contain line breaks or control characters; "
+                        "using none")
+        contact = ""
+    elif len(contact) > CONTACT_MAX:
+        problems.append(f"weather.contact is {len(contact)} characters; at most {CONTACT_MAX}; "
+                        "using none")
+        contact = ""
+    w["contact"] = contact
+
+    a = w.get("alerts")
+    if not isinstance(a, dict):
+        if a is not None:
+            problems.append("weather.alerts must be an object; using the defaults")
+        a = {}
+    w["alerts"] = a
+    if not isinstance(a.get("enabled"), bool):
+        if a.get("enabled") is not None:
+            problems.append(f"weather.alerts.enabled must be true or false (got "
+                            f"{a.get('enabled')!r}); using false")
+        a["enabled"] = False
+    if not isinstance(a.get("include_own_position"), bool):
+        if a.get("include_own_position") is not None:
+            problems.append("weather.alerts.include_own_position must be true or false "
+                            f"(got {a.get('include_own_position')!r}); using true")
+        a["include_own_position"] = True
+
+    ch = a.get("channel")
+    ch = "" if ch is None else ch
+    if not isinstance(ch, str):
+        problems.append("weather.alerts.channel must be a slot name; using none")
+        ch = ""
+    ch = ch.strip()
+    protected = _str_list((cfg.get("scope") or {}).get("protected_channels"))
+    if ch.isdigit():
+        problems.append("weather.alerts.channel must be a slot name, not a number; using none")
+        ch = ""
+    elif ch and any(channel_matches(p, ch) or chan_norm(p) == chan_norm(ch)
+                    for p in protected):
+        problems.append(f"weather.alerts.channel {ch}: protected channel, the bot never sends "
+                        "there; using none")
+        ch = ""
+    a["channel"] = ch
+
+    region = a.get("region")
+    region = "" if region is None else region
+    if not isinstance(region, str):
+        problems.append("weather.alerts.region must be a #name; using none")
+        region = ""
+    region = region.strip()
+    if region == "*" or (region and not region.startswith("#")):
+        problems.append(f"weather.alerts.region {region!r} must be empty or a #name; using none")
+        region = ""
+    elif region:
+        try:
+            region_key(region)
+        except ValueError:
+            problems.append(f"weather.alerts.region {region!r} has no key; using none")
+            region = ""
+    a["region"] = region
+
+    raw = a.get("zones")
+    if raw is not None and not isinstance(raw, list):
+        problems.append("weather.alerts.zones must be a list; ignored")
+        raw = []
+    zones, seen = [], set()
+    for i, z in enumerate(raw or [], 1):
+        if isinstance(z, str):
+            z = {"code": z, "name": z}
+        if not isinstance(z, dict):
+            problems.append(f"weather.alerts.zones #{i}: not a zone; skipped")
+            continue
+        code = str(z.get("code") or "").strip().upper()
+        if not ZONE_RE.match(code):
+            problems.append(f"weather.alerts.zones #{i}: {_clean_name(code)!r} is not a zone "
+                            "code (like TXC113 or TXZ104); skipped")
+            continue
+        if code in seen:
+            continue
+        if len(zones) >= ZONES_MAX:
+            problems.append(f"weather.alerts.zones: at most {ZONES_MAX}; the rest are skipped")
+            break
+        seen.add(code)
+        zones.append({"code": code, "name": _clean_name(z.get("name")) or code})
+    a["zones"] = zones
+
+    sev = a.get("severities")
+    if sev is None:
+        sev = []
+    elif not isinstance(sev, list):
+        problems.append("weather.alerts.severities must be a list; using the defaults")
+        sev = []
+    good = [s for s in SEVERITIES if s in {str(x).strip().title() for x in sev}]
+    if len(good) != len({str(x).strip().title() for x in sev}) and sev:
+        problems.append("weather.alerts.severities: only Extreme, Severe, Moderate and Minor "
+                        "count; using the defaults")
+        good = []
+    a["severities"] = good or ["Extreme", "Severe"]
+    _number(a, "max_per_hour", 4, 1, 12, "weather.alerts.max_per_hour", problems, integer=True)
+
+
 def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
     """notify: targets (channel slots or admin DMs by public key), the event
     switches and the hourly cap. Bad targets are reported and skipped."""
@@ -535,7 +685,7 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
 
 # Shipped commands that were off before 2.4.0, when the rest shipped on. Since
 # 2.4.0 every command ships off (but !openbots, see engine/bot.py).
-OFF_BEFORE_2_4 = ("wx",)
+OFF_BEFORE_2_4 = ("wx", "alerts")
 
 # Built-in commands a config saved before ``commands_offered`` existed has
 # already been offered: the 1.9.0 defaults. Anything newer is added once.

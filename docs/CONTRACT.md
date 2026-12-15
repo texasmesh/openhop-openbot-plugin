@@ -165,7 +165,8 @@ hashtag channel only (`#openbot` never covers a private channel called
 announcements, `send`) pick the slot with exactly that name first, and refuse
 when the name fits more than one slot.
 `scope.protected_channels` always wins: a command never answers on Public
-even if it is listed.
+even if it is listed. Since 2.7.0 the same holds for everything the bot sends
+(see Sending, Protected channels).
 
 ### Regions
 
@@ -233,10 +234,15 @@ repeats any trigger or earlier alias is dropped and reported in
 `config_problems`; triggers always win over aliases. Everything after the
 matched trigger or alias is `{args}`.
 
+`alerts` ships as `{"id": "alerts", "enabled": false, "trigger": "!alerts",
+"reply": "{alerts}", "yield": false, "cooldown_s": 60}`, off like every shipped
+command, and reaches an existing config through `commands_offered`. See
+Weather and alerts.
+
 `yield` (`true`, `false`, or `null`/absent for the default) makes a channel
 reply stand down for another bot; see Sending below. The default is `false`
-for `path`, `ping`, `mpath`, `me`, `region`, `about`, `stats`, `channel` and
-`version`, whose answers depend on this bot's location or its own counts, and `true` for
+for `path`, `ping`, `mpath`, `me`, `region`, `about`, `stats`, `channel`,
+`version` and `alerts`, whose answers depend on this bot's location or its own counts, and `true` for
 every other id, custom commands included. Anything else is reported in
 `config_problems` and treated as the default.
 
@@ -260,7 +266,7 @@ Every frame goes through one queue, with these limits:
 | `limits.part_gap_s` | `10` | 0-60 | Wait between parts (quiet air comes on top) |
 
 **Parts.** Every text the bot sends (replies and their extras, follow-ups,
-unscoped replies, announcements, notifications) whose whole packet would be
+unscoped replies, announcements, alerts, notifications) whose whole packet would be
 larger than `max_packet_bytes` (node name, scope bytes and encryption padding
 included; a channel reply counts as scoped unless it is forced unscoped) goes
 out as numbered parts: `1/3 ...`, `2/3 ...`. A leading `@[name]` stays at the
@@ -278,7 +284,7 @@ reply) to get part *n* again. Each part is resent at most once a minute;
 banned senders get nothing. Anything else is ordinary chat.
 
 **Airtime budget.** Every frame the bot sends counts: replies, follow-ups,
-unscoped replies, announcements, notifications and adverts. Frames sent with
+unscoped replies, announcements, alerts, notifications and adverts. Frames sent with
 the radio settings unknown count 1 s each. The last hour is read back from
 `tx_log` at start, so a restart doesn't reset it. A frame that would go over
 is dropped (`tx_log` outcome `dropped`), never sent late; the first such drop
@@ -294,8 +300,18 @@ count as 6), so the bot nearest the requester answers first. If, before it
 goes out, any other node posts a message containing `@[<requester>]` on the
 same channel, the reply (all its parts) is dropped. The usage table records
 it as `skipped` with reason `yielded`, and the activity log as a `skip`.
-DMs, follow-ups, unscoped replies, announcements and notifications never
-yield.
+DMs, follow-ups, unscoped replies, announcements, alerts and notifications
+never yield.
+
+**Protected channels.** Since 2.7.0 nothing is sent to Public (slot 0) or a
+channel in `scope.protected_channels` except command replies, their follow-ups
+and nudges (kinds `reply`, `follow-up` and `nudge`), whose own `scope` rules
+apply. A job of any other kind for such a channel is logged and dropped at send
+time. Config validation also disables an announcement whose `channel` is a
+number or a protected channel, with a config problem.
+
+**TxJob kinds.** `reply`, `follow-up`, `nudge`, `announce`, `send`, `advert`,
+`notify` and, since 2.7.0, `alert` (a weather alert announcement).
 
 ### Admins
 
@@ -439,6 +455,73 @@ encrypted, for up to 7 days.
 `schedule` is a 5-field cron expression in `node.timezone`, or
 `every <seconds>`.
 
+### Weather and alerts
+
+```json
+"weather": {
+  "units": "auto", "default_country": "us", "contact": "",
+  "alerts": {"enabled": false, "channel": "", "region": "", "zones": [],
+             "severities": ["Extreme", "Severe"], "max_per_hour": 4,
+             "include_own_position": true}
+}
+```
+
+`units` and `default_country` are described in SETUP.md. Bad values fall back
+to the defaults and are reported in `config_problems`.
+
+| Key | Default | Range | Meaning |
+|---|---|---|---|
+| `weather.contact` | `""` | at most 100 characters | Added to the User-Agent sent to Nominatim, Open-Meteo and weather.gov. Control characters and line breaks are rejected (then none is used). |
+| `weather.alerts.enabled` | `false` | bool | Alerts are checked and announced only when this is on, a `channel` is set and `zones` is not empty. |
+| `weather.alerts.channel` | `""` | a slot name | Where alerts are announced. A number, or a name matching `scope.protected_channels`, is rejected with a config problem and none is used. |
+| `weather.alerts.region` | `""` | `""` or `#name` | As for announcements, but `*` is rejected. |
+| `weather.alerts.zones` | `[]` | up to 30 | `{"code": "TXC491", "name": "Williamson, TX"}`. `code` is upper-cased, matches `^[A-Z]{2}[CZ][0-9]{3}$` and is unique; others are dropped with a config problem. `name` is cleaned and capped at 60 characters, and is the code when empty. A bare string `"TXC491"` is accepted. |
+| `weather.alerts.severities` | `["Extreme", "Severe"]` | a subset of `Extreme`, `Severe`, `Moderate`, `Minor` | Empty or invalid falls back to the default. |
+| `weather.alerts.max_per_hour` | `4` | 1-12 | Announcements in any hour. The last slot is kept for Extreme and Severe. |
+| `weather.alerts.include_own_position` | `true` | bool | Whether `alert_zones` also looks up the bot's own position. |
+
+**Schedule.** While `enabled` with a channel and zones, the bot asks
+`api.weather.gov` for the active alerts of the zones every 3 minutes, and 10
+minutes after a failure (`GET /alerts/active`, the zone codes only). Three
+failures in a row send a `problems` notification, as does a clock more than 5
+minutes off the `Date` header of weather.gov's answer
+(`runtime.alerts.clock_skew_s`).
+
+**What is announced.** One line per chain of an alert and its updates, once:
+`WX: <event>, <area>, until <time> [CODE]`, in one packet, through the TX
+queue as kind `alert`. `CODE` is 4 hex digits of the SHA-256 of the chain's
+oldest id. The line always starts with `WX: ` and holds none of `@ # ! [ ]`
+except the code's own brackets. A chain first seen more than 30 minutes after
+it was sent is recorded, not announced; so is every alert found by the first
+check after the feature is turned on. A chain already announced that first
+becomes Extreme is announced once more. No cancel or expiry message is sent.
+`max_per_hour` caps the rest; what is over the cap is dropped, never sent late.
+Chains are kept in the `kv` table (at most 200, up to 7 days) so a restart
+doesn't repeat them. A Severe or Extreme alert that was not sent sends a
+`problems` notification, at most once an hour.
+
+**One announcement per area.** A bot waits 5 to 35 seconds before sending
+(from a hash of its public key and the code). If, in that time, it hears a line
+`WX: <event>, ... [CODE]` on the channel from a sender whose name is that of an
+OpenBot peer (one whose signed status it heard in the last 6.5 h), whose event
+and code match a chain it has not yet announced, or one it finds on its next
+check (heard lines are kept for 30 minutes), it marks the chain `heard` and
+sends nothing. Channel text carries only the sender's name, so this is a name
+check, not a signature check. Polls run on 180 s wall-clock boundaries.
+
+**`!alerts`.** The shipped command
+`{"id": "alerts", "enabled": false, "trigger": "!alerts", "reply": "{alerts}", "yield": false, "cooldown_s": 60}`
+(see Commands). `{alerts}` answers from the last check and refreshes it when
+older than 5 minutes: `Extreme/Severe alerts as of 14:02: Flood Warning
+(Williamson, TX) til 9:30 AM; ...`, `no Extreme/Severe alerts in 3 areas as of
+14:02`, or, when the last good check is more than 10 minutes old, `alerts
+unavailable since 13:41` (or `alerts unavailable` if there has been none). The
+severities are named unless all four are configured. Only alerts present in
+the latest successful check are listed, so cancelled or moved alerts drop out.
+
+`data/nws_zones.json` caches the zones found for each 0.1 degree cell
+(`alert_zones`) for 30 days.
+
 ### Operator notifications
 
 ```json
@@ -453,7 +536,7 @@ encrypted, for up to 7 days.
 ```
 
 Off until there is a target and an event is on. A `channel` target is a
-configured slot (hashtag or private), never a protected channel; `region` as
+configured slot (hashtag or private), never Public or a protected channel (also refused when sent); `region` as
 for announcements. A `dm` target is a companion contact by full public key;
 the bot can only DM contacts the companion has, and reports the ones it
 can't. A `webhook` target is described below. Each event goes to every target as one message (in numbered parts
@@ -469,7 +552,8 @@ or toward its minimum. Events:
 | `ignored` | A banned sender's command was ignored, or an automatic ban began | Once per sender (DM senders by key) per 24 hours, and at most 3 events an hour |
 | `started` | The first companion connection after the bot starts | Once per run |
 | `channels` | Channel discovery confirmed a new hashtag channel (`New channel heard nearby: #houston (suggested by bob)`); not for hidden channels or the bot's own slots | Once per channel |
-| `problems` | New config problems after a save (the count only: problem text can quote config); CoreScope's region list failing 3 times in a row; 3 transmissions failing within 10 minutes (notifications themselves excluded) | Once per kind per 6 hours |
+| `problems` | New config problems after a save (the count only: problem text can quote config); CoreScope's region list failing 3 times in a row; 3 transmissions failing within 10 minutes (notifications themselves excluded)| Once per kind per 6 hours |
+| `problems` (weather alerts) | A Severe or Extreme alert that was not sent; 3 failed weather.gov checks in a row; a clock more than 5 minutes off weather.gov's | An unsent alert at most once an hour |
 
 A `webhook` target is `{"kind": "webhook", "name", "url", "format"}`, with
 `format` one of `discord`, `slack` or `generic` (the default; also used, with a
@@ -611,6 +695,9 @@ result.
 | `update_check` | | `{"update": {...}}`, the same object as `runtime.update`. Asks GitHub for the latest full release now (the repository in openHop's `state.json`, else `zfouts/openhop-openbot-plugin`). Error when GitHub can't be reached. |
 | `update_now` | `version` (optional) | `{"started": true, "version": "X.Y.Z"}`, at once. Fetches the latest full release and installs it in the background the way automatic updates do (download, SHA-256 check, install through `plugin-manager.sock`, restart); `runtime.update.auto_state` shows the progress. Error when an update is already running, the latest isn't newer than the running version, or `version` isn't the latest. The page uses it when openHop's updater doesn't know the repository. |
 | `corescope_regions` | | `{"regions": n, "partial": null \| "why"}`. Fetches CoreScope's region list now (`/api/scope-stats?window=7d` and `/api/scope-audit?window=1h`) and caches it in `data/corescope_regions.json`. Error when CoreScope or its region list (`corescope.regions`) is off, or the stats fetch fails; `partial` is set when only the repeater counts failed. The bot also fetches on start and every 6 hours. |
+| `alert_zones` | | `{"started": true}`. Looks up the counties and forecast zones for the bot's own position (when `include_own_position`) and up to 25 0.1 degree cells (about 11 km) where nodes advertised a position in the last 30 days, in the background (one run at a time), and caches them in `data/nws_zones.json` for 30 days. Progress and the result are `runtime.alerts.suggest_job` and `runtime.alerts.suggestions`. Sends the rounded positions to weather.gov. |
+| `alert_zone` | `code` | `{"zone": {"code": "TXC491", "name": "Williamson, TX", "state": "TX", "kind": "county"}}`. Looks up one code at weather.gov. Error when the code doesn't match `^[A-Z]{2}[CZ][0-9]{3}$` or isn't found. |
+| `alerts_check` | | `{"active": [...], "would_announce": ["A3F9", ...]}`. Fetches the active alerts now and returns them with the codes that would be announced. Sends nothing on the mesh. At most once every 30 seconds. |
 | `usage` | `{"range": "24h"\|"7d"\|"30d"\|"90d"\|"1y"}` or `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` | The usage report below. Dates are in `node.timezone`. |
 | `advert` | `{"flood": true\|false}` (default `true`) | `{"sent": bool, "flood": bool}`. Error if the companion is not connected. |
 | `nodes` | `q` (name, or the start of a key), `type`, `sort` (`name` `type` `last` `first` `hops` `snr` `adverts`), `desc` (bool; default newest/most first, names A-Z), `offset`, `limit` (at most 200) | `{"nodes": [{"pubkey", "name", "type", "first_heard", "last_heard", "hops", "snr", "path", "adverts", "latitude", "longitude"}], "total": n, "offset": n, "limit": n, "types": {"repeater": n, ...}}`: every node the bot knows, a page at a time. The page sends it with the last saved config, so unsaved edits are untouched. |
@@ -746,6 +833,15 @@ comes back as the action's error.
                               "hidden": false, "day": 4, "week": 31}],
                 "corescope": {"enabled": true, "attempt_at": 1731160000,
                               "fetched_at": 1731160000, "error": null, "names": 49}},
+  "alerts": {"enabled": false, "configured": false, "checked_at": null, "ok_at": null,
+             "error": null, "clock_skew_s": null, "zones": 0,
+             "sent_last_hour": 0, "max_per_hour": 4,
+             "active": [{"code": "A3F9", "event": "Flood Warning", "severity": "Severe",
+                         "area": "Williamson, TX", "expires": 1797400000,
+                         "state": "sent", "reason": "", "heard_from": ""}],
+             "suggestions": [{"code": "TXC491", "name": "Williamson, TX", "state": "TX",
+                              "kind": "county", "nodes": 12, "own": true}],
+             "suggest_job": {"state": "idle", "done": 0, "total": 0, "error": null}},
   "mailbox": {"processed": ["c-..."], "results": {"c-...": {"ok": true}}}
 }
 ```
@@ -782,6 +878,20 @@ and `floor` are its votes, null for a version before 2.3.0. `budget_reason` says
 left to another bot, frames dropped at the airtime budget and frames that
 waited for quiet air since start. `activity` holds the newest 100 entries, newest last.
 `roster.recent` holds up to 50 nodes, newest first.
+
+`alerts` is the weather alerts state. `configured` is `enabled` with a channel
+and at least one zone. `checked_at` is the last attempt and `ok_at` the last
+good answer from weather.gov (unix, `null` until they happen); `error` is a
+short reason after a failed check, else `null`. `clock_skew_s` is the bot's
+clock minus weather.gov's, in seconds. `zones` is the number of areas set and
+`sent_last_hour` the announcements sent in the last hour. `active` lists the
+alerts in force for the areas: `code` is the 4-hex code in the announcement,
+`state` is `pending` (waiting to send), `sent`, `heard` (another OpenBot sent it
+first; `heard_from` names it), `skipped` (wanted but not sent) or `seen`
+(recorded, not announced), and `reason` says why for the last two (`cap`,
+`airtime`, `off`, `stale`, `baseline`, `suppressed`, `quiet`). `suggestions`
+and `suggest_job` are the result and progress of `alert_zones`
+(`state` is `idle`, `running`, `done` or `error`).
 
 ## Updates (openHop's API, not the bot)
 

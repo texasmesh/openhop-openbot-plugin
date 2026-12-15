@@ -4,6 +4,56 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.7.0
+
+### Added
+
+- **NOAA weather alerts (US only).** On the **Weather** page, the new card
+  **NOAA weather alerts (US only)** announces National Weather Service alerts
+  for the counties and forecast zones you pick, on one channel, as a short
+  line that fits one packet: `WX: Flood Warning, Williamson, TX, until Tue 9:30
+  AM [A3F9]`. Off by default, and nothing is sent until a channel and an area
+  are set. **Best effort only, not an official warning system: use NOAA
+  Weather Radio or Wireless Emergency Alerts.**
+  - **Find areas in my mesh** suggests zones from this bot's position (if
+    ticked) and up to 25 places where nodes advertised a position in the last
+    30 days, or add a code by hand. The lookups are kept for 30 days in
+    `data/nws_zones.json`.
+  - Tick which severities to announce (Extreme and Severe by default) and set
+    **At most, per hour** (`weather.alerts.max_per_hour`, 1-12, default 4;
+    the last one each hour is kept for Severe and Extreme).
+  - Each alert is announced once, with its updates counted as the same alert,
+    and announced once more if it becomes Extreme. Alerts more than 30 minutes
+    old when first seen, and everything active when you turn it on, are not
+    announced.
+  - OpenBots share one announcement: they check weather.gov at the same
+    moments, each waits 5 to 35 seconds, and stays quiet if it hears another
+    OpenBot (by the name in its signed #openbot status) announce the same
+    alert. Each silenced alert is shown on the page with who announced it.
+  - The bot checks weather.gov every 3 minutes (10 after a failure). It
+    notifies you (**Something needs attention**) when a Severe or Extreme
+    alert was not sent (at most hourly), after three failed checks in a row,
+    and when its clock is more than 5 minutes off weather.gov's.
+  - **Check now** shows what is active and what would be announced, and sends
+    nothing. `weather.contact`, if set, is also added to the User-Agent sent to
+    weather.gov.
+  - What is sent to weather.gov is in
+    [ATTRIBUTION.md](docs/ATTRIBUTION.md#what-leaves-the-repeater).
+- **`!alerts`** (off, like every command; doesn't yield; 60 s cooldown) lists
+  the active alerts in your areas from the last check, refreshing it when it is
+  over 5 minutes old. When the last good check is over 10 minutes old it says
+  `alerts unavailable since HH:MM` instead of "no active alerts". The reply
+  token is `{alerts}`.
+
+### Fixed
+
+- **Nothing is sent to Public or a protected channel except command replies.**
+  Announcements and notifications are now refused at send time on Public (slot
+  0) and on any channel in `scope.protected_channels`; replies, their
+  follow-ups and nudges keep their own scope rules.
+- **An announcement to a number or a protected channel is disabled** when the
+  config is loaded, with a config problem on the page, instead of being sent.
+
 ## 2.6.0
 
 ### Changed

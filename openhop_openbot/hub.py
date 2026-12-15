@@ -18,6 +18,7 @@ import base64
 import contextlib
 import copy
 import dataclasses
+import hashlib
 import itertools
 import json
 import re
@@ -26,6 +27,7 @@ import math
 import os
 import random
 import tempfile
+import threading
 import time
 from collections import Counter, deque
 from datetime import datetime
@@ -35,9 +37,10 @@ from typing import Any, Deque, Dict, List, Optional, Tuple
 from . import __version__
 from .backups import Backups
 from .config import PLUGIN_ID, load, read_json
+from .engine import alerts as wx_alerts
 from .engine import parts
 from .engine import peers as openbots
-from .engine.bot import DM, Engine, FollowUp, Request, chan_norm
+from .engine.bot import DM, Engine, FollowUp, Request, chan_norm, channel_matches
 from .engine.builtins import BUILTINS, builtin_help
 from .engine.pathresolve import split_chain
 from .engine.schedule import Schedule
@@ -75,6 +78,7 @@ from .mesh.etiquette import HOUR_S, Etiquette, command_yields, mentions, name_ke
 from .mesh.regionwatch import RegionWatch
 from .mesh.txqueue import EXTRA_GAP_S, TxJob, TxQueue
 from .services.geocode import Geocoder
+from .services.nws import NWS, UGC_RE, NWSError, cell, clean, in_us
 from .services.openmeteo import OpenMeteo
 from .services.corescope import CoreScope, CoreScopeError, region_name
 from .services.github import GitHubError, latest_release, newer, repository
@@ -128,6 +132,26 @@ TX_FAIL_N, TX_FAIL_WINDOW_S = 3, 600.0
 AIRTIME_CAP_EVERY_S = 3600     # 'hit the airtime cap' at most this often
 CS_FAIL_N = 3
 CONTACTS_MAX = 300
+# NOAA / NWS weather alerts (engine/alerts.py, services/nws.py).
+ALERTS_TICK_S = 60.0
+ALERTS_EVERY_S = 180.0
+ALERTS_RETRY_S = 600.0          # after a failed check
+ALERTS_FAIL_N = 3               # failures in a row before the operator hears of it
+ALERTS_SKEW_S = 300.0           # this far off the NWS clock is a problem
+ALERTS_STALE_S = 300.0          # !alerts refreshes a list older than this
+ALERTS_SYNC_EVERY_S = 60.0      # ... at most this often
+ALERTS_CHECK_EVERY_S = 30.0     # the page's "Check now"
+ALERTS_PEER_S = 6.5 * 3600      # a heard line counts from an OpenBot seen this recently
+ALERTS_DROPPED_EVERY_S = 3600
+ALERT_BOOK_KEY = "nws_alert_book"
+ALERT_SIG_KEY = "nws_alert_sig"
+# why a queued alert was not sent -> the chain's reason
+ALERT_REASONS = {"airtime cap": "airtime", "stale": "stale", "turned off": "off",
+                 "queue full": "queue full", "too long": "too long"}
+ZONES_CACHE_S = 30 * 86400      # a cell's zones, and how recent a node's position must be
+ZONES_CACHE_MAX_BYTES = 512 * 1024
+ZONES_CACHE_CELLS = 2000
+ZONE_CELLS_MAX = 25
 
 
 def _public_secret() -> bytes:
@@ -182,11 +206,35 @@ class Hub:
         self.engine.discovery = self.discovery
         self.peers = openbots.Peers(self.store)
         self.engine.peers = self.peers
+        self.engine.alerts_text = self.alerts_text
         self._configure_discovery()
         self._known_sig: Any = None
         self.cs_names: Dict[str, Any] = {"attempt_at": None, "fetched_at": None,
                                          "error": None, "names": 0}
         self.user_agent = "openhop-openbot/%s" % __version__
+        # NOAA alerts: kept here, not in the NWS client, so a config save keeps it
+        self.nws = NWS(self.user_agent)
+        self._book_lock = threading.Lock()          # the engine thread reads the book
+        self._alert_book_lost = False                 # no readable book at the start
+        self.alert_book = self._load_alert_book()
+        self.alerts_polled: Optional[float] = None    # monotonic, last poll started
+        self.alerts_next_at: Optional[float] = None   # wall clock, next poll due
+        self.alerts_ok_at: Optional[float] = None
+        self.alerts_checked_at: Optional[float] = None
+        self.alerts_error: Optional[str] = None
+        self.alerts_fail_n = 0
+        self.alerts_skew_s: Optional[float] = None    # local clock minus NWS's
+        self.alerts_queued: Dict[str, TxJob] = {}     # chain key -> its job
+        self._alerts_polling = False
+        self._alerts_check_at: Optional[float] = None  # monotonic, last "Check now"
+        self._alerts_sync_lock = threading.Lock()    # !alerts' own refresh
+        self._alerts_sync_at: Optional[float] = None
+        self._alerts_view: Optional[Tuple[wx_alerts.AlertBook, float, float]] = None
+        self.alert_suggestions: List[Dict[str, Any]] = []
+        self.alert_suggest_job: Dict[str, Any] = {"state": "idle", "done": 0, "total": 0,
+                                                  "error": None}
+        self._suggest_task: Optional[asyncio.Task] = None
+        self.zones_cache_path = data_dir / "nws_zones.json"
         self._build_services()
 
         self.notifier = Notifier(self._send_notify)
@@ -307,6 +355,7 @@ class Hub:
             if (old.get("weather"), old.get("corescope")) != \
                     (cfg.get("weather"), cfg.get("corescope")):
                 self._build_services()
+            self._alerts_reconfigured()
             oc, nc = old.get("companion") or {}, cfg.get("companion") or {}
             if (oc.get("host"), oc.get("port")) != (nc.get("host"), nc.get("port")) \
                     and hasattr(self.client, "retarget"):
@@ -348,6 +397,7 @@ class Hub:
             __version__, "; " + contact if contact else "")
         self.user_agent = ua
         self.engine.weather = OpenMeteo(ua)
+        self.nws = NWS(ua)
         self.engine.geocoder = Geocoder(ua, default_country=str(w.get("default_country") or ""))
         cs = self.cfg.get("corescope") or {}
         self.engine.corescope = None
@@ -552,6 +602,7 @@ class Hub:
             asyncio.create_task(self._update_loop(), name="update-check"),
             asyncio.create_task(self._discovery_loop(), name="channel-discovery"),
             asyncio.create_task(self._status_loop(), name="openbot-status"),
+            asyncio.create_task(self._alerts_loop(), name="nws-alerts"),
             asyncio.create_task(self.webhooks.run(), name="webhooks"),
         ]
         try:
@@ -560,6 +611,8 @@ class Hub:
             self.tx.stop()
             await self.client.stop()
             tasks += list(self._follow_ups) + list(self._nudges_waiting)
+            if self._suggest_task is not None:
+                tasks.append(self._suggest_task)
             for t in tasks:
                 t.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
@@ -815,6 +868,11 @@ class Hub:
                               path=">".join(req.hops) or None, ts=req.ts)
         if req.hops:
             self.store.record_chain(req.hops)
+        if not req.is_dm and not self._is_me(req.sender):
+            try:
+                self._alert_heard(req)
+            except Exception as exc:
+                logger.error("weather alert line check failed: %s", exc, exc_info=True)
         cmd = self.engine.find_command(req.text)
         if not req.is_dm and not self._is_me(req.sender):
             for name in mentions(req.text):
@@ -899,6 +957,15 @@ class Hub:
                                dm=dm, scoped=not dm and scope != b"")
         return parts.split(text, room, max_parts)
 
+    def _may_send(self, idx: int) -> bool:
+        """False for Public (slot 0) and for any slot whose name is a protected
+        channel: the bot never transmits there, whatever asked."""
+        if idx == 0:
+            return False
+        name = str((self.slots.get(idx) or {}).get("name") or "")
+        protected = (self.cfg.get("scope") or {}).get("protected_channels") or []
+        return not any(channel_matches(p, name) for p in protected)
+
     def _put_text(self, job: TxJob, remember: Optional[Request] = None) -> List[TxJob]:
         """Queue ``job``, as numbered parts when its text is too long for one
         packet. The parts share a group: part 1 is budgeted for all of them,
@@ -907,6 +974,15 @@ class Hub:
         ``remember``, a multi-part text is kept so that requester can ask for
         a part again."""
         if not self.active:
+            return []
+        # replies, their follow-ups and nudges answer a sender where they spoke; the
+        # command's own scope (protected channels win) decided that already
+        if (job.dm_prefix is None and job.kind not in ("reply", "follow-up", "nudge")
+                and not self._may_send(job.channel_idx)):
+            name = str((self.slots.get(job.channel_idx) or {}).get("name") or job.channel_idx)
+            self.log_activity("error", channel=name, text=job.text,
+                              detail="%s not sent: %s is a protected channel"
+                                     % (job.kind, name if job.channel_idx else "Public"))
             return []
         texts = self._split(job.text, dm=job.dm_prefix is not None, scope=job.scope)
         if len(texts) == 1:
@@ -1420,7 +1496,8 @@ class Hub:
     def _on_tx_result(self, job: TxJob, ok: bool, why: str) -> None:
         yielded = not ok and why.startswith("answered by")
         capped = not ok and why == "airtime cap"
-        cancelled = not ok and why in ("cancelled", "turned off")
+        # "heard": another OpenBot announced the same weather alert first
+        cancelled = not ok and why in ("cancelled", "turned off", "heard")
         if job.group is not None:
             if not ok and not cancelled:        # all of a long reply or none of it
                 self.tx.cancel(lambda j: j.group == job.group)
@@ -1433,6 +1510,8 @@ class Hub:
                                    else openbots.votes_key(st["mesh_budget_s"], st["floor"]))
         if job.kind == "status":
             self._status_busy = False
+        if job.kind == "alert":
+            self._alert_result(job, ok, why)
         if job.usage is not None:
             self._record_usage(job.usage, "skipped" if yielded else "answered",
                                "yielded" if yielded else None)
@@ -1570,6 +1649,539 @@ class Hub:
         return bool(self._put_text(TxJob(text=text, channel_idx=idx,
                                          scope=self.scope_for(region),
                                          label=label or "send", kind=kind)))
+
+    # ------------------------------------------------------ weather alerts --
+
+    def _alerts_cfg(self) -> Dict[str, Any]:
+        return (self.cfg.get("weather") or {}).get("alerts") or {}
+
+    def _alerts_configured(self, a: Optional[Dict[str, Any]] = None) -> bool:
+        a = self._alerts_cfg() if a is None else a
+        return bool(a.get("enabled")) and bool(str(a.get("channel") or "").strip()) \
+            and bool(a.get("zones"))
+
+    def _alerts_tz(self) -> str:
+        return str((self.cfg.get("node") or {}).get("timezone") or "UTC")
+
+    def _alerts_server_now(self) -> float:
+        """The NWS clock, as far as the last check could tell."""
+        return time.time() - (self.alerts_skew_s or 0.0)
+
+    @staticmethod
+    def _alerts_sig(a: Dict[str, Any]) -> str:
+        """What the announced set depends on: a change starts again from a baseline."""
+        return json.dumps([sorted(str(z.get("code")) for z in a.get("zones") or []),
+                           sorted(str(s) for s in a.get("severities") or []),
+                           str(a.get("channel") or "")])
+
+    @staticmethod
+    def _alerts_observe_args(a: Dict[str, Any]) -> Tuple[Dict[str, str], set]:
+        zones = {str(z["code"]): str(z.get("name") or z["code"]) for z in a.get("zones") or []}
+        return zones, set(a.get("severities") or ())
+
+    def _load_alert_book(self) -> wx_alerts.AlertBook:
+        """The book from the last run. A chain that was waiting to go out then has
+        lost its queued job: it is recorded as not sent, never sent late. With no
+        readable book the first poll is a baseline (``_alert_book_lost``)."""
+        try:
+            raw = self.store.kv_get(ALERT_BOOK_KEY)
+            data = json.loads(raw) if raw else None
+            if not isinstance(data, dict):
+                self._alert_book_lost = True
+                if raw:
+                    logger.error("weather alert book unreadable, starting empty")
+                return wx_alerts.AlertBook()
+            book = wx_alerts.AlertBook.from_json(data)
+        except Exception as exc:
+            logger.error("weather alert book unreadable, starting empty: %s", exc)
+            self._alert_book_lost = True
+            return wx_alerts.AlertBook()
+        lost = [c.key for c in book.chains() if c.state == "pending"]
+        for key in lost:
+            book.mark(key, "skipped", "restart")
+        if lost:
+            logger.info("%d weather alert(s) were waiting to go out at the last stop; "
+                        "not sent", len(lost))
+            with contextlib.suppress(Exception):
+                self.store.kv_set(ALERT_BOOK_KEY, json.dumps(book.to_json()))
+        return book
+
+    def _save_alert_book(self) -> None:
+        with self._book_lock:
+            data = self.alert_book.to_json()
+        try:
+            self.store.kv_set(ALERT_BOOK_KEY, json.dumps(data))
+        except Exception as exc:
+            logger.error("could not save the weather alert book: %s", exc)
+        self._dirty.set()
+
+    def _alerts_sent_last_hour(self, now: Optional[float] = None) -> int:
+        now = time.time() if now is None else now
+        try:
+            rows = self.store.tx_rows(now - HOUR_S, now + 1)
+        except Exception as exc:
+            logger.error("could not read the last hour's transmissions: %s", exc)
+            return 0
+        return sum(1 for r in rows if r["kind"] == "alert" and r["outcome"] == "sent")
+
+    def _alerts_poll_due(self, now: Optional[float] = None) -> bool:
+        """``now`` is the wall clock: polls fall on its ALERTS_EVERY_S boundaries,
+        so bots that hear each other poll at about the same moment and the
+        per-bot delay decides which one sends."""
+        if not self._alerts_configured() or self._alerts_polling:
+            return False
+        if self.alerts_polled is None or self.alerts_next_at is None:
+            return True
+        now = time.time() if now is None else now
+        # further off than any wait: the clock was set back
+        return now >= self.alerts_next_at or self.alerts_next_at - now > ALERTS_RETRY_S
+
+    def _alerts_wait(self, now: Optional[float] = None) -> float:
+        """How long the loop sleeps: until the next poll is due, at most a tick."""
+        if self.alerts_next_at is None or not self._alerts_configured():
+            return ALERTS_TICK_S
+        now = time.time() if now is None else now
+        return max(1.0, min(ALERTS_TICK_S, self.alerts_next_at - now))
+
+    async def _alerts_loop(self) -> None:
+        while not self._stop.is_set():
+            try:
+                if self._alerts_poll_due():
+                    await self.poll_alerts()
+            except Exception as exc:
+                logger.error("weather alert check failed: %s", exc, exc_info=True)
+            if await self._sleep(self._alerts_wait()):
+                return
+
+    def _alerts_baseline(self, sig: str) -> bool:
+        """The next poll records what is active without announcing it: no
+        readable book at the start, or the zones, severities or channel changed."""
+        return self._alert_book_lost or self.store.kv_get(ALERT_SIG_KEY) != sig
+
+    async def poll_alerts(self) -> bool:
+        """Fetch the active alerts for the configured zones, record them and queue
+        the ones due. One at a time; False when one is already running or it failed."""
+        if self._alerts_polling:
+            return False
+        self._alerts_polling = True
+        try:
+            return await self._poll_alerts()
+        finally:
+            self._alerts_polling = False
+
+    async def _poll_alerts(self) -> bool:
+        a = self._alerts_cfg()
+        codes = [str(z["code"]) for z in a.get("zones") or []]
+        self.alerts_polled = time.monotonic()
+        self.alerts_checked_at = time.time()
+        self.alerts_next_at = self.alerts_checked_at + ALERTS_RETRY_S     # unless it works
+        try:
+            fetched = await asyncio.to_thread(self.nws.active, codes)
+        except Exception as exc:
+            # the class only: no detail, which for some requests could hold coordinates
+            self.alerts_error = str(exc)[:120] or type(exc).__name__   # never a body or coordinates
+            self.alerts_fail_n += 1
+            if isinstance(exc, NWSError):
+                logger.warning("NOAA alerts check failed (%d in a row)", self.alerts_fail_n)
+            else:
+                logger.error("NOAA alerts check failed: %s", exc, exc_info=True)
+            if self.alerts_fail_n >= ALERTS_FAIL_N:
+                self.notify("problems", "NOAA alerts: %d checks in a row failed"
+                            % self.alerts_fail_n, key="alerts-fail", every_s=PROBLEM_EVERY_S)
+            self._dirty.set()
+            return False
+        now = time.time()
+        self.alerts_next_at = (math.floor(now / ALERTS_EVERY_S) + 1) * ALERTS_EVERY_S
+        server_now = fetched.server_time
+        self.alerts_skew_s = round(now - server_now, 1)
+        if abs(now - server_now) > ALERTS_SKEW_S:
+            self.notify("problems", "NOAA alerts: this bot's clock is %d s %s the National "
+                        "Weather Service's; check the host's time." % (
+                            abs(now - server_now), "ahead of" if now > server_now else "behind"),
+                        key="alerts-clock", every_s=PROBLEM_EVERY_S)
+        sig = self._alerts_sig(a)
+        baseline = self._alerts_baseline(sig)
+        zones, severities = self._alerts_observe_args(a)
+        with self._book_lock:
+            due = self.alert_book.observe(fetched.alerts, zones, severities, server_now,
+                                          baseline)
+            self.alert_book.prune(server_now)
+            # queued, but ended (no longer listed, or cancelled) or gone from the book
+            done = [(k, j) for k, j in self.alerts_queued.items()
+                    if (self.alert_book.get(k) is None
+                        or self.alert_book.get(k).state != "pending")]
+        for key, job in done:
+            self.alerts_queued.pop(key, None)
+            self.tx.cancel(lambda j, job=job: j is job, "ended")
+            logger.info("weather alert %s: no longer active; not sent", job.label)
+            self.log_activity("skip", detail="%s: no longer active" % job.label)
+        self.store.kv_set(ALERT_SIG_KEY, sig)
+        self._alert_book_lost = False
+        self.alerts_ok_at, self.alerts_error, self.alerts_fail_n = now, None, 0
+        if baseline:
+            logger.info("NOAA alerts: baseline taken (%d active); nothing announced",
+                        len(self.alert_book))
+        if fetched.dropped:
+            logger.info("NOAA alerts: %d feature(s) not usable", fetched.dropped)
+        sent = self._alerts_sent_last_hour(now)
+        for chain in due:
+            self._queue_alert(chain, a, sent, server_now)
+        self._save_alert_book()
+        return True
+
+    def _alerts_reconfigured(self) -> None:
+        """After a config reload: queued alerts are cancelled when alerts are no
+        longer set up, or their channel now resolves to another slot."""
+        if not self.alerts_queued:
+            return
+        a = self._alerts_cfg()
+        idx = self.resolve_channel(str(a.get("channel") or "")) \
+            if self._alerts_configured(a) else None
+        gone = [(k, j) for k, j in self.alerts_queued.items()
+                if idx is None or j.channel_idx != idx]
+        if not gone:
+            return
+        with self._book_lock:
+            for key, _ in gone:
+                chain = self.alert_book.get(key)
+                if chain is not None and chain.state == "pending":
+                    self.alert_book.mark(key, "skipped", "config")
+        for key, job in gone:
+            self.alerts_queued.pop(key, None)
+            self.tx.cancel(lambda j, job=job: j is job, "config")
+            logger.info("weather alert %s not sent: the alerts settings changed", job.label)
+            self.log_activity("skip", detail="%s: config" % job.label)
+        self._save_alert_book()
+
+    def _skip_alert(self, chain: wx_alerts.Chain, reason: str) -> None:
+        with self._book_lock:
+            self.alert_book.mark(chain.key, "skipped", reason)
+        logger.info("weather alert [%s] %s not sent: %s", chain.code, chain.event, reason)
+        self.log_activity("skip", detail="alert [%s] %s: %s" % (chain.code, chain.event, reason))
+        self._alert_not_sent(chain, reason)
+
+    def _alert_not_sent(self, chain: wx_alerts.Chain, reason: str) -> None:
+        if chain.severity in ("Extreme", "Severe"):
+            # event and area only: both from allowlists, never other NWS text
+            self.notify("problems", "A %s for %s was not sent (%s)." % (
+                chain.event, chain.area, reason), key="alerts-dropped",
+                every_s=ALERTS_DROPPED_EVERY_S)
+
+    def _queue_alert(self, chain: wx_alerts.Chain, a: Dict[str, Any], sent_last_hour: int,
+                     server_now: float) -> None:
+        """One packet on the alerts channel after a per-bot delay, or the reason why not."""
+        # queued alerts count too: they go out within the minute
+        used = sent_last_hour + len(self.alerts_queued)
+        if not wx_alerts.cap_allows(chain.severity, used, int(a.get("max_per_hour") or 4)):
+            return self._skip_alert(chain, "cap")
+        if not self.active:
+            return self._skip_alert(chain, "off")
+        idx = self.resolve_channel(str(a.get("channel") or ""))
+        if idx is None or not self._may_send(idx):
+            return self._skip_alert(chain, "channel")
+        scope = self.scope_for(str(a.get("region") or ""))
+        packet = parts.settings(self.cfg.get("limits") or {})[0]
+        room = parts.text_room(packet, node_name=str(self.node.get("name") or ""),
+                               scoped=scope != b"")
+        line = wx_alerts.format_line(chain.event, chain.area, chain.expires, self._alerts_tz(),
+                                     chain.code, room, now=server_now)
+        if line is None or len(self._split(line, dm=False, scope=scope)) != 1:
+            return self._skip_alert(chain, "too long")
+        digest = hashlib.sha256((str(self.node.get("pubkey") or "") + chain.code)
+                                .encode("utf-8")).hexdigest()
+        delay = 5 + int(digest, 16) % 31
+        job = TxJob(text=line, channel_idx=idx, scope=scope, kind="alert",
+                    label="alert:" + chain.code, not_before=time.monotonic() + delay)
+        self.alerts_queued[chain.key] = job         # before: a refusal reports at once
+        out = self._put_text(job)
+        if len(out) > 1:
+            self.tx.cancel(lambda j: j.group == out[0].group, "too long")
+        elif not out:
+            self.alerts_queued.pop(chain.key, None)
+            current = self.alert_book.get(chain.key)
+            if current is not None and current.state == "pending":   # nothing reported
+                self._skip_alert(chain, "failed")
+        else:
+            logger.info("weather alert [%s] %s queued in %d s", chain.code, chain.event, delay)
+            self.log_activity("announce", channel=str(a.get("channel")),
+                              region=str(a.get("region") or ""), text=line,
+                              detail="alert [%s], in %d s" % (chain.code, delay))
+
+    def _alert_result(self, job: TxJob, ok: bool, why: str) -> None:
+        """A queued alert went out or didn't: record it on its chain."""
+        key = next((k for k, j in self.alerts_queued.items() if j is job), None)
+        if key is None:
+            code = job.label.partition(":")[2]
+            with self._book_lock:
+                key = next((c.key for c in self.alert_book.chains()
+                            if c.code == code and c.state == "pending"), None)
+        if key is None:
+            return
+        self.alerts_queued.pop(key, None)
+        chain = self.alert_book.get(key)
+        if chain is None or chain.state != "pending":
+            return                                  # heard from another bot meanwhile
+        if ok:
+            with self._book_lock:
+                self.alert_book.mark(key, "sent")
+            logger.info("weather alert [%s] %s sent", chain.code, chain.event)
+        elif why != "heard":
+            reason = ALERT_REASONS.get(why, "failed")
+            with self._book_lock:
+                self.alert_book.mark(key, "skipped", reason)
+            self._alert_not_sent(chain, reason)
+        self._save_alert_book()
+
+    def _alert_heard(self, req: Request) -> None:
+        """Another OpenBot's alert line on the alerts channel: stand ours down."""
+        text = req.text or ""
+        if not text.startswith("WX: "):
+            return
+        a = self._alerts_cfg()
+        channel = str(a.get("channel") or "").strip()
+        if not channel or not channel_matches(channel, req.channel):
+            return
+        region = str(a.get("region") or "").strip()
+        # "?": a frame not matched to its region, maybe ours; another known one is not
+        if region and req.region != REGION_UNKNOWN and canonical_region(region) != req.region:
+            return
+        now, who = time.time(), (req.sender or "").strip().lower()
+        is_peer = bool(who) and any(
+            str(r.get("name") or "").strip().lower() == who
+            and 0 <= now - float(r.get("last_seen") or 0) <= ALERTS_PEER_S
+            for r in self.peers.rows())
+        with self._book_lock:
+            key = self.alert_book.heard(text, req.sender, is_peer,
+                                        now=self._alerts_server_now())
+            chain = self.alert_book.get(key) if key else None
+        if chain is None:
+            if is_peer:
+                self._save_alert_book()             # the line is kept for later polls
+            return
+        self.tx.cancel(lambda j: j.kind == "alert" and j.label == "alert:" + chain.code,
+                       "heard")
+        self.alerts_queued.pop(chain.key, None)
+        self._save_alert_book()
+        self.log_activity("skip", channel=req.channel, region=req.region, sender=req.sender,
+                          detail="alert [%s] %s: announced by %s" % (chain.code, chain.event,
+                                                                     req.sender))
+
+    def alerts_text(self) -> str:
+        """The !alerts answer. Runs in the engine's thread: a list older than
+        ALERTS_STALE_S is fetched again (at most once a minute, one at a time) into
+        a copy of the book, so it never announces nor marks anything sent."""
+        a = self._alerts_cfg()
+        if not a.get("zones"):
+            return "no weather alert areas are set up"
+        now = time.time()
+        if self.alerts_ok_at is None or now - self.alerts_ok_at > ALERTS_STALE_S:
+            self._alerts_refresh_view(a)
+        view = self._alerts_view
+        if view is not None and (self.alerts_ok_at is None or view[2] > self.alerts_ok_at):
+            book, server_now, ok_at = view
+            server_now += now - ok_at
+            chains = book.active(server_now)
+        elif self.alerts_ok_at is None:
+            ok_at, chains = None, []            # never checked this run: "unavailable"
+        else:
+            ok_at = self.alerts_ok_at
+            with self._book_lock:
+                chains = self.alert_book.active(self._alerts_server_now())
+        return wx_alerts.summary(chains, ok_at, now, self._alerts_tz(), len(a["zones"]),
+                                 severities=self._alerts_observe_args(a)[1])
+
+    def _alerts_refresh_view(self, a: Dict[str, Any]) -> None:
+        if not self._alerts_sync_lock.acquire(blocking=False):
+            return
+        try:
+            mono = time.monotonic()
+            if self._alerts_sync_at is not None and mono - self._alerts_sync_at < \
+                    ALERTS_SYNC_EVERY_S:
+                return
+            self._alerts_sync_at = mono
+            try:
+                fetched = self.nws.active([str(z["code"]) for z in a["zones"]])
+            except Exception as exc:
+                logger.warning("!alerts refresh failed (%s)", type(exc).__name__)
+                return
+            baseline = self._alerts_baseline(self._alerts_sig(a))
+            zones, severities = self._alerts_observe_args(a)
+            with self._book_lock:
+                book = wx_alerts.AlertBook.from_json(self.alert_book.to_json())
+            book.observe(fetched.alerts, zones, severities, fetched.server_time, baseline)
+            self._alerts_view = (book, fetched.server_time, time.time())
+        finally:
+            self._alerts_sync_lock.release()
+
+    @staticmethod
+    def _chain_runtime(c: wx_alerts.Chain) -> Dict[str, Any]:
+        return {"code": c.code, "event": c.event, "severity": c.severity, "area": c.area,
+                "expires": int(c.expires), "state": c.state, "reason": c.reason,
+                "heard_from": c.heard_from}
+
+    def _alerts_runtime(self) -> Dict[str, Any]:
+        a = self._alerts_cfg()
+        with self._book_lock:
+            active = [self._chain_runtime(c)
+                      for c in self.alert_book.active(self._alerts_server_now())]
+
+        def when(v: Optional[float]) -> Optional[int]:
+            return None if v is None else int(v)
+
+        return {"enabled": bool(a.get("enabled")), "configured": self._alerts_configured(a),
+                "checked_at": when(self.alerts_checked_at), "ok_at": when(self.alerts_ok_at),
+                "error": self.alerts_error, "clock_skew_s": self.alerts_skew_s,
+                "zones": len(a.get("zones") or []),
+                "sent_last_hour": self._alerts_sent_last_hour(),
+                "max_per_hour": int(a.get("max_per_hour") or 4), "active": active,
+                "suggestions": copy.deepcopy(self.alert_suggestions),
+                "suggest_job": dict(self.alert_suggest_job)}
+
+    async def alerts_check(self) -> Dict[str, Any]:
+        """The page's "Check now": what is active and what would be announced.
+        Sends nothing and leaves the book as it was."""
+        a = self._alerts_cfg()
+        if not a.get("zones"):
+            raise ValueError("no weather alert areas are set up")
+        mono = time.monotonic()
+        if self._alerts_check_at is not None and mono - self._alerts_check_at < \
+                ALERTS_CHECK_EVERY_S:
+            raise ValueError("checked under %d s ago; try again shortly"
+                             % ALERTS_CHECK_EVERY_S)
+        self._alerts_check_at = mono
+        try:
+            fetched = await asyncio.to_thread(self.nws.active,
+                                              [str(z["code"]) for z in a["zones"]])
+        except Exception as exc:
+            raise ValueError("could not reach the National Weather Service (%s)"
+                             % type(exc).__name__) from None
+        zones, severities = self._alerts_observe_args(a)
+        with self._book_lock:
+            book = wx_alerts.AlertBook.from_json(self.alert_book.to_json())
+        due = book.observe(fetched.alerts, zones, severities, fetched.server_time, False)
+        return {"active": [self._chain_runtime(c) for c in book.active(fetched.server_time)],
+                "would_announce": [c.code for c in due]}
+
+    async def alert_zone(self, code: Any) -> Dict[str, Any]:
+        code = str(code or "").strip().upper()
+        if not UGC_RE.fullmatch(code):
+            raise ValueError("not a zone code (like TXC491 or TXZ192)")
+        try:
+            zone = await asyncio.to_thread(self.nws.zone, code)
+        except Exception as exc:
+            raise ValueError("could not reach the National Weather Service (%s)"
+                             % type(exc).__name__) from None
+        if zone is None:
+            raise ValueError("the National Weather Service has no zone %s" % code)
+        return {"zone": dataclasses.asdict(zone)}
+
+    def start_zone_suggestions(self) -> Dict[str, Any]:
+        if self._suggest_task is not None and not self._suggest_task.done():
+            raise ValueError("already looking up areas")
+        self.alert_suggest_job = {"state": "running", "done": 0, "total": 0, "error": None}
+        self._suggest_task = asyncio.ensure_future(self._suggest_zones())
+        self._dirty.set()
+        return {"started": True}
+
+    def _load_zones_cache(self) -> Dict[str, Dict[str, Any]]:
+        """data/nws_zones.json, checked: a bad file or entry is a miss."""
+        try:
+            if self.zones_cache_path.stat().st_size >= ZONES_CACHE_MAX_BYTES:
+                return {}
+            data = json.loads(self.zones_cache_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        cells = data.get("cells") if isinstance(data, dict) else None
+        if not isinstance(cells, dict):
+            return {}
+        now, out = time.time(), {}
+        for key, entry in cells.items():
+            if not isinstance(key, str) or not isinstance(entry, dict):
+                continue
+            try:
+                lat, lon = (float(x) for x in key.split(","))
+            except ValueError:
+                continue
+            if not in_us(lat, lon) or "%.1f,%.1f" % cell(lat, lon) != key:
+                continue
+            at, zones = entry.get("at"), entry.get("zones")
+            if not isinstance(at, (int, float)) or isinstance(at, bool) \
+                    or not math.isfinite(at) or not 0 <= now - at <= ZONES_CACHE_S \
+                    or not isinstance(zones, list):
+                continue
+            good = []
+            for z in zones[:10]:
+                if not isinstance(z, dict) or not isinstance(z.get("code"), str) \
+                        or not UGC_RE.fullmatch(z["code"]):
+                    continue
+                code = z["code"]
+                good.append({"code": code, "name": clean(z.get("name"), 60) or code,
+                             "state": clean(z.get("state"), 2),
+                             "kind": "county" if code[2] == "C" else "forecast"})
+            out[key] = {"at": float(at), "zones": good}
+        return out
+
+    def _save_zones_cache(self, cells: Dict[str, Dict[str, Any]]) -> None:
+        keep = dict(sorted(cells.items(), key=lambda kv: kv[1]["at"])[-ZONES_CACHE_CELLS:])
+        try:
+            atomic_write_json(self.zones_cache_path, {"cells": keep})
+        except OSError as exc:
+            logger.error("could not save the NWS zone cache: %s", exc)
+
+    async def _suggest_zones(self) -> None:
+        """Zones the mesh is in: the bot's own position and those nodes advertised
+        in the last 30 days, by 0.1 degree cell, the busiest ZONE_CELLS_MAX cells."""
+        job = self.alert_suggest_job
+        try:
+            a = self._alerts_cfg()
+            now = time.time()
+            own_cell = None
+            pos = self.node.get("self_pos")
+            if pos is None:                 # not connected yet: the configured position
+                n = self.cfg.get("node") or {}
+                if n.get("latitude") is not None and n.get("longitude") is not None:
+                    with contextlib.suppress(TypeError, ValueError):
+                        pos = (float(n["latitude"]), float(n["longitude"]))
+            if a.get("include_own_position", True) and pos and in_us(*pos):
+                own_cell = cell(*pos)
+            rows = await asyncio.to_thread(self.store.positions_since, now - ZONES_CACHE_S,
+                                           str(self.node.get("pubkey") or ""))
+            counts: Counter = Counter(cell(lat, lon) for lat, lon in rows if in_us(lat, lon))
+            ranked = [c for c, _ in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+            if own_cell is not None:
+                ranked = [own_cell] + [c for c in ranked if c != own_cell]
+            cells = ranked[:ZONE_CELLS_MAX]
+            job["total"] = len(cells)
+            self._dirty.set()
+            cache = self._load_zones_cache()
+            found: Dict[Tuple[float, float], List[Dict[str, Any]]] = {}
+            try:
+                for c in cells:
+                    key = "%.1f,%.1f" % c
+                    if key not in cache:
+                        zones = await asyncio.to_thread(self.nws.point_zones, *c)
+                        cache[key] = {"at": time.time(),
+                                      "zones": [dataclasses.asdict(z) for z in zones]}
+                    found[c] = cache[key]["zones"]
+                    job["done"] += 1
+                    self._dirty.set()
+            except Exception as exc:
+                job["error"] = "NWS lookup failed (%s)" % type(exc).__name__
+                logger.warning("NWS zone lookup failed (%s)", type(exc).__name__)
+            self._save_zones_cache(cache)
+            by_code: Dict[str, Dict[str, Any]] = {}
+            for c, zones in found.items():
+                for z in zones:
+                    s = by_code.setdefault(z["code"], {**z, "nodes": 0, "own": False})
+                    s["nodes"] += counts.get(c, 0)
+                    s["own"] = s["own"] or c == own_cell
+            self.alert_suggestions = sorted(by_code.values(),
+                                            key=lambda s: (not s["own"], -s["nodes"], s["code"]))
+            job["state"] = "error" if job["error"] else "done"
+        except Exception as exc:
+            logger.error("zone suggestions failed: %s", exc, exc_info=True)
+            job.update(state="error", error="failed (%s)" % type(exc).__name__)
+        self._dirty.set()
 
     # ------------------------------------------------------- announcements --
 
@@ -1986,6 +2598,12 @@ class Hub:
             return out
         if action == "corescope_regions":
             return await self.refresh_corescope_regions()
+        if action == "alert_zones":
+            return self.start_zone_suggestions()
+        if action == "alert_zone":
+            return await self.alert_zone(args.get("code"))
+        if action == "alerts_check":
+            return await self.alerts_check()
         if action == "provision_channels":
             if not self.client.is_connected():
                 raise ValueError("companion not connected")
@@ -2081,6 +2699,7 @@ class Hub:
                    **self._budget_runtime(),
                    "yielded": self.etiquette.yielded, "capped": self.etiquette.capped,
                    "quiet_waits": self.etiquette.quiet_waits},
+            "alerts": self._alerts_runtime(),
             "mailbox": {"processed": list(self.mailbox_done),
                         "results": copy.deepcopy(self.mailbox_results)},
         }
