@@ -46,6 +46,7 @@ already share on `#openbot`, and what each radio hears. The details are in
 | `!stats` | Roster and traffic counts |
 | `!wx <place>` | Weather forecast (off by default) |
 | `!alerts` | Active National Weather Service alerts for the areas you set, US only (off by default) |
+| `!sat <name> [place]` | The next pass of a satellite (ISS, SO-50, any NORAD number), predicted on the node (off by default) |
 | `!help` | The list of commands |
 | `!about` | What the bot is and the version it runs |
 | `!version` | Just the version: `openbot 2.0.0` |
@@ -88,6 +89,7 @@ off. The exception is `!openbots`, which is always on, and only on #openbot.
 
 - Channel discovery: the hashtag channels active nearby, confirmed by decrypting traffic the radio hears (the decrypted text is never stored; see [Privacy](#privacy)), with `!channel` and a notification when a new one turns up
 - NOAA weather alerts (US only): National Weather Service alerts for areas picked from where the mesh's nodes are, announced once on one channel and shared between OpenBots, plus `!alerts`. Best effort only, not an official warning system; use NOAA Weather Radio or Wireless Emergency Alerts ([docs/SETUP.md](docs/SETUP.md#weather-alerts-noaa))
+- Satellite passes: `!sat iss`, `!sat so-50 Karlsruhe` or any NORAD number, for a place, the sender's advertised position or the node, worked out on the node from CelesTrak orbit data; nobody's position leaves it ([docs/SETUP.md](docs/SETUP.md#satellite-passes-sat))
 - Every node the bot has heard: search, sort, page through, positions on a map
 - A region table that pulls the regions CoreScope knows and marks the ones this radio has verified on air
 - Channel traffic by region: how much of each channel's traffic has no region

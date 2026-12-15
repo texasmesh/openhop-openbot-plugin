@@ -145,7 +145,7 @@ def test_alerts_ships_off_in_both_defaults():
             "description": "Weather alerts for this mesh's areas (US)", "reply": "{alerts}",
             "channels": [], "regions": [], "dm": None, "cooldown_s": 60, "yield": False}
     shipped = json.loads((ROOT / "config.default.json").read_text())["commands"]
-    assert shipped[-1] == want
+    assert next(c for c in shipped if c["id"] == "alerts") == want
     assert manifest["config"]["defaults"]["commands"] == shipped
 
 
