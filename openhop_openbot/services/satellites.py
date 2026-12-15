@@ -42,6 +42,7 @@ MAX_AGE_S = 14 * 86400.0     # never predict from elements older than this
 CACHE_MAX = 100
 KV_KEY = "satellites.cache"
 NORAD_MAX = 999_999_999
+SAT_USAGE = "sat <name|NORAD> [place] e.g. iss, so-50, 25544"
 
 RE_KM = 6378.137
 FLAT = 1 / 298.257223563

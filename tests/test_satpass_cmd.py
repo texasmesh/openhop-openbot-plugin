@@ -82,3 +82,163 @@ def test_upgrade_offers_sat_off(tmp_path):
     cfg, problems = load(p)
     assert next(c for c in cfg["commands"] if c["id"] == "sat")["enabled"] is False
     assert cfg["satellites"]["hours"] == 48
+
+
+# --------------------------------------------------------------- builtin ----
+
+from openhop_openbot.engine.builtins import BUILTINS, HELP, sat_reply  # noqa: E402
+from openhop_openbot.services.geocode import Place  # noqa: E402
+
+from .test_engine import make, req  # noqa: E402
+
+KEY = "a1b2c3d4e5f6" + "0" * 52
+
+
+class FakeCatalog:
+    def __init__(self, result=None, exc=None):
+        self.result, self.exc, self.asked = result, exc, []
+
+    def get(self, n):
+        self.asked.append(n)
+        if self.exc:
+            raise self.exc
+        if self.result is None:
+            return None
+        return S.Elements(number=n, name=self.result["OBJECT_NAME"], fields=self.result,
+                          epoch=START, fetched=START)
+
+
+class FakeGeo:
+    def __init__(self, place=None, exc=None):
+        self.place, self.exc, self.asked = place, exc, []
+
+    def lookup(self, q):
+        self.asked.append(q)
+        if self.exc:
+            raise self.exc
+        return self.place
+
+
+KA = Place(lat=49.0, lon=8.4, label="Karlsruhe, DE", country="de")
+
+
+def ctx(cat=None, geo=None, **kw):
+    eng, store = make()
+    base = eng.context(req("!sat"), args="", now=START, part_bytes=99, max_bytes=396)
+    base.update(satellites=cat if cat is not None else FakeCatalog(ISS), geocoder=geo,
+                tz="UTC", **kw)
+    return base, store
+
+
+def sat(text, **kw):
+    c, _ = ctx(**kw)
+    return BUILTINS["satpass"](c, text)
+
+
+def test_usage():
+    assert sat("") == S.SAT_USAGE
+
+
+def test_disabled_without_catalog():
+    c, _ = ctx()
+    c["satellites"] = None
+    assert BUILTINS["satpass"](c, "iss") == "satellite passes disabled"
+
+
+def test_unknown_name():
+    assert sat("bogus") == "don't know 'bogus'; try a NORAD number"
+
+
+def test_no_location_anywhere():
+    assert sat("iss", self_pos=None) == "no location: add a place, e.g. !sat iss 76131"
+
+
+def test_node_position_and_name():
+    out = sat("iss", self_pos=(32.9, -97.3), gateway="Hilltop")
+    assert out.startswith("ISS for Hilltop: Tue 19:03 NW>SE 57° 11m")
+    assert len(out.encode()) <= 99
+
+
+def test_sender_advert_beats_node():
+    c, store = ctx(self_pos=(32.9, -97.3))
+    store.upsert_node(KEY, name="bob", lat=49.0, lon=8.4, heard=START - 60, advert=True)
+    out = BUILTINS["satpass"](c, "iss")
+    assert out.startswith("ISS for you: Wed 04:00 ")
+
+
+def test_dm_sender_found_by_key():
+    c, store = ctx(self_pos=None, sender_prefix=bytes.fromhex(KEY[:12]))
+    store.upsert_node(KEY, name="Robert", lat=49.0, lon=8.4, advert=True)
+    store.upsert_node("ff" * 32, name="bob", lat=-33.9, lon=151.2, advert=True)
+    assert BUILTINS["satpass"](c, "iss").startswith("ISS for you: Wed 04:00 ")
+
+
+def test_place_beats_sender():
+    geo = FakeGeo(KA)
+    c, store = ctx(geo=geo, self_pos=(32.9, -97.3))
+    store.upsert_node(KEY, name="bob", lat=-33.9, lon=151.2, advert=True)
+    out = BUILTINS["satpass"](c, "SO-50 Karlsruhe")
+    assert geo.asked == ["Karlsruhe"]
+    assert out.startswith("SO-50 for Karlsruhe, DE: ")
+    assert c["satellites"].asked == [27607]
+
+
+def test_two_word_short_name():
+    geo = FakeGeo(KA)
+    c, _ = ctx(geo=geo)
+    out = BUILTINS["satpass"](c, "so 50 karlsruhe")
+    assert c["satellites"].asked == [27607] and geo.asked == ["karlsruhe"]
+    assert out.startswith("SO 50 for Karlsruhe, DE: ")
+
+
+def test_norad_number_uses_object_name():
+    assert sat("25544", self_pos=(32.9, -97.3)).startswith("ISS (ZARYA) for openbot: ")
+
+
+def test_sysop_alias():
+    c, _ = ctx(self_pos=(32.9, -97.3))
+    c["cfg"] = dict(c["cfg"], satellites={"aliases": {"club": 25544}, "hours": 48,
+                                          "min_elevation_deg": 10})
+    assert BUILTINS["satpass"](c, "Club").startswith("CLUB for openbot: ")
+
+
+def test_place_errors():
+    assert sat("iss nowhere", geo=FakeGeo(None)) == "couldn't find 'nowhere'"
+    assert sat("iss x", geo=FakeGeo(exc=OSError())) == "location lookup unavailable, try later"
+    assert sat("iss x", geo=None) == "location lookup unavailable, try later"
+
+
+def test_catalog_errors():
+    assert sat("iss", self_pos=(1, 2), cat=FakeCatalog(None)) == "no orbit data for 25544"
+    assert sat("iss", self_pos=(1, 2), cat=FakeCatalog(exc=S.SatDataUnavailable())) == \
+        "satellite data unavailable, try later"
+
+
+def test_geo():
+    out = sat("51850", self_pos=(32.9, -97.3), cat=FakeCatalog(GOES))
+    assert out.startswith("GOES 18 is geostationary; from openbot: az ")
+
+
+def test_no_passes_respects_settings():
+    c, _ = ctx(self_pos=(80.0, 0.0), cat=FakeCatalog(ISS))   # ISS never rises this far north
+    assert BUILTINS["satpass"](c, "iss") == "ISS for openbot: no passes above 10° in 48h"
+
+
+def test_documented():
+    assert "satpass" in HELP and "sat" in HELP and BUILTINS["sat"] is BUILTINS["satpass"]
+
+
+def test_sat_reply_helper():
+    c, _ = ctx(self_pos=(32.9, -97.3))
+    assert sat_reply(c, "iss").startswith("ISS for openbot: ")
+
+
+def test_through_the_engine(monkeypatch):
+    cmds = [c for c in defaults()["commands"]]
+    for c in cmds:
+        c["enabled"] = c["id"] == "sat"
+    eng, _ = make({"commands": cmds}, self_pos=(32.9, -97.3))
+    eng.satellites = FakeCatalog(ISS)
+    monkeypatch.setattr(S.time, "time", lambda: START)
+    res = eng.handle(req("!sat iss"))
+    assert res.matched == "sat" and res.reply.startswith("ISS for openbot: ")

@@ -390,6 +390,95 @@ def fn_forecast(ctx, arg):
     return "%s: %s" % (place.label, out)
 
 
+# ----------------------------------------------------------- satellites ----
+
+def _sender_pos(ctx: Dict[str, Any]):
+    """The sender's advertised position: a DM sender by key, a channel sender by
+    exact name (newest node with a position)."""
+    store = ctx.get("store")
+    if store is None:
+        return None
+    prefix = ctx.get("sender_prefix") or b""
+    sender = ctx.get("sender") or ""
+    if prefix:
+        rows = store.nodes_with_key(bytes(prefix).hex())
+    elif sender:
+        rows = store.nodes_named(sender)
+    else:
+        return None
+    for r in rows:
+        if r.get("lat") is not None and r.get("lon") is not None:
+            return float(r["lat"]), float(r["lon"])
+    return None
+
+
+def sat_reply(ctx: Dict[str, Any], text: str) -> str:
+    """`!sat iss`, `!sat so-50 Karlsruhe`, `!sat 25544 32.9,-97.3`: the next
+    passes of a satellite over a place, else the sender's advertised position,
+    else this node. Predicted here (services/satellites.py); only the NORAD
+    number goes to CelesTrak."""
+    from ..services import satellites as sats
+
+    cat = ctx.get("satellites")
+    if cat is None:
+        return "satellite passes disabled"
+    words = (text or "").split()
+    if not words:
+        return sats.SAT_USAGE
+    scfg = (ctx.get("cfg") or {}).get("satellites") or {}
+    aliases = scfg.get("aliases") or {}
+    number, used = sats.resolve(words[0], aliases), 1
+    if number is None and len(words) > 1 and not words[0].isdigit():
+        number, used = sats.resolve(words[0] + words[1], aliases), 2      # "so 50"
+    if number is None:
+        return "don't know '%s'; try a NORAD number" % words[0][:24]
+    typed = " ".join(words[:used])
+    place_q = " ".join(words[used:])
+
+    if place_q:
+        geo = ctx.get("geocoder")
+        try:
+            if geo is None:
+                raise RuntimeError("no geocoder")
+            place = geo.lookup(place_q)
+        except Exception:
+            return "location lookup unavailable, try later"
+        if place is None:
+            return "couldn't find '%s'" % place_q[:32]
+        pos, where = (place.lat, place.lon), place.label
+    else:
+        pos, where = _sender_pos(ctx), "you"
+        if pos is None:
+            pos, where = ctx.get("self_pos"), ctx.get("gateway") or "this node"
+        if pos is None:
+            return "no location: add a place, e.g. !sat iss 76131"
+
+    try:
+        el = cat.get(number)
+    except sats.SatDataUnavailable:
+        return "satellite data unavailable, try later"
+    if el is None:
+        return "no orbit data for %d" % number
+    name = typed.upper() if not typed.isdigit() else el.name
+    now = ctx.get("now") or time.time()
+    limit = ctx.get("part_bytes") or room(ctx)
+    try:
+        orbit = sats.satrec(el.fields)
+        if sats.is_geo(el.fields):
+            az, alt = sats.geo_look(orbit, pos[0], pos[1], 0.0, now)
+            return sats.format_geo(name, where, az, alt)
+        hours = float(scfg.get("hours") or 48)
+        min_el = float(scfg.get("min_elevation_deg", 10))
+        passes = sats.predict_passes(orbit, pos[0], pos[1], 0.0, now, hours, min_el)
+    except sats.OrbitError:
+        return "no orbit data for %d" % number
+    return sats.format_passes(name, where, passes, ctx.get("tz") or "UTC", limit, min_el, hours)
+
+
+def fn_satpass(ctx, arg):
+    return sat_reply(ctx, _arg(ctx, arg))
+
+
 # -------------------------------------------------------------- utility ----
 
 def fn_roll(ctx, arg):
@@ -659,6 +748,9 @@ BUILTINS = {
     # weather
     "forecast": fn_forecast,
     "wx": fn_forecast,
+    # satellites
+    "satpass": fn_satpass,
+    "sat": fn_satpass,
     # utility
     "roll": fn_roll,
     "pick": fn_pick,
@@ -708,6 +800,10 @@ HELP = {
     "forecast": "{forecast PLACE}: Open-Meteo forecast for a postal code, city or lat,lon"
                 " anywhere (!wx 76131, !wx Karlsruhe)",
     "wx": "Alias of {forecast}",
+    "satpass": "{satpass NAME [PLACE]}: next passes of a satellite (ISS, SO-50, a NORAD"
+               " number) over a place, else the sender's advertised position, else this node"
+               " (!sat iss, !sat so-50 76131)",
+    "sat": "Alias of {satpass}",
     "roll": "{roll 2d6} or {roll 100}",
     "pick": "{pick a, b, c}: choose one",
     "8ball": "Magic 8-ball",

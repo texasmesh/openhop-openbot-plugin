@@ -97,13 +97,15 @@ def _list(v: Any) -> List[str]:
 
 class Engine:
     def __init__(self, cfg: Mapping[str, Any], store, *, weather=None, geocoder=None,
-                 corescope=None, shortener=None, node: Optional[Dict[str, Any]] = None):
+                 corescope=None, shortener=None, satellites=None,
+                 node: Optional[Dict[str, Any]] = None):
         self.cfg = cfg
         self.store = store
         self.weather = weather
         self.geocoder = geocoder
         self.corescope = corescope
         self.shortener = shortener
+        self.satellites = satellites    # services/satellites.SatelliteCatalog (!sat)
         self.discovery = None           # mesh/discovery.py, set by the hub
         self.peers = None               # engine/peers.py, set by the hub
         # () -> the !alerts answer (hub.alerts_text), set by the hub
@@ -309,6 +311,7 @@ class Engine:
             "geocoder": self.geocoder,
             "corescope": self.corescope,
             "shortener": self.shortener,
+            "satellites": self.satellites,
             "discovery": self.discovery,
             "peers": self.peers,
             "alerts_text": self.alerts_text,
