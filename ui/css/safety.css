@@ -27,3 +27,29 @@ select.auto { width: auto; max-width: 260px; }
   .setting:has(> .ctl.auto > .switch) .ctl.auto { width: auto; max-width: none; }
 }
 .update-line { margin: 0 0 var(--s3); }
+/* Webhook targets, and the note on commands that need message text */
+.target.webhook { display: flex; flex-direction: column; align-items: stretch; gap: var(--s2); }
+.wh-head { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s3); align-items: end; }
+.wh-head > .pill { margin-bottom: 7px; }
+.wh-head > button { margin-bottom: 3px; }
+.wh-head .field.grow { flex: 1 1 14em; min-width: 0; }
+.wh-urlrow { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); align-items: center; }
+.wh-urlrow .lbl { min-width: 4ch; }
+.wh-urlctl { display: flex; gap: var(--s2); align-items: center; flex: 1 1 18em; min-width: 0; }
+.wh-url { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.wh-url input { width: 100%; }
+.wh-status { border-top: 1px solid var(--border); padding-top: var(--s2); display: grid; gap: var(--s2); }
+.wh-status .hint { margin: 0; }
+.wh-counts { gap: var(--s2); }
+.wh-err { color: var(--bad); }
+.wh-form { min-width: 0; width: 100%; }
+.picker:has(.wh-form) { display: block; }
+.note-warn { color: var(--warn); margin: 0; }
+.note-warn a { color: inherit; font-weight: 600; text-decoration: underline; }
+@media (max-width: 700px) {
+  .wh-head { flex-direction: column; align-items: stretch; }
+  .wh-head > .pill { margin-bottom: 0; align-self: flex-start; }
+  .wh-head > button { align-self: flex-start; margin-bottom: 0; }
+  .wh-urlctl { flex-basis: 100%; }
+}
+@media (max-width: 700px) { .wh-head .field.grow { flex: 0 0 auto; } }

@@ -16,6 +16,8 @@ const NEW_CMDS = [
   [/\{me\b/, { id: 'me', enabled: true, trigger: '!me', description: 'What this bot knows about you', reply: '{me}', channels: [], regions: [], dm: null, cooldown_s: 30 }],
 ];
 const ALWAYS_ON = 'openbots';
+const usesLastmsg = (m) => /\{lastmsg\b/.test(String((m && m.reply) || ''));
+const keepsNoText = () => !(cfg.privacy && cfg.privacy.message_text_days > 0);
 const isOn = (m) => m.id === ALWAYS_ON || m.enabled !== false;   // missing = on, as the bot reads it
 const missingCmds = () => NEW_CMDS.filter(([re]) => !cfg.commands.some((m) => re.test(m.reply || ''))).map(([, c]) => c);
 function aliasField(m) {
@@ -159,7 +161,14 @@ function tabCommands() {
 
     // Reply and its tools
     const [cnt, updCnt] = byteCounter(() => m.reply);
-    const ta = textarea(m, 'reply', { rows: 3, aria: 'Reply for ' + (m.trigger || m.id), onchange: updCnt });
+    const needText = h('p', { class: 'hint note-warn', role: 'status' });
+    const showNeed = () => {
+      const on = usesLastmsg(m) && keepsNoText();
+      needText.hidden = !on;
+      if (on) needText.replaceChildren('This reply uses {lastmsg}, which needs message text, and OpenBot keeps none right now, so it answers "this bot doesn\'t keep message text". ',
+        h('a', { href: '#moderation', text: 'Set how long to keep message text', onclick: (ev) => { ev.preventDefault(); goMessageText(); } }), '.');
+    };
+    const ta = textarea(m, 'reply', { rows: 3, aria: 'Reply for ' + (m.trigger || m.id), onchange: () => { updCnt(); showNeed(); } });
 
     // Try it
     const withIn = h('input', { type: 'text', class: 'mono', placeholder: 'e.g. 76131', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Text after the trigger (optional)' });
@@ -192,7 +201,7 @@ function tabCommands() {
       h('div', { class: 'grid two cmd-names' },
         field('Trigger', trigIn),
         field('Description', textIn(m, 'description', { onchange: upd, ph: 'What it does, in a few words' }), 'Listed by !help.')),
-      h('div', { class: 'field' }, h('label', { class: 'lbl', for: (ta.id = 'rp' + (++uid)), text: 'Reply' }), ta,
+      h('div', { class: 'field' }, h('label', { class: 'lbl', for: (ta.id = 'rp' + (++uid)), text: 'Reply' }), ta, needText,
         h('div', { class: 'reply-tools' }, tokenMenu(ta), cnt),
         h('small', { text: 'Counts the template text; the finished reply is capped at ' + MAX_BYTES + ' bytes on air.' })),
       h('div', { class: 'try' },
@@ -224,7 +233,7 @@ function tabCommands() {
           cfg.commands.splice(i, 1); changed(); renderList();
           toast('Deleted ' + (m.trigger || m.id) + '.', false, { action: 'Undo', onaction: () => { cfg.commands.splice(i, 0, m); changed(); renderList(); } });
         } }))));
-    upd();
+    upd(); showNeed();
     const al = () => (Array.isArray(m.aliases) ? m.aliases : typeof m.aliases === 'string' ? [m.aliases] : []);
     rows.set(m, { d, trigIn, usage: () => { useEl.textContent = usageText(m); },
       match: (q) => [m.trigger, m.description, ...al()].some((x) => String(x || '').toLowerCase().includes(q)) });

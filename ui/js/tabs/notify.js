@@ -7,6 +7,16 @@ const NOTIFY_EVENTS = [
   ['channels', 'A new channel was found', 'Channel discovery confirmed a hashtag channel active nearby (see the Channels page). Once per channel.'],
   ['problems', 'Something needs attention', 'New config problems after a save (how many, not what they say), the CoreScope region list failing 3 times running, or 3 messages failing to send within 10 minutes. Each kind at most every 6 hours.'],
 ];
+const WEBHOOK_FORMATS = [
+  ['discord', 'Discord', 'For a Discord channel webhook (Channel settings, Integrations, Webhooks).'],
+  ['slack', 'Slack', 'For a Slack incoming webhook URL.'],
+  ['generic', 'Generic JSON', 'Posts {"text": "..."} as JSON. Works with Matrix hookshot and Mattermost.'],
+];
+const formatHint = (f) => (WEBHOOK_FORMATS.find(([k]) => k === f) || [0, 0, ''])[2];
+/* scheme + host only: the path of a webhook URL is its secret. */
+function maskUrl(u) {
+  try { const p = new URL(String(u || '').trim()); return p.protocol + '//' + p.host + '/…'; } catch (e) { return '(not a web address)'; }
+}
 function tabNotify() {
   const n = cfg.notify;
   const contacts = () => (rt && Array.isArray(rt.contacts) ? rt.contacts : []);
@@ -15,15 +25,18 @@ function tabNotify() {
   const updLine = h('p', { class: 'hint update-line' });
   const list = h('div', { class: 'stack tight' });
   const picker = h('div', { class: 'row picker', hidden: true });
+  const hooks = () => (rt && rt.notify && Array.isArray(rt.notify.webhooks) ? rt.notify.webhooks : null);
+  const statusUpdaters = [];
   const openChannels = () => channelNames().filter((c) => !cfg.scope.protected_channels.map(chanNorm).includes(chanNorm(c)));
 
   const describe = () => {
     const on = NOTIFY_EVENTS.filter(([k]) => n.events[k]).map(([, label]) => label.toLowerCase());
-    const where = n.targets.map((t) => (t.kind === 'dm' ? (t.name || 'an admin') + ' (DM)' : t.channel)).filter(Boolean);
+    const where = n.targets.map((t) => (t.kind === 'dm' ? (t.name || 'an admin') + ' (DM)' : t.kind === 'webhook' ? (t.name || 'a webhook') + ' (webhook)' : t.channel)).filter(Boolean);
+    const mesh = n.targets.some(isMeshTarget);
     if (!where.length && !on.length) return 'Off. Add somewhere to send notifications, then pick what to send.';
     if (!where.length) return 'Off until you add somewhere to send them.';
     if (!on.length) return 'Off until you turn on at least one kind below.';
-    return 'Sends to ' + listText(where) + ' when: ' + listText(on) + '. At most ' + plural(n.max_per_hour, 'message') + ' on the air an hour.';
+    return 'Sends to ' + listText(where) + ' when: ' + listText(on) + '.' + (mesh ? ' At most ' + plural(n.max_per_hour, 'message') + ' on the air an hour.' : '');
   };
   const sync = () => {
     summary.textContent = describe();
@@ -42,7 +55,58 @@ function tabNotify() {
     return 'Up to date: ' + (u.latest ? 'the latest release is ' + u.latest + ', ' : '') + 'checked ' + ago(u.checked_at) + '.';
   };
 
+  const statusNode = (t) => {
+    const box = h('div', { class: 'wh-status', 'aria-live': 'off' });
+    const paint = () => {
+      const all = hooks();
+      if (all === null) { box.replaceChildren(h('p', { class: 'hint', text: 'Delivery status shows once the bot is running.' })); return; }
+      const w = all.find((x) => x.name === String(t.name || '').trim() && x.host === webhookHost(t.url));
+      if (!w) { box.replaceChildren(h('p', { class: 'hint', text: 'No status yet. Save, and the bot reports here once it has a notification to send.' })); return; }
+      box.replaceChildren(
+        h('div', { class: 'row wh-counts' },
+          pill(plural(w.sent || 0, 'sent', 'sent'), (w.sent || 0) ? 'ok' : ''),
+          pill((w.failed || 0) + ' failed', (w.failed || 0) ? 'bad' : ''),
+          h('span', { class: 'pill' + ((w.dropped || 0) ? ' warn' : ''), title: 'Dropped: held back by this target\'s limit of 30 an hour.', text: (w.dropped || 0) + ' dropped' })),
+        kv([['Last delivered', w.last_ok ? ago(w.last_ok) : 'never'],
+          w.last_error ? ['Last error', h('span', { class: 'wh-err' }, w.last_error, w.last_error_at ? h('span', { class: 'muted', text: ' (' + ago(w.last_error_at) + ')' }) : null)] : null]));
+    };
+    paint(); statusUpdaters.push(paint);
+    return box;
+  };
+  const webhookRow = (t, i, remove) => {
+    const err = h('p', { class: 'form-err', role: 'alert', hidden: true });
+    const hint = h('small', { text: formatHint(t.format) });
+    const fmt = sel(t, 'format', WEBHOOK_FORMATS.map(([k, l]) => [k, l]), { onchange: () => { hint.textContent = formatHint(t.format); sync(); } });
+    fmt.setAttribute('aria-label', 'Format for notification target ' + (i + 1));
+    const urlBox = h('div', { class: 'wh-url' });
+    let shown = false;
+    const toggle = h('button', { type: 'button', class: 'sm', text: 'Show', 'aria-pressed': 'false', 'aria-label': 'Show the URL for ' + (t.name || 'this webhook'), onclick: () => { shown = !shown; paintUrl(); if (shown) urlBox.querySelector('input').focus(); } });
+    const paintUrl = () => {
+      toggle.textContent = shown ? 'Hide' : 'Show'; toggle.setAttribute('aria-pressed', String(shown));
+      toggle.setAttribute('aria-label', (shown ? 'Hide' : 'Show') + ' the URL for ' + (t.name || 'this webhook'));
+      if (shown) {
+        const inp = textIn(t, 'url', { mono: true, aria: 'Webhook URL for notification target ' + (i + 1), ph: 'https://…',
+          onchange: () => { const why = webhookUrlError(t.url); err.hidden = !why; err.textContent = why ? 'The URL ' + why + '.' : ''; sync(); } });
+        urlBox.replaceChildren(inp);
+      } else urlBox.replaceChildren(h('span', { class: 'mono wh-mask', text: maskUrl(t.url) }));
+    };
+    paintUrl();
+    const why0 = t.url ? webhookUrlError(t.url) : '';
+    if (why0) { err.hidden = false; err.textContent = 'The URL ' + why0 + '.'; }
+    return h('div', { class: 'target webhook' },
+      h('div', { class: 'wh-head' },
+        h('span', { class: 'pill info', text: 'Webhook' }),
+        h('label', { class: 'field grow' }, h('span', { class: 'lbl', text: 'Name' }), textIn(t, 'name', { aria: null, onchange: sync })),
+        h('label', { class: 'field' }, h('span', { class: 'lbl', text: 'Format' }), fmt),
+        remove),
+      hint,
+      h('div', { class: 'wh-urlrow' }, h('span', { class: 'lbl', text: 'URL' }), h('div', { class: 'wh-urlctl' }, urlBox, toggle)),
+      err,
+      statusNode(t));
+  };
+
   const renderList = () => {
+    statusUpdaters.length = 0;
     list.replaceChildren(...(n.targets.length ? n.targets.map((t, i) => {
       const remove = h('button', { type: 'button', class: 'sm danger', text: 'Remove', 'aria-label': 'Remove notification target ' + (i + 1),
         onclick: () => { n.targets.splice(i, 1); changed(); renderList(); sync(); } });
@@ -56,6 +120,7 @@ function tabNotify() {
             title: known ? 'The companion can reach them.' : 'The companion does not have them as a contact, so DMs cannot be sent. Ask them to advertise.' }) : null,
           remove);
       }
+      if (t.kind === 'webhook') return webhookRow(t, i, remove);
       const ch = h('select', { 'aria-label': 'Channel for notification target ' + (i + 1) },
         [...new Set([...openChannels(), t.channel].filter(Boolean))].map((c) => h('option', { value: c, text: c })));
       ch.value = t.channel || '';
@@ -65,7 +130,7 @@ function tabNotify() {
         h('label', { class: 'field' }, h('span', { class: 'lbl', text: 'Channel' }), ch),
         field('Send in region', textIn(t, 'region', { mono: true, list: 'dl-ntf-rg', ph: 'companion default' })),
         remove);
-    }) : [emptyState('Nowhere to send yet', 'Add a channel or an admin to send notifications to. Until then nothing is sent.')]));
+    }) : [emptyState('Nowhere to send yet', 'Add a channel, an admin or a webhook to send notifications to. Until then nothing is sent.')]));
   };
 
   const addChannel = h('button', { type: 'button', text: 'Add a channel', onclick: () => {
@@ -92,6 +157,35 @@ function tabNotify() {
     picker.hidden = false; sel.focus();
   } });
 
+  const addWebhook = h('button', { type: 'button', text: 'Add a webhook', onclick: () => {
+    const draft = { name: '', url: '', format: 'discord' };
+    const err = h('p', { class: 'form-err', role: 'alert', hidden: true });
+    const hint = h('small', { text: formatHint(draft.format) });
+    const nm = textIn(draft, 'name', { ph: 'e.g. Ops Discord' });
+    const url = textIn(draft, 'url', { mono: true, ph: 'https://…', type: 'url' });
+    const fmt = sel(draft, 'format', WEBHOOK_FORMATS.map(([k, l]) => [k, l]), { onchange: () => { hint.textContent = formatHint(draft.format); } });
+    const add = () => {
+      draft.name = nm.value.trim(); draft.url = url.value.trim();
+      const taken = n.targets.some((t) => t.kind === 'webhook' && String(t.url || '').trim() === draft.url);
+      const why = !draft.name ? 'Give the webhook a name.' : draft.name.length > 32 ? 'The name can be 32 characters at most.'
+        : webhookUrlError(draft.url) ? 'The URL ' + webhookUrlError(draft.url) + '.' : taken ? 'Another target already uses that URL.' : '';
+      if (why) { err.hidden = false; err.textContent = why; (!draft.name || draft.name.length > 32 ? nm : url).focus(); return; }
+      n.targets.push({ kind: 'webhook', name: draft.name, url: draft.url, format: draft.format }); changed(); renderList(); sync();
+      picker.hidden = true;
+    };
+    [nm, url].forEach((el) => el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); add(); } }));
+    picker.replaceChildren(
+      h('div', { class: 'wh-form stack tight' },
+        h('div', { class: 'grid two' }, field('Name', nm, 'Only for you; shown in the list and the status.'), field('Format', fmt)),
+        hint,
+        field('Webhook URL', url, 'https only. Treat it like a password: anyone with it can post there.'),
+        err,
+        h('div', { class: 'row' },
+          h('button', { type: 'button', class: 'primary', text: 'Add webhook', onclick: add }),
+          h('button', { type: 'button', text: 'Cancel', onclick: () => { picker.hidden = true; addWebhook.focus(); } }))));
+    picker.hidden = false; nm.focus();
+  } });
+
   const test = h('button', { type: 'button', text: 'Send a test notification', onclick: async () => {
     const r = await busyWhile(test, runAction('notify_test', {}));
     sync();
@@ -116,15 +210,16 @@ function tabNotify() {
   return { el: h('div', {},
     card('Operator notifications', { desc: 'The bot tells you on a channel or by DM when something needs you.',
       more: ['How notifications work', 'The bot can tell you on a channel or by DM when something needs you, so you don\'t have to log in to find out. Every message costs airtime like any other, so these are off until you choose.'] }, summary),
-    card('Send to', { desc: 'Where notifications go.', actions: h('div', { class: 'row' }, addChannel, addAdmin),
-      more: ['Who can read them', 'Everyone on a channel sees what is sent there, so use a private channel slot (one with a secret) for notices only operators should read. DMs reach contacts the companion knows; an admin who has not advertised cannot get them.'] },
-      list, picker, datalist('dl-ntf-rg', ['*', ...regionNames()])),
+    card('Send to', { desc: 'Where notifications go.', actions: h('div', { class: 'row' }, addChannel, addAdmin, addWebhook),
+      more: ['Who can read them', 'Everyone on a channel sees what is sent there, so use a private channel slot (one with a secret) for notices only operators should read. DMs reach contacts the companion knows; an admin who has not advertised cannot get them. A webhook sends to the service that issued the URL (Discord, Slack, Matrix hookshot, Mattermost), so whoever can read that room reads the notification.'] },
+      list, picker,
+      h('p', { class: 'hint', text: 'Webhooks do not use airtime and are not counted in the on-air hourly limit below. Each webhook has its own limit of 30 an hour; extra messages are dropped.' }), datalist('dl-ntf-rg', ['*', ...regionNames()])),
     card('What to send', { desc: 'Pick the events worth some airtime.' },
       h('div', {}, ...NOTIFY_EVENTS.flatMap(([k, label, hint]) => [
         setting(label, hint.split(/(?<=\.)\s+/)[0], switchIn('', n.events, k, { aria: label, onchange: sync }), { auto: true }),
         k === 'update' ? updLine : null]),
-      setting('At most, per hour', 'Across every kind: one notification to 3 targets counts 3.', unitIn(n, 'max_per_hour', 'messages', { min: 1, max: 60, step: 1, onchange: sync }))),
-      explain('What counts as each event', ...NOTIFY_EVENTS.map(([, label, hint]) => label + ': ' + hint), 'The hourly limit is 1 to 60 messages on the air. Extra ones are dropped, not queued.')),
+      setting('At most, per hour', 'On the air, across every kind: one notification to 3 channel or DM targets counts 3. Webhooks are not counted.', unitIn(n, 'max_per_hour', 'messages', { min: 1, max: 60, step: 1, onchange: sync }))),
+      explain('What counts as each event', ...NOTIFY_EVENTS.map(([, label, hint]) => label + ': ' + hint), 'The hourly limit is 1 to 60 messages on the air, for channel and DM targets. Extra ones are dropped, not queued. Webhooks have their own limit of 30 an hour each.')),
     card('Recently sent', { desc: 'The last few notifications from this run.', actions: test }, recent)),
-  refresh: () => { showUpdate(); renderRecent(); } };
+  refresh: () => { showUpdate(); renderRecent(); statusUpdaters.forEach((f) => f()); } };
 }

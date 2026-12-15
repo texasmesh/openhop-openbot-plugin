@@ -47,6 +47,42 @@ function adminsCard() {
     more: ['How admins work', 'Admins skip the cooldowns, the per-sender cap and automatic bans; the hourly airtime budget still applies. In a DM an admin is known by key. On a channel only the name is sent (MeshCore channel messages carry no key), so anyone using an admin\'s name skips the limits there too, but gains nothing else: hiding a channel ("!channel del") takes a DM from the key.'] }, box);
 }
 
+/* Jump to the Message text setting from another page (the Commands page links here). */
+function goMessageText() {
+  go('moderation');
+  const card = document.getElementById('message-text');
+  if (!card) return;
+  card.scrollIntoView({ block: 'center' });
+  const inp = card.querySelector('input'); if (inp) inp.focus({ preventScroll: true });
+}
+
+function messageTextCard() {
+  const pv = cfg.privacy;
+  const state = h('p', { class: 'hint', role: 'status' });
+  const warn = h('p', { class: 'form-err', role: 'status', hidden: true });
+  const savedDays = () => { try { const d = JSON.parse(savedStr).privacy; return d && Number.isInteger(d.message_text_days) ? d.message_text_days : 0; } catch (e) { return 0; } };
+  const upd = () => {
+    const v = pv.message_text_days, ok = typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 30;
+    inp.setAttribute('aria-invalid', ok ? 'false' : 'true');
+    state.textContent = !ok ? '' : v === 0 ? 'OpenBot keeps no message text. !lastmsg answers "this bot doesn\'t keep message text".'
+      : 'OpenBot keeps message text for ' + plural(v, 'day') + ', then deletes it.';
+    const was = savedDays();
+    warn.hidden = !(ok && v < was);
+    if (!warn.hidden) warn.textContent = (v === 0 ? 'Saving deletes all stored message text right away.' : 'Saving deletes text older than ' + plural(v, 'day') + ' right away.')
+      + ' Deleted text cannot be brought back.';
+    if (!ok) state.textContent = '';
+  };
+  const ctl = unitIn(pv, 'message_text_days', 'days', { min: 0, max: 30, step: 1, onchange: upd });
+  const inp = ctl.querySelector('input');
+  upd();
+  const c = card('Message text', { desc: 'How long OpenBot keeps what people said.',
+    more: ['What is and is not kept', 'Messages are still counted at 0, so !me, !stats and the usage charts keep working. Only the optional !lastmsg command needs the text itself. Lowering this number deletes older text as soon as you save, and the bot does not ask again.'] },
+    setting('Keep message text for', '0 keeps no message text. Messages are still counted for !me, !stats and the charts. Only !lastmsg needs the text.', ctl),
+    state, warn);
+  c.id = 'message-text';
+  return c;
+}
+
 function tabModeration() {
   const ab = cfg.auto_ban, lim = cfg.limits;
   const list = h('div', { class: 'stack tight' });
@@ -125,6 +161,7 @@ function tabModeration() {
         setting('…within', abWinHelp, unitIn(ab, 'window_s', 'seconds', { min: 10, max: 86400, onchange: abWinUpd })),
         setting('Ban for', banHelp, unitIn(ab, 'ban_h', 'hours', { min: 0.1, max: 8760 }))),
       h('h3', { text: 'Banned right now' }), active),
+    messageTextCard(),
     card('Bans', { desc: 'The bot ignores a banned sender: no command replies and no unscoped replies.', actions: addBan(),
       more: ['How bans match', 'Their messages still count in the roster and traffic, since that is what the radio heard. Each pattern is a regular expression (Python syntax) searched anywhere in the sender\'s name, so anchor it to match a whole name: ^bob$. A channel sender is only a name, so anyone can use any name; on a DM the name is the contact name, or the first 8 hex digits of its key. Names are cut to 64 characters before matching. Avoid nested repeats such as (a+)+.'] },
       list,
