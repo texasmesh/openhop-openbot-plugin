@@ -171,6 +171,7 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
     _validate_moderation(cfg, problems)
     _validate_notify(cfg, problems)
     _validate_discovery(cfg, problems)
+    _validate_privacy(cfg, problems)
     admins = []
     raw = cfg.get("admins")
     for i, a in enumerate(raw if isinstance(raw, list) else [], 1):
@@ -377,6 +378,25 @@ def _validate_moderation(cfg: Dict[str, Any], problems: List[str]) -> None:
         seen.add(chan_norm(ch))
         nudges.append(rule)
     cfg["nudges"] = nudges
+
+
+MESSAGE_TEXT_DAYS_RANGE = (0, 30)
+
+
+def _validate_privacy(cfg: Dict[str, Any], problems: List[str]) -> None:
+    """privacy.message_text_days: how many days the text of received messages is kept,
+    0-30. 0 (the default) keeps no text at all: messages are still counted (sender,
+    time, channel, hops) for !me, !stats and the usage charts, but their words are
+    never stored. Only !lastmsg needs text."""
+    p = cfg.get("privacy")
+    if not isinstance(p, dict):
+        if p is not None:
+            problems.append("privacy must be an object; using the defaults")
+        p = {}
+    out: Dict[str, Any] = {"message_text_days": p.get("message_text_days", 0)}
+    _number(out, "message_text_days", 0, *MESSAGE_TEXT_DAYS_RANGE,
+            "privacy.message_text_days", problems, integer=True)
+    cfg["privacy"] = out
 
 
 def _validate_discovery(cfg: Dict[str, Any], problems: List[str]) -> None:
