@@ -221,3 +221,74 @@ def test_a_busy_neighbourhood_stretches_quiet_air_and_reply_delay():
     assert e.clear(Job(), 102.5, WALL).action == "wait"          # 3 s of quiet needed now
     e.set_load(5)
     assert e.load_factor == 2.0
+
+
+# ---------------------------------------------------------------- effective budget
+
+def shared(congestion=(1.0, 0.0), **limits):
+    e = Etiquette(cost=lambda job: job.cost, congestion=lambda: congestion)
+    e.configure(limits)
+    return e
+
+
+def test_sharing_off_is_the_own_cap_times_congestion():
+    from openhop_openbot.engine.peers import Share
+    e = shared((0.5, 0.2), tx_airtime_s_per_hour=36, mesh_bot_airtime_s_per_hour=0)
+    e.set_share(Share(3, 1.0, 1.0))                     # ignored while sharing is off
+    assert e.budget() == pytest.approx(18.0)
+
+
+def test_a_lone_bot_gets_its_cap_up_to_the_mesh_budget():
+    e = shared(tx_airtime_s_per_hour=36, mesh_bot_airtime_s_per_hour=72)
+    assert e.budget() == 36.0
+    e = shared(tx_airtime_s_per_hour=100, mesh_bot_airtime_s_per_hour=72)
+    assert e.budget() == 72.0
+
+
+def test_a_bot_borrows_what_its_peers_left_up_to_its_own_cap():
+    from openhop_openbot.engine.peers import Share
+    e = shared(tx_airtime_s_per_hour=60, mesh_bot_airtime_s_per_hour=72)
+    e.set_share(Share(2, 24.0, 57.0))
+    assert e.budget() == 57.0
+    e.configure({"tx_airtime_s_per_hour": 36, "mesh_bot_airtime_s_per_hour": 72})
+    assert e.budget() == 36.0
+    e.set_share(Share(2, 24.0, 3.0))                    # peers used it all: fair share stays
+    assert e.budget() == 24.0
+
+
+def test_congestion_shrinks_the_shared_budget_too():
+    from openhop_openbot.engine.peers import Share
+    e = shared((0.25, 0.4), tx_airtime_s_per_hour=36, mesh_bot_airtime_s_per_hour=72)
+    e.set_share(Share(2, 24.0, 30.0))
+    assert e.budget() == pytest.approx(7.5)
+
+
+def test_floor_zero_on_a_congested_mesh_drops_everything():
+    e = shared((0.0, 0.5), congestion_floor=0)
+    v = e.clear(Job(cost=0.01), 1.0, WALL)
+    assert v.action == "drop" and v.reason == "airtime cap"
+
+
+def test_clear_caps_at_the_effective_budget_not_the_configured_one():
+    e = shared((0.5, 0.2), tx_airtime_s_per_hour=36)
+    e.spend(17.8, WALL)
+    assert e.clear(Job(cost=0.5), 1.0, WALL).action == "drop"
+    assert e.clear(Job(cost=0.1), 1.0, WALL).action == "send"
+
+
+def test_a_broken_congestion_hook_counts_as_an_idle_channel():
+    def boom():
+        raise RuntimeError("x")
+    e = Etiquette(cost=lambda job: job.cost, congestion=boom)
+    e.configure({"tx_airtime_s_per_hour": 36})
+    assert e.congestion_now() == (1.0, 0.0)
+    assert e.budget() == 36.0
+
+
+def test_config_checks_the_sharing_limits():
+    cfg, problems = validate({"limits": {"mesh_bot_airtime_s_per_hour": -1,
+                                         "congestion_floor": 2}})
+    assert cfg["limits"]["mesh_bot_airtime_s_per_hour"] == 72
+    assert cfg["limits"]["congestion_floor"] == 0.25
+    assert any("mesh_bot_airtime_s_per_hour" in p for p in problems)
+    assert any("congestion_floor" in p for p in problems)

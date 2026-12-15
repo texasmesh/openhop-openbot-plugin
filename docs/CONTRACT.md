@@ -229,6 +229,8 @@ Every frame goes through one queue, with these limits:
 | `limits.tx_gap_s` | `2.5` | | Gap between transmissions |
 | `limits.tx_max_per_min` | `8` | | Transmissions per minute |
 | `limits.tx_airtime_s_per_hour` | `36` | 1-3600 | Seconds on air in any hour (36 = 1% duty cycle) |
+| `limits.mesh_bot_airtime_s_per_hour` | `72` | 0-3600 | Seconds per hour shared by OpenBots within 3 hops; `0` turns sharing off |
+| `limits.congestion_floor` | `0.25` | 0-1 | Share of the budget used when the channel is 30% busy or more |
 | `limits.quiet_s` | `2` | 0-30 | Silence needed before sending; `0` turns it off |
 | `limits.quiet_max_s` | `15` | 0-60 | Longest a frame waits for silence before it goes anyway |
 | `limits.yield_hop_s` | `2` | 0-30 | Extra wait per hop for replies that yield |
@@ -640,8 +642,10 @@ comes back as the action's error.
                                    | "restarting" | "failed", "error": null, "at": 1731170000}},
   "contacts": [{"name": "zach", "pubkey": "<64 hex>"}],
   "notify": {"sent": 3, "dropped": 0},
-  "tx": {"airtime_hour_s": 4.2, "budget_s": 36, "yielded": 1, "capped": 0,
-         "quiet_waits": 7},
+  "tx": {"airtime_hour_s": 4.2, "budget_s": 36, "effective_budget_s": 18.0,
+         "utilization": 0.24, "congestion_factor": 0.775, "fair_share_s": 24.0,
+         "peers_sharing": 2, "budget_reason": "the mesh is 24% busy, 3 OpenBots share 72 s",
+         "yielded": 1, "capped": 0, "quiet_waits": 7},
   "openbots": {"slot": 4, "status_at": 1731170000, "load_factor": 1.0,
                "peers": [{"pubkey": "<64 hex>", "name": "SaBot", "version": "2.0.0",
                           "first_seen": 1731100000, "last_seen": 1731170000,
@@ -672,7 +676,14 @@ notification was queued), `announce`, `tx`, `error`. `contacts` is the
 companion's contact list (up to 300), for picking notification admins.
 `update` is the bot's own release check; `notify` counts notifications sent
 and dropped by the hourly cap since start. `tx.airtime_hour_s` is airtime
-used in the last hour; `yielded`, `capped` and `quiet_waits` count replies
+used in the last hour and `budget_s` the configured cap. `effective_budget_s` is
+the budget in force now: `min(budget_s, max(fair_share_s, what the peers left))
+× congestion_factor`. `utilization` is the share of the last 10 minutes the radio
+heard something on air (0-1), and `congestion_factor` the share of the budget
+that leaves (1 up to 0.10, `limits.congestion_floor` from 0.30). `fair_share_s`
+is the shared budget divided among `peers_sharing` + 1 OpenBots, null when
+sharing is off. `budget_reason` says in words why the budget is below
+`budget_s`, or is empty. `yielded`, `capped` and `quiet_waits` count replies
 left to another bot, frames dropped at the airtime budget and frames that
 waited for quiet air since start. `activity` holds the newest 100 entries, newest last.
 `roster.recent` holds up to 50 nodes, newest first.

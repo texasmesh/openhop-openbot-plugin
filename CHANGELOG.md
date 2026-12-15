@@ -4,6 +4,36 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.2.0
+
+OpenBots now coordinate airtime, so a busy mesh, or an area with several bots,
+gets less bot traffic. Neither rule sends anything extra.
+
+### Added
+
+- **A busy mesh shrinks the budget.** The bot measures how much of the last 10
+  minutes the channel was in use, from everything its radio hears. Above 10%
+  busy it uses less of its hourly budget, down to a quarter at 30% or more
+  (**Least budget on a busy mesh**, `limits.congestion_floor`; 0 stops it
+  sending while the mesh is that busy). Every OpenBot hearing the same mesh
+  backs off together.
+- **One budget shared between OpenBots nearby.** OpenBots within 3 hops split
+  72 s per hour (**Shared with nearby OpenBots**,
+  `limits.mesh_bot_airtime_s_per_hour`; 0 turns it off). Each is always allowed
+  an equal share and may use what the others left, from their signed #openbot
+  status, up to its own **Airtime per hour**. Out-of-date statuses count
+  against the bot, never for it.
+- The Overview's airtime card measures against the budget in force now and
+  says why it is lower ("Budget 36 s → 18 s: the mesh is 24% busy, 3 OpenBots
+  share 72 s"). The airtime-cap notification says the same.
+
+### Changed
+
+- A bot using more than its share of the shared budget sends its #openbot
+  status hourly, so the others see what it used.
+- With the defaults, a bot whose **Airtime per hour** is set above 72 s is
+  held to 72 s unless it turns sharing off.
+
 ## 2.1.0
 
 A redesigned plugin page, built to be easier to use. The bot itself is

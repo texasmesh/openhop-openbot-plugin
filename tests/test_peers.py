@@ -181,3 +181,116 @@ def test_runtime(hub, tmp_path):
     hub._write_runtime()
     ob = json.loads((tmp_path / "runtime.json").read_text())["openbots"]
     assert ob["slot"] == 4 and ob["peers"] == [] and ob["load_factor"] == 1.0
+
+
+# ------------------------------------------------------------ shared budget
+
+def _row(airtime_s=0.0, hops=1, active=True, age_s=60.0):
+    return {"pubkey": "x", "airtime_s": airtime_s, "hops": hops, "active": active,
+            "last_seen": NOW - age_s, "budget_s": 36}
+
+
+def test_share_with_no_peers_is_the_whole_mesh_budget():
+    from openhop_openbot.engine.peers import Share, share
+    assert share([], 72, NOW) == Share(0, 72.0, 72.0)
+
+
+def test_share_fair_and_borrowable_from_fresh_peers():
+    from openhop_openbot.engine.peers import share
+    s = share([_row(10), _row(5)], 72, NOW)
+    assert (s.peers, s.fair_s, s.borrowable_s) == (2, 24.0, 57.0)
+
+
+def test_a_stale_peer_counts_as_using_its_fair_share():
+    from openhop_openbot.engine.peers import share
+    s = share([_row(1, age_s=2 * 3600), _row(5)], 72, NOW)
+    assert s.peers == 2 and s.borrowable_s == pytest.approx(72 - 24 - 5)
+
+
+@pytest.mark.parametrize("row", [_row(10, hops=4), _row(10, hops=None),
+                                 _row(10, active=False), _row(10, age_s=7 * 3600)])
+def test_distant_inactive_and_old_peers_do_not_share(row):
+    from openhop_openbot.engine.peers import share
+    s = share([row], 72, NOW)
+    assert (s.peers, s.fair_s, s.borrowable_s) == (0, 72.0, 72.0)
+
+
+def test_borrowable_is_never_negative():
+    from openhop_openbot.engine.peers import share
+    assert share([_row(100), _row(100)], 72, NOW).borrowable_s == 0.0
+
+
+def test_peers_share_reads_the_store():
+    p = Peers(Store(":memory:"))
+    st = decode(signed(ident(), ts=NOW, airtime_s=6.0))
+    p.update(st, "b1", 2, NOW)
+    s = p.share(72, NOW)
+    assert (s.peers, s.fair_s, s.borrowable_s) == (1, 36.0, 66.0)
+
+
+async def test_a_nearby_bot_shares_the_budget(hub):
+    await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=30), 6.0, 2)
+    tx = hub._budget_runtime()
+    assert tx["peers_sharing"] == 1 and tx["fair_share_s"] == 36
+    assert tx["effective_budget_s"] == 36             # 72 - 30 = 42 borrowable, own cap 36
+
+
+async def test_a_distant_bot_does_not_share_the_budget(hub):
+    await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=30), 6.0, 5)
+    assert hub._budget_runtime()["peers_sharing"] == 0
+
+
+async def test_using_more_than_the_fair_share_sends_status_hourly(hub):
+    hub.etiquette.configure({"tx_airtime_s_per_hour": 100})   # half of it: 50 s
+    for _ in range(2):
+        await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=1), 6.0, 1)
+    assert hub.etiquette.fair_share() == 24                   # 72 s among 3
+    hub.peers.status_sent(time.time() - 3700)                 # last status over an hour ago
+    await hub._send_status()
+    assert len(hub.tx) == 0                                   # used nothing: not busy
+    hub.etiquette.spend(30.0, time.time())                    # under 50, over the fair 24
+    await hub._send_status()
+    assert len(hub.tx) == 1
+
+
+def test_a_quiet_peer_keeps_counting_between_its_six_hourly_statuses():
+    from openhop_openbot.engine.peers import share
+    budgets = [share([_row(0, age_s=m * 60)] * 2, 72, NOW) for m in (1, 100, 181, 359, 391)]
+    assert [b.peers for b in budgets] == [2, 2, 2, 2, 0]
+    assert budgets[0].borrowable_s == 72                  # fresh: they used nothing
+    assert all(b.borrowable_s == 24 for b in budgets[1:4])  # stale: their fair share
+
+
+async def test_a_status_dropped_at_the_cap_is_tried_again(hub):
+    await hub._send_status(start=True)
+    (job,) = list(hub.tx._jobs)
+    await hub._send_status(start=True)
+    assert len(hub.tx) == 1                               # one waiting is enough
+    hub.tx.cancel(lambda j: True, "airtime cap")          # dropped: _on_tx_result
+    assert hub.peers.status_at() is None
+    await hub._send_status(start=True)
+    (job,) = list(hub.tx._jobs)
+    hub.tx._jobs.clear()
+    hub._on_tx_result(job, True, "")
+    assert hub.peers.status_at() is not None
+    await hub._send_status(start=True)
+    assert len(hub.tx) == 0                               # sent: not again within the hour
+
+
+def test_a_cap_over_the_shared_budget_says_so(hub):
+    hub.etiquette.configure({"tx_airtime_s_per_hour": 100})
+    hub._refresh_share()
+    assert hub._budget_reason() == "the shared budget is 72 s"
+    from openhop_openbot.engine.peers import Share
+    hub.etiquette.configure({"tx_airtime_s_per_hour": 36})
+    hub.etiquette.set_share(Share(2, 24.0, 60.0))         # may borrow past its own cap
+    assert hub._budget_reason() == ""
+
+
+def test_a_config_reload_changes_the_shared_budget(hub, tmp_path):
+    cfg = json.loads((tmp_path / "config.json").read_text())
+    cfg["limits"].update(tx_airtime_s_per_hour=100, mesh_bot_airtime_s_per_hour=50)
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    hub._cfg_sig = None
+    assert hub._reload_config()
+    assert hub.etiquette.budget() == 50

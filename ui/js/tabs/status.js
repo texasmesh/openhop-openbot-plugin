@@ -78,13 +78,15 @@ function tabStatus() {
     paint(airBox, JSON.stringify(tx || null), () => {
       const change = linkBtn('Change the budget', 'advanced');
       if (!tx) { airBox.replaceChildren(card('Airtime this hour', { actions: change }, h('p', { class: 'muted', text: 'No airtime figures yet. The bot reports them once it is running.' }))); return; }
-      const used = Number(tx.airtime_hour_s) || 0, budget = Number(tx.budget_s) || 0;
-      const frac = budget ? used / budget : 0;
+      const used = Number(tx.airtime_hour_s) || 0, cap = Number(tx.budget_s) || 0;
+      const budget = tx.effective_budget_s != null ? Number(tx.effective_budget_s) : cap;
+      const frac = budget ? used / budget : cap ? 1 : 0;
       const n1 = (v) => String(Math.round(v * 10) / 10);
       airBox.replaceChildren(card('Airtime this hour', { actions: change },
         h('div', { class: 'stack tight' },
-          h('p', { class: 'ov-air' }, h('b', { text: n1(used) + ' s' }), budget ? ' of ' + n1(budget) + ' s used (' + Math.round(frac * 100) + '%)' : ' used. No hourly budget is set.'),
+          h('p', { class: 'ov-air' }, h('b', { text: n1(used) + ' s' }), budget ? ' of ' + n1(budget) + ' s used (' + Math.round(frac * 100) + '%)' : cap ? ' used. Nothing may be sent while the mesh is this busy.' : ' used. No hourly budget is set.'),
           budget ? meter(frac, frac >= 1 ? 'bad' : frac >= 0.75 ? 'warn' : '') : null,
+          budget < cap - 0.05 ? h('p', { class: 'small muted', text: 'Budget ' + n1(cap) + ' s \u2192 ' + n1(budget) + ' s' + (tx.budget_reason ? ': ' + tx.budget_reason + '.' : '.') }) : null,
           frac >= 1 ? h('p', { class: 'small bad', text: 'The budget is used up: anything that would go over it is dropped.' }) : null),
         h('div', { class: 'stack tight' }, h('h3', { text: 'Since the bot started' }),
           h('div', { class: 'stats ov-mini' },

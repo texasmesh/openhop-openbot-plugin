@@ -388,6 +388,8 @@ of these are on the **Advanced** page (**Sending limits**).
 | `limits.tx_gap_s` | 2.5 | Minimum seconds between transmissions. |
 | `limits.tx_max_per_min` | 8 | Cap per minute. The rest wait. |
 | `limits.tx_airtime_s_per_hour` | 36 | Airtime budget per hour (36 s = 1% duty cycle), kept across restarts. A frame that would go over is dropped, not sent late. |
+| `limits.mesh_bot_airtime_s_per_hour` | 72 | One budget per hour shared by every OpenBot within 3 hops (see [Sharing the air](#sharing-the-air)). 0 turns sharing off. |
+| `limits.congestion_floor` | 0.25 | The share of the budget left when the mesh is 30% busy or more. 0 = stop sending while it is. |
 | `limits.quiet_s` | 2 | Wait until nothing has been heard for this long. |
 | `limits.quiet_max_s` | 15 | ...but never longer than this, so a busy mesh can't silence the bot. |
 | `limits.yield_hop_s`, `yield_jitter_s` | 2, 2 | How long a yielding reply waits per hop, plus a random extra. |
@@ -407,6 +409,31 @@ within 10 minutes to get that part again.
 
 **Busy neighbours.** When OpenBots nearby report (on #openbot) that they used
 more than half their budget, this bot waits up to twice as long for quiet air.
+
+### Sharing the air
+
+Every repeater sends a flood on again, so one reply costs the mesh far more than
+the bot's own airtime, and every bot in an area adds to it. Two rules keep the
+total down. Neither sends anything extra.
+
+- **A busy mesh shrinks the budget.** The bot adds up the airtime of everything
+  its radio hears over the last 10 minutes. Up to 10% busy, it uses its whole
+  budget. Busier than that, it uses less, down to `congestion_floor` (a quarter,
+  by default) at 30% busy or more. Every OpenBot hearing the same mesh backs off
+  at once.
+- **OpenBots nearby share one budget.** OpenBots within 3 hops that have sent
+  their #openbot status in the last 6½ hours (a quiet bot sends one every 6) share
+  `mesh_bot_airtime_s_per_hour` (72 s). Each is always allowed an equal share
+  (72 s among 3 is 24 s), and may use what the others left, up to its own
+  `tx_airtime_s_per_hour`. A status more than 90 minutes old counts as that
+  bot having used its whole share, so old news makes the bot more careful, not
+  less. It is best effort: each bot goes by the others' last status, so for a
+  while the total can come out above the shared budget, though never above what
+  each bot's own airtime per hour allows.
+
+The Overview's airtime card shows the budget in use right now and why it is
+lower than yours (for example "Budget 36 s → 18 s: the mesh is 24% busy, 3
+OpenBots share 72 s.").
 
 Per-sender limits are in [their own section](#per-sender-limits). The full
 rules are in CONTRACT.md (Sending).
@@ -522,7 +549,8 @@ The `channels` notification tells you when a new one is found.
 
 The bot joins `#openbot` in a free channel slot (never one in use; the
 **Also join** list on the **Channels** page). There, OpenBots share a signed status
-(version, uptime, airtime, load) at start and every 6 hours, as channel data
+(version, uptime, airtime, load) at start and every 6 hours (hourly while a bot
+uses more than half its budget or more than its share of the shared one), as channel data
 that chat apps don't show. The **Channels** page lists the others, `!openbots`
 on #openbot answers with them, and you get an `update` notification when a
 neighbour runs a newer version. Empty the Also join list to stay out.
