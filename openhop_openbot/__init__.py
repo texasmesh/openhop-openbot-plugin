@@ -1,3 +1,3 @@
 """OpenBot: a standalone MeshCore command bot for openHop Repeater."""
 
-__version__ = "2.5.1"
+__version__ = "2.6.0"

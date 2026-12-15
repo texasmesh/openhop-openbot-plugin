@@ -88,7 +88,10 @@ class SigningClient(FakeClient):
 
 @pytest.fixture
 def hub(tmp_path):
-    cfg = {"limits": {"user_cooldown_s": 0, "quiet_s": 0, "max_packet_bytes": 255},
+    # the sharing tests use the 2.2-2.5 defaults as their numbers
+    cfg = {"limits": {"mesh_bot_airtime_s_per_hour": 72, "congestion_floor": 0.25,
+                      "user_cooldown_s": 0, "quiet_s": 0,
+                      "max_packet_bytes": 255},
            "channels": [{"idx": 1, "name": "#bot"}],
            "notify": {"targets": [{"kind": "channel", "channel": "#bot"}],
                       "events": {"update": True}}}
@@ -241,7 +244,7 @@ async def test_a_distant_bot_does_not_share_the_budget(hub):
 
 
 async def test_using_more_than_the_fair_share_sends_status_hourly(hub):
-    hub.etiquette.configure({"tx_airtime_s_per_hour": 100})   # half of it: 50 s
+    hub.etiquette.configure({**hub.cfg["limits"], "tx_airtime_s_per_hour": 100})  # half: 50 s
     for _ in range(2):
         await hub._on_channel_data(4, DATA_TYPE, signed(ident(), airtime_s=1), 6.0, 1)
     assert hub.etiquette.fair_share() == 24                   # 72 s among 3
@@ -278,11 +281,11 @@ async def test_a_status_dropped_at_the_cap_is_tried_again(hub):
 
 
 def test_a_cap_over_the_shared_budget_says_so(hub):
-    hub.etiquette.configure({"tx_airtime_s_per_hour": 100})
+    hub.etiquette.configure({**hub.cfg["limits"], "tx_airtime_s_per_hour": 100})
     hub._refresh_share()
     assert hub._budget_reason() == "the shared budget is 72 s"
     from openhop_openbot.engine.peers import Share
-    hub.etiquette.configure({"tx_airtime_s_per_hour": 36})
+    hub.etiquette.configure({**hub.cfg["limits"], "tx_airtime_s_per_hour": 36})
     hub.etiquette.set_share(Share(2, 24.0, 60.0))         # may borrow past its own cap
     assert hub._budget_reason() == ""
 
@@ -367,7 +370,7 @@ async def test_the_status_carries_this_bots_votes(hub):
 
 async def test_changed_votes_are_sent_within_ten_minutes(hub):
     hub.peers.status_sent(time.time() - 300, votes="72,25")
-    hub.etiquette.configure({"mesh_bot_airtime_s_per_hour": 90})
+    hub.etiquette.configure({**hub.cfg["limits"], "mesh_bot_airtime_s_per_hour": 90})
     await hub._send_status()
     assert len(hub.tx) == 0                               # the last went 5 min ago
     hub.peers.status_sent(time.time() - 700, votes="72,25")
@@ -398,7 +401,8 @@ async def test_neighbours_votes_set_the_budget_in_force(hub):
 
 
 async def test_a_bot_that_does_not_share_ignores_the_votes(hub):
-    hub.etiquette.configure({"mesh_bot_airtime_s_per_hour": 0, "congestion_floor": 0.5})
+    hub.etiquette.configure({**hub.cfg["limits"], "mesh_bot_airtime_s_per_hour": 0,
+                             "congestion_floor": 0.5})
     await hub._on_channel_data(4, DATA_TYPE, signed(ident(), mesh_budget_s=10, floor=0.0),
                                6.0, 1)
     tx = hub._budget_runtime()
@@ -424,7 +428,7 @@ async def test_one_status_at_a_time_from_signing_to_sent(hub):
     (job,) = list(hub.tx._jobs)
     hub.tx._jobs.clear()                                  # in flight: off the queue
     assert await hub._send_status(start=True) is False
-    hub.etiquette.configure({"mesh_bot_airtime_s_per_hour": 90})
+    hub.etiquette.configure({**hub.cfg["limits"], "mesh_bot_airtime_s_per_hour": 90})
     hub._on_tx_result(job, True, "")
     assert hub.peers.votes_sent() == "72,25"              # what that status carried
 

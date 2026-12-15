@@ -2,8 +2,8 @@
   "schema": 1,
   "id": "openhop.openbot",
   "name": "OpenBot",
-  "version": "2.5.1",
-  "description": "Standalone MeshCore command bot: !path, !seen, !wx and your own commands, scoped by channel and region, with optional CoreScope map links and !mpath.",
+  "version": "2.6.0",
+  "description": "MeshCore command bot that's kind to the mesh: it shares one airtime budget with nearby OpenBots and backs off when the mesh is busy. !path, !seen, !wx and your own commands, scoped by channel and region.",
   "runtime": {
     "type": "python",
     "entrypoint": "openhop-openbot"
@@ -62,8 +62,8 @@
         "yield_hop_s": 2,
         "yield_jitter_s": 2,
         "tx_airtime_s_per_hour": 36,
-        "mesh_bot_airtime_s_per_hour": 72,
-        "congestion_floor": 0.25,
+        "mesh_bot_airtime_s_per_hour": 120,
+        "congestion_floor": 0,
         "max_packet_bytes": 99,
         "max_parts": 4,
         "part_gap_s": 10

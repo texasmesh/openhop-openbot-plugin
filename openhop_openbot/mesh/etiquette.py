@@ -45,8 +45,8 @@ LIMITS: Dict[str, Tuple[float, float, float]] = {
     "yield_hop_s": (2.0, 0, 30),
     "yield_jitter_s": (2.0, 0, 30),
     "tx_airtime_s_per_hour": (36.0, 1, 3600),   # 1% duty cycle
-    "mesh_bot_airtime_s_per_hour": (72.0, 0, 3600),  # shared by nearby OpenBots; 0 = off
-    "congestion_floor": (0.25, 0, 1),           # budget left on a congested mesh
+    "mesh_bot_airtime_s_per_hour": (120.0, 0, 3600),  # shared by nearby OpenBots; 0 = off
+    "congestion_floor": (0.0, 0, 1),            # budget left on a congested mesh: none
 }
 YIELD_MAX_HOPS = 6          # unknown hops count as this many
 ANSWER_KEEP_S = 120.0

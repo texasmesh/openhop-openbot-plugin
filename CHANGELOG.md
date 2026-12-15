@@ -4,6 +4,26 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.6.0
+
+### Changed
+
+- **New installs go quiet on a congested mesh.** **Least budget on a busy
+  mesh** (`limits.congestion_floor`) now defaults to 0: when 30% or more of
+  the channel is in use, a new bot stops sending until it calms down, instead
+  of keeping a quarter of its budget. It still uses less as the channel passes
+  10%.
+- **New installs share 120 s an hour** with the OpenBots within 10 hops
+  (**Shared with nearby OpenBots**, `limits.mesh_bot_airtime_s_per_hour`, was
+  72 s). With the range at 10 hops, more bots share one budget, so 72 s left
+  each one little. Each bot is still capped by its own **Airtime per hour**.
+- **Your settings are kept.** A config saved from the plugin page already holds
+  both values, so an existing bot keeps what it has; only a new install, or a
+  config that has never stored them, gets the new defaults. Both are still a
+  vote among nearby OpenBots.
+- The plugin's description on openHop's **Plugins** page now says that it
+  coordinates airtime with other OpenBots and backs off when the mesh is busy.
+
 ## 2.5.1
 
 ### Fixed
