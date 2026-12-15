@@ -14,6 +14,7 @@
  *   confirmDialog({title, body, confirm, danger})      Promise<boolean>; use instead of confirm()
  *   busyWhile(button, promise)                         spinner on the button, no double submit
  *   toast(msg, bad, {action, onaction})                in core.js; action adds an Undo-style button
+ *   sortWrap(wrap, key)                                make the table inside a .tablewrap sortable (sortable.js); returns wrap
  */
 
 function card(title, o = {}, ...kids) {
@@ -184,4 +185,10 @@ function openPalette() {
   dlg.append(inp, list);
   document.body.append(dlg);
   dlg.showModal(); draw(); inp.focus();
+}
+
+/* Sortable table: wrap the .tablewrap div; key names the table so its sort survives a rebuild. */
+function sortWrap(wrap, key) {
+  makeSortable(wrap.querySelector('table'), key);
+  return wrap;
 }

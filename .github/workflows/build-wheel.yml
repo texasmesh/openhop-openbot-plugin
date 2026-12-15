@@ -80,6 +80,9 @@ jobs:
       - name: Build wheel
         run: python -m build --wheel
 
+      - name: Write the SBOM
+        run: python scripts/make_sbom.py dist/*.whl --out dist/sbom.cdx.json
+
       - name: Check version matches the tag
         if: steps.release.outputs.kind == 'version'
         shell: bash
@@ -161,6 +164,7 @@ jobs:
             dist/*.whl
             dist/*.sha256
             dist/catalogue-entry.json
+            dist/sbom.cdx.json
           if-no-files-found: error
 
       - name: Publish rolling edge release
@@ -172,7 +176,7 @@ jobs:
           # Recreate rather than edit: the edge tag must move to this commit and
           # wheels from an older version number must not linger as assets.
           gh release delete edge --yes --cleanup-tag || true
-          gh release create edge dist/*.whl dist/*.sha256 dist/catalogue-entry.json \
+          gh release create edge dist/*.whl dist/*.sha256 dist/catalogue-entry.json dist/sbom.cdx.json \
             --target "${GITHUB_SHA}" \
             --prerelease \
             --title "Edge build (main @ ${GITHUB_SHA::7})" \
@@ -189,3 +193,4 @@ jobs:
             dist/*.whl
             dist/*.sha256
             dist/catalogue-entry.json
+            dist/sbom.cdx.json

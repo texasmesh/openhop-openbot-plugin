@@ -2,8 +2,8 @@
 /* Licenses, attribution and what leaves the repeater (docs/ATTRIBUTION.md). */
 function tabAbout() {
   const a = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
-  const table = (cols, rows) => h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, cols.map((c) => h('th', { text: c })))),
-    h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c)))))));
+  const table = (cols, rows) => sortWrap(h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, cols.map((c) => h('th', { text: c })))),
+    h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c))))))), 'about:' + cols.join('|'));
   const p = (...kids) => h('p', {}, ...kids);
   return { el: h('div', {},
     card('OpenBot', {},

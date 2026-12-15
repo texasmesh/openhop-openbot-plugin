@@ -130,7 +130,7 @@ function usageAirtime(d, host) {
   return [head,
     usageChart({ series: a.series, bucket: a.bucket, label: d.label }, host, { ...TX_CHART, title: 'Messages sent per ' + a.bucket }),
     usageTable('By kind', [['Kind'], ['Sent', true], ['Not sent', true], ['On air', true], ['Per message', true]],
-      (a.kinds || []).map((k) => [TX_CHART.names[k.kind] || k.kind, k.sent, k.failed + k.dropped, secs(k.airtime_ms), k.sent && k.airtime_ms ? Math.round(k.airtime_ms / k.sent) + ' ms' : '-']), 'Nothing sent.')];
+      (a.kinds || []).map((k) => [TX_CHART.names[k.kind] || k.kind, k.sent, k.failed + k.dropped, [secs(k.airtime_ms), k.airtime_ms ?? ''], k.sent && k.airtime_ms ? [Math.round(k.airtime_ms / k.sent) + ' ms', Math.round(k.airtime_ms / k.sent)] : '-']), 'Nothing sent.')];
 }
 function usageTraffic(d, host) {
   const t = d.traffic;
@@ -145,13 +145,17 @@ function usageTraffic(d, host) {
     usageChart({ series: t.series, bucket: t.bucket, label: d.label }, host, { ...TRAFFIC_CHART, title: 'Channel messages per ' + t.bucket }),
     h('div', { class: 'grid wide' },
       usageTable('Channels', [['Channel'], ['Messages', true], ['No region', true], ['In a region', true], ['Could not tell', true], ['No-region share', true], ['Replies sent', true]],
-        (t.channels || []).map((c) => [c.name, c.messages, c.unscoped, c.scoped, c.unknown, pct(c.unscoped_pct), c.nudges]), 'No channels.'),
+        (t.channels || []).map((c) => [c.name, c.messages, c.unscoped, c.scoped, c.unknown, [pct(c.unscoped_pct), c.unscoped_pct ?? ''], c.nudges]), 'No channels.'),
       usageTable('Messages in a region', [['Region'], ['Messages', true]], (t.regions || []).map((r) => [r.name, r.requests]), 'No messages carried a region.'))];
 }
 function usageTable(title, cols, rows, empty) {
   return card(title, { level: 'h3' },
-    rows.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, cols.map(([t, num]) => h('th', { class: num ? 'num' : '', text: t })))),
-      h('tbody', {}, rows.map((r) => h('tr', {}, r.map((v, i) => h('td', { class: (cols[i][1] ? 'num ' : '') + (cols[i][2] || ''), text: String(v) })))))))
+    rows.length ? sortWrap(h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, cols.map(([t, num]) => h('th', { class: num ? 'num' : '', 'data-sort': num ? 'num' : null, text: t })))),
+      // a cell is its text, or [text, sort value] when the text carries units
+      h('tbody', {}, rows.map((r) => h('tr', {}, r.map((v, i) => {
+        const [txt, sv] = Array.isArray(v) ? v : [v, null];
+        return h('td', { class: (cols[i][1] ? 'num ' : '') + (cols[i][2] || ''), 'data-v': sv, text: String(txt) });
+      })))))), 'usage:' + USAGE.view + ':' + title)
       : h('p', { class: 'muted', text: empty || 'Nothing to show.' }));
 }
 function tabUsage() {

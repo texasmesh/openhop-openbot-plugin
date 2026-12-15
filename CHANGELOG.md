@@ -4,6 +4,11 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.9.0
+
+- **Sortable tables.** Every table on the page sorts: click a column heading, and again to reverse it. On a phone, use the **Sort by** menu above the table. The order and keyboard focus stay put while the page refreshes. Nodes is sorted by the bot across all pages, as before, and now has the phone menu too. Tables you edit (aliases, channel slots, API rows) keep the order you gave them.
+- Releases now include a CycloneDX software bill of materials (`sbom.cdx.json`).
+
 ## 2.8.0
 
 ### Added

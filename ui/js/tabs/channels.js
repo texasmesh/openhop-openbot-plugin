@@ -175,8 +175,9 @@ function tabChannels() {
     if (force) foundBox._sig = null;
     paint(foundBox, sig, () => {
       const focusKey = document.activeElement && foundBox.contains(document.activeElement) ? document.activeElement.getAttribute('data-k') : null;
-      const table = rows.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'dc-table' },
-        h('thead', {}, h('tr', {}, ['Channel', '24 h', '7 days', 'Found by', 'First heard', 'Last heard', ''].map((t, i) => h('th', { scope: 'col', class: i === 1 || i === 2 ? 'num' : i === 6 ? 'c-act' : '', text: t }, i === 6 ? h('span', { class: 'ch-sr', text: 'Actions' }) : null)))),
+      const table = rows.length ? sortWrap(h('div', { class: 'tablewrap' }, h('table', { class: 'dc-table' },
+        h('thead', {}, h('tr', {}, ['Channel', '24 h', '7 days', 'Found by', 'First heard', 'Last heard', ''].map((t, i) => h('th', { scope: 'col', class: i === 1 || i === 2 ? 'num' : i === 6 ? 'c-act' : '',
+          'data-sort': i === 1 || i === 2 ? 'num' : i === 4 || i === 5 ? 'date' : i === 6 ? 'none' : null, text: t }, i === 6 ? h('span', { class: 'ch-sr', text: 'Actions' }) : null)))),
         h('tbody', {}, rows.map((r) => {
           const why = whyNotAdd(r.name);
           const full = why && why.startsWith('All 39');
@@ -185,8 +186,8 @@ function tabChannels() {
             h('th', { scope: 'row', class: 'mono c-chan' }, r.name, r.hidden ? h('span', { class: 'sub', text: 'hidden' }) : null),
             h('td', { class: 'num c-day', 'data-label': '24 h', text: r.day }), h('td', { class: 'num c-week', 'data-label': '7 days', text: r.week }),
             h('td', { class: 'c-src', 'data-label': 'Found by', text: (CHANNEL_SRC[r.source] || r.source) + (r.added_by ? ' (' + r.added_by + ')' : '') }),
-            h('td', { class: 'c-first', 'data-label': 'First heard', text: r.first_heard ? ago(r.first_heard) : '-' }),
-            h('td', { class: 'c-last', 'data-label': 'Last heard', text: r.last_heard ? ago(r.last_heard) : '-' }),
+            h('td', { class: 'c-first', 'data-label': 'First heard', 'data-v': r.first_heard || '', text: r.first_heard ? ago(r.first_heard) : '-' }),
+            h('td', { class: 'c-last', 'data-label': 'Last heard', 'data-v': r.last_heard || '', text: r.last_heard ? ago(r.last_heard) : '-' }),
             h('td', { class: 'c-act' }, h('div', { class: 'row end' },
               fixed ? null : why && !full ? h('span', { class: 'muted small', text: why.replace(/\.$/, '') })
                 : h('button', { type: 'button', class: 'sm', 'data-k': 'add:' + r.name, text: 'Add to radio', disabled: !!why, title: why,
@@ -194,7 +195,7 @@ function tabChannels() {
               fixed ? null : h('button', { type: 'button', class: 'sm ghost', 'data-k': 'hide:' + r.name, text: r.hidden ? 'Show' : 'Hide', 'aria-label': (r.hidden ? 'Show ' : 'Hide ') + r.name,
                 onclick: () => act(r.hidden ? 'channel_show' : 'channel_hide', r.name) }),
               fixed ? h('span', { class: 'muted small', text: 'on the radio' }) : null)));
-        }))))
+        })))), 'found-channels')
         : x.enabled === false || !d.enabled
           ? emptyState('Channel discovery is off', 'Turn it on under Discovery settings to list the hashtag channels the radio hears.',
             d.enabled ? null : h('button', { type: 'button', text: 'Turn discovery on', onclick: () => { if (!findSw.checked) findSw.click(); } }))
@@ -228,17 +229,17 @@ function tabChannels() {
         if (!tx.voters) return tx.mesh_in_force_s === 0 ? h('p', { class: 'small muted', text: 'This bot doesn\u2019t share an airtime budget with them (Advanced, Shared with nearby OpenBots = 0).' }) : null;
         return h('p', { class: 'small muted', text: 'Shared budget in force: ' + tx.mesh_in_force_s + ' s an hour, busy-mesh floor ' + Math.round(tx.floor_in_force * 100) + '%' + (tx.voters > 1 ? ', the median of ' + tx.voters + ' OpenBots\u2019 settings (this one\u2019s included).' : ', this bot\u2019s own settings: no neighbour within 10 hops has voted.') });
       })(),
-      peers.length ? h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, ['OpenBot', 'Version', 'On', 'Up', 'Airtime (last h)', 'Shares', 'Replies 24 h', 'Dropped 24 h', 'Hops', 'Last status'].map((t) => h('th', { scope: 'col', text: t })))),
+      peers.length ? sortWrap(h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, [['OpenBot'], ['Version'], ['On'], ['Up', 'num'], ['Airtime (last h)', 'num'], ['Shares', 'num'], ['Replies 24 h', 'num'], ['Dropped 24 h', 'num'], ['Hops', 'num', 'asc'], ['Last status', 'date']].map(([t, ty, d]) => h('th', { scope: 'col', 'data-sort': ty || null, 'data-sort-default': d || null, text: t })))),
         h('tbody', {}, peers.map((p) => {
           const rel = running && p.version ? cmpVer(p.version, running) : 0;
           return h('tr', {}, h('td', { title: p.pubkey, text: p.name }),
-            h('td', { class: 'mono' + (rel > 0 ? ' warn-text' : ''), text: p.version + (rel > 0 ? ' (newer)' : rel < 0 ? ' (older)' : '') }),
-            h('td', { text: p.active ? 'yes' : 'off' }), h('td', { text: dur(p.uptime_s) }),
-            h('td', { text: p.airtime_s.toFixed(1) + ' / ' + p.budget_s + ' s' }),
-            h('td', { title: 'Its vote for the shared budget and the busy-mesh floor', text: p.mesh_budget_s == null ? '\u2014' : p.mesh_budget_s === 0 ? 'not sharing' : p.mesh_budget_s + ' s, floor ' + Math.round((p.floor || 0) * 100) + '%' }),
+            h('td', { class: 'mono' + (rel > 0 ? ' warn-text' : ''), 'data-v': p.version, text: p.version + (rel > 0 ? ' (newer)' : rel < 0 ? ' (older)' : '') }),
+            h('td', { text: p.active ? 'yes' : 'off' }), h('td', { 'data-v': p.uptime_s ?? '', text: dur(p.uptime_s) }),
+            h('td', { 'data-v': p.airtime_s, text: p.airtime_s.toFixed(1) + ' / ' + p.budget_s + ' s' }),
+            h('td', { title: 'Its vote for the shared budget and the busy-mesh floor', 'data-v': p.mesh_budget_s ?? '', text: p.mesh_budget_s == null ? '\u2014' : p.mesh_budget_s === 0 ? 'not sharing' : p.mesh_budget_s + ' s, floor ' + Math.round((p.floor || 0) * 100) + '%' }),
             h('td', { text: p.replies }), h('td', { text: p.dropped }),
-            h('td', { text: p.hops ?? '' }), h('td', { text: ago(p.last_seen) }));
-        }))))
+            h('td', { text: p.hops ?? '' }), h('td', { 'data-v': p.last_seen || '', text: ago(p.last_seen) }));
+        })))), 'openbot-peers')
         : emptyState('No other OpenBots heard yet', ob.slot == null ? 'Join #openbot to hear them.' : 'They show up here when one shares its status on #openbot.')));
   }
 

@@ -90,13 +90,13 @@ function tabSatellites() {
         : 'The built-in names show here once the bot is running.';
     });
     const rows2 = (l && l.cached) || [];
-    paint(cacheBox, rtState + JSON.stringify(rows2), () => cacheBox.replaceChildren(rows2.length ? h('div', { class: 'tablewrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, ['Satellite', 'NORAD', 'Elements from', 'Fetched', 'Status'].map((t) => h('th', { text: t })))),
+    paint(cacheBox, rtState + JSON.stringify(rows2), () => cacheBox.replaceChildren(rows2.length ? sortWrap(h('div', { class: 'tablewrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, [['Satellite'], ['NORAD', 'num', 'asc'], ['Elements from', 'date'], ['Fetched', 'date'], ['Status']].map(([t, ty, d]) => h('th', { text: t, 'data-sort': ty || null, 'data-sort-default': d || null })))),
       h('tbody', {}, rows2.map((c) => {
         const [txt, kind] = SAT_STATUS[c.status] || [c.status, ''];
-        return h('tr', {}, h('td', { text: c.name }), h('td', { class: 'mono', text: String(c.number) }),
-          h('td', { text: age(c.epoch) }), h('td', { text: age(c.fetched) }), h('td', {}, pill(txt, kind)));
-      })))) : emptyState('Nothing cached yet', 'The bot fetches a satellite\'s orbit the first time someone asks about it.')));
+        return h('tr', {}, h('td', { text: c.name }), h('td', { class: 'mono', 'data-v': c.number, text: String(c.number) }),
+          h('td', { 'data-v': c.epoch || '', text: age(c.epoch) }), h('td', { 'data-v': c.fetched || '', text: age(c.fetched) }), h('td', {}, pill(txt, kind)));
+      })))), 'sat-cache') : emptyState('Nothing cached yet', 'The bot fetches a satellite\'s orbit the first time someone asks about it.')));
   };
   refresh();
 
