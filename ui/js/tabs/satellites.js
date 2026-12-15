@@ -18,8 +18,9 @@ function tabSatellites() {
   const addCmd = h('button', { type: 'button', class: 'sm', text: 'Add the !sat command', onclick: () => {
     const clash = cfg.commands.find((m) => m.id === 'sat' || String(m.trigger || '').trim().toLowerCase() === '!sat');
     if (clash) {
-      clash.enabled = true;
+      // someone else's !sat: leave it exactly as it is
       if (!/\{(satpass|sat)\b/.test(clash.reply || '')) { toast('A command with ID "sat" or trigger !sat already exists. On the Commands page, set its reply to {satpass}.', true); return; }
+      clash.enabled = true;
     } else cfg.commands.push(clone(SAT_CMD));
     changed(); showCmd(); toast('!sat is on. Save to apply.');
   } });

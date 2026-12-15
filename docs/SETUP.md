@@ -944,6 +944,13 @@ satellite, in one packet:
 !sat 51850                GOES 18 is geostationary; from Hilltop: az 237° el 33°
 ```
 
+When the reply would be longer than one packet (a long node or place name,
+say), it drops the duration, then `vis`, then the `for ...` part, then uses
+the NORAD number for a long satellite name, rather than cut off the time.
+Satellites that orbit once a day or slower but aren't geostationary (inclined
+geosynchronous ones such as QZSS, or very eccentric orbits) are answered with
+where they are right now.
+
 The pass reads: the day and time it rises (always in this node's timezone,
 even for a faraway place), the
 direction it rises and sets, how high it climbs, and how long it is up. `vis`

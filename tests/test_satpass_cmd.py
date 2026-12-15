@@ -308,3 +308,18 @@ def test_configured_position_beats_radio_and_needs_no_connect():
     assert BUILTINS["satpass"](c, "iss").startswith("ISS for openbot: Wed 04:00 ")
     c["self_pos"] = (32.9, -97.3)
     assert BUILTINS["satpass"](c, "iss").startswith("ISS for openbot: Wed 04:00 ")
+
+
+def test_ambiguous_channel_sender_name_falls_back_to_node():
+    c, store = ctx(self_pos=(32.9, -97.3))
+    store.upsert_node(KEY, name="bob", lat=49.0, lon=8.4, advert=True)
+    store.upsert_node("ff" * 32, name="BOB", lat=-33.9, lon=151.2, advert=True)
+    assert BUILTINS["satpass"](c, "iss").startswith("ISS for openbot: ")
+
+
+def test_long_node_name_never_cuts_the_time():
+    c, _ = ctx(self_pos=(32.9, -97.3), gateway="KC1ABC Fort Worth Gateway", part_bytes=44)
+    assert BUILTINS["satpass"](c, "so-50") .startswith("SO-50: ")
+    c["part_bytes"] = 30
+    out = BUILTINS["satpass"](c, "25544")
+    assert out.startswith("25544: ") and out.endswith("°")

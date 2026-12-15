@@ -90,15 +90,30 @@ class Pass:
 def satrec(fields: Mapping) -> Satrec:
     sat = Satrec()
     try:
-        omm.initialize(sat, {k: str(v) for k, v in fields.items()})
+        f = {k: str(v) for k, v in fields.items()}
+        if "EPOCH" in f and "." not in f["EPOCH"]:
+            f["EPOCH"] += ".0"                   # sgp4 wants fractional seconds
+        omm.initialize(sat, f)
     except (KeyError, ValueError, TypeError) as exc:
         raise OrbitError("bad elements: %s" % exc) from None
     return sat
 
 
 def is_geo(fields: Mapping) -> bool:
+    """Orbits a day or slower: answered with where it is now, not with passes."""
     try:
         return float(fields.get("MEAN_MOTION")) < GEO_REVS_PER_DAY
+    except (TypeError, ValueError):
+        return False
+
+
+def is_stationary(fields: Mapping) -> bool:
+    """Geostationary: a slow, near-circular, near-equatorial orbit, so it stays
+    put in the sky. Inclined geosynchronous (QZSS) or very eccentric (TESS)
+    orbits are slow but move."""
+    try:
+        return is_geo(fields) and float(fields.get("ECCENTRICITY")) < 0.01 \
+            and float(fields.get("INCLINATION")) < 5.0
     except (TypeError, ValueError):
         return False
 
@@ -300,37 +315,67 @@ def _fit(text: str, limit: int) -> str:
     return text if len(b) <= limit else b[:max(0, limit)].decode("utf-8", errors="ignore")
 
 
+def _first_fit(candidates: List[str], limit: int) -> str:
+    """The first candidate that fits ``limit`` bytes; the last one cut to fit
+    when none does. Candidates go from most to least detailed, each dropping
+    whole words, so a reply is never cut mid-word while a shorter form fits."""
+    for c in candidates:
+        if len(c.encode("utf-8")) <= limit:
+            return c
+    return _fit(candidates[-1], limit)
+
+
+def _heads(sat_name: str, where: str, short_name: Optional[str]) -> List[str]:
+    """``NAME for WHERE: ``, then without the place, then the short name."""
+    out = ["%s for %s: " % (sat_name, where), "%s: " % sat_name]
+    if short_name and short_name != sat_name:
+        out.append("%s: " % short_name)
+    return out
+
+
 def format_passes(sat_name: str, where: str, passes: List[Pass], tz: str, limit_bytes: int,
-                  min_el: float, hours: float) -> str:
-    head = "%s for %s: " % (sat_name, where)
+                  min_el: float, hours: float, short_name: Optional[str] = None) -> str:
+    """The first pass in ``passes`` as one line of at most ``limit_bytes``.
+    Too long, it drops, in order: the duration, "vis", "for <where>", then
+    uses ``short_name`` (e.g. the NORAD number for a long CelesTrak name)."""
+    heads = _heads(sat_name, where, short_name)
     if not passes:
-        return _fit(head + "no passes above %d° in %dh" % (round(min_el), round(hours)),
-                    limit_bytes)
+        tail = "no passes above %d° in %dh" % (round(min_el), round(hours))
+        return _first_fit([h + tail for h in heads], limit_bytes)
+    p = passes[0]
     zone = _zone(tz)
-    items = []
-    for p in passes:
-        el = "%d°" % round(p.max_el)
-        if p.in_progress:
-            s = "now-%s >%s %s" % (datetime.fromtimestamp(p.set, zone).strftime("%H:%M"),
-                                   compass(p.set_az), el)
+    el = "%d°" % round(p.max_el)
+    if p.in_progress:
+        core = "now-%s >%s %s" % (datetime.fromtimestamp(p.set, zone).strftime("%H:%M"),
+                                  compass(p.set_az), el)
+        dur = ""
+    else:
+        core = "%s %s>%s %s" % (datetime.fromtimestamp(p.rise, zone).strftime("%a %H:%M"),
+                                compass(p.rise_az), compass(p.set_az), el)
+        dur = " " + _dur(p.set - p.rise)
+    vis = " vis" if p.visible else ""
+    tails = [core + dur + vis, core + vis, core]
+    return _first_fit([h + t for h in heads for t in tails], limit_bytes)
+
+
+def format_geo(sat_name: str, where: str, az: float, el: float, stationary: bool = True,
+               limit_bytes: int = 1000, short_name: Optional[str] = None) -> str:
+    """Where a slow-moving satellite is: geostationary ones stay put, others
+    (inclined geosynchronous, very eccentric) are given for right now."""
+    names = [sat_name] + ([short_name] if short_name and short_name != sat_name else [])
+    look = "az %d° el %d°" % (round(az), round(el))
+    out = []
+    for n in names:
+        if stationary:
+            out += ["%s is geostationary; below the horizon from %s" % (n, where),
+                    "%s: below the horizon" % n] if el < 0 else \
+                ["%s is geostationary; from %s: %s" % (n, where, look),
+                 "%s (geostationary): %s" % (n, look), "%s: %s" % (n, look)]
         else:
-            s = "%s %s>%s %s %s" % (datetime.fromtimestamp(p.rise, zone).strftime("%a %H:%M"),
-                                    compass(p.rise_az), compass(p.set_az), el,
-                                    _dur(p.set - p.rise))
-        items.append(s + (" vis" if p.visible else ""))
-    out = head + items[0]
-    for s in items[1:]:
-        nxt = out + " | " + s
-        if len(nxt.encode("utf-8")) > limit_bytes:
-            break
-        out = nxt
-    return _fit(out, limit_bytes)
-
-
-def format_geo(sat_name: str, where: str, az: float, el: float) -> str:
-    if el < 0:
-        return "%s is geostationary; below the horizon from %s" % (sat_name, where)
-    return "%s is geostationary; from %s: az %d° el %d°" % (sat_name, where, round(az), round(el))
+            out += ["%s is below the horizon from %s right now" % (n, where),
+                    "%s: below the horizon now" % n] if el < 0 else \
+                ["%s from %s right now: %s" % (n, where, look), "%s now: %s" % (n, look)]
+    return _first_fit(out, limit_bytes)
 
 
 # ---------------------------------------------------------------- catalog ----
@@ -396,12 +441,34 @@ class SatelliteCatalog:
             try:
                 data = json.loads(raw) if raw else {}
                 for k, v in data.items():
-                    if isinstance(v, dict) and isinstance(v.get("fetched"), (int, float)):
-                        self._cache[int(k)] = v
+                    e = self._clean(k, v)
+                    if e is not None:
+                        self._cache[int(k)] = e
             except (ValueError, TypeError, AttributeError):
                 log.warning("satellite cache in the store is unreadable; starting empty")
                 self._cache = {}
         return self._cache
+
+    @staticmethod
+    def _clean(k, v) -> Optional[dict]:
+        """A cache entry read back from the store, or None when it is malformed
+        (a hand-edited or damaged store must not break runtime.json)."""
+        num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)  # noqa: E731
+        if not str(k).isdigit() or not isinstance(v, dict) or not num(v.get("fetched")):
+            return None
+        f = v.get("fields")
+        if f is not None:
+            if not isinstance(f, dict):
+                return None
+            try:
+                _epoch(f)
+            except OrbitError:
+                return None
+        used = v.get("used", v["fetched"])
+        if not num(used):
+            return None
+        return {"name": str(v.get("name") or k), "fields": f, "fetched": float(v["fetched"]),
+                "used": float(used)}
 
     def _save(self) -> None:
         c = self._entries()
@@ -439,13 +506,15 @@ class SatelliteCatalog:
                 e = self._entries().get(n)
                 fresh = e is not None and now - e["fetched"] < FRESH_S
                 waiting = now < self._retry_at.get(n, 0)
-                if e is not None and (fresh or waiting):
+                if e is not None and fresh:
+                    # fetched within the day: never again, even when the
+                    # elements are too old to use (CelesTrak has nothing newer)
                     e["used"] = now
-                    if e.get("fields") is None:
-                        return None
-                    if self._usable(e, now):
-                        return self._elements(n, e)
+                    return self._elements(n, e) if self._usable(e, now) else None
                 if waiting:
+                    if self._usable(e, now):
+                        e["used"] = now
+                        return self._elements(n, e)
                     raise SatDataUnavailable("CelesTrak unreachable")
             try:
                 got = self._fetch(API % n, TIMEOUT_S)
@@ -471,7 +540,7 @@ class SatelliteCatalog:
                          "fields": fields, "fetched": now, "used": now}
                 self._entries()[n] = entry
                 self._save()
-                return self._elements(n, entry) if fields else None
+                return self._elements(n, entry) if self._usable(entry, now) else None
 
     def snapshot(self) -> List[dict]:
         """Cached satellites for the plugin page, most recently asked about first."""
@@ -480,7 +549,7 @@ class SatelliteCatalog:
             items = sorted(self._entries().items(), key=lambda kv: -kv[1].get("used", 0))
             out = []
             for n, e in items[:CACHE_MAX]:
-                f = e.get("fields")
+                f = e.get("fields") if isinstance(e.get("fields"), dict) else None
                 epoch = None
                 if f:
                     try:

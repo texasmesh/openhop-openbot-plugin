@@ -87,8 +87,15 @@ def test_pass_in_progress():
 
 def test_geo():
     assert S.is_geo(GOES) is True and S.is_geo(ISS) is False
+    assert S.is_stationary(GOES) is True
+    qzss = dict(GOES, INCLINATION=40.0, ECCENTRICITY=0.075)
+    assert S.is_geo(qzss) is True and S.is_stationary(qzss) is False
     az, el = S.geo_look(S.satrec(GOES), 32.9, -97.3, 0, START)
     assert 30 < el < 60 and 150 < az < 250
+
+
+def test_epoch_without_fraction():
+    S.satrec(dict(ISS, EPOCH="2026-12-15T12:22:07"))
 
 
 def test_bad_elements():
@@ -130,23 +137,37 @@ def _p(rise, mins, el, raz, saz, vis=False, now=False):
 T0 = datetime(2026, 12, 15, 19, 42, tzinfo=timezone.utc).timestamp()   # Tue
 
 
-def test_format_passes():
+def test_format_passes_shows_the_first_pass_only():
     ps = [_p(T0, 6, 67.2, 315, 135, vis=True), _p(T0 + 36000, 4, 24, 202, 67)]
-    out = S.format_passes("ISS", "you", ps, "UTC", 99, 10, 48)
-    assert out == "ISS for you: Tue 19:42 NW>SE 67° 6m vis | Wed 05:42 SSW>ENE 24° 4m"
-
-
-def test_format_drops_whole_passes():
-    ps = [_p(T0 + i * 6000, 6, 40, 0, 180) for i in range(6)]
-    out = S.format_passes("ISS", "Karlsruhe, DE", ps, "UTC", 99, 10, 48)
-    assert len(out.encode()) <= 99
-    assert out.endswith("6m") and out.count("|") == 2       # 3 whole passes fit, not 4
+    out = S.format_passes("ISS", "you", ps, "UTC", 200, 10, 48)
+    assert out == "ISS for you: Tue 19:42 NW>SE 67° 6m vis"         # one packet, one pass
     assert all(ord(c) < 128 or c == "°" for c in out)
 
 
-def test_format_first_pass_always_shown_when_room_is_tight():
-    out = S.format_passes("ISS", "you", [_p(T0, 6, 40, 0, 180)], "UTC", 20, 10, 48)
-    assert out.startswith("ISS for you: ")       # cut to the limit rather than empty
+def test_format_degrades_by_token_not_mid_word():
+    p = [_p(T0, 7, 67.2, 247, 45, vis=True)]
+    gw = "KC1ABC Fort Worth Gateway"
+    full = "SO-50 for %s: Tue 19:42 WSW>NE 67° 7m vis" % gw
+    assert S.format_passes("SO-50", gw, p, "UTC", 99, 10, 48) == full
+    # too long for the node's name: drop "for <where>" rather than cut a word
+    out = S.format_passes("SO-50", gw, p, "UTC", 44, 10, 48)
+    assert out == "SO-50: Tue 19:42 WSW>NE 67° 7m vis"
+    out = S.format_passes("ISS (ZARYA)", "you", p, "UTC", 30, 10, 48, short_name="25544")
+    assert out == "25544: Tue 19:42 WSW>NE 67°"
+    for limit in range(1, 100):
+        out = S.format_passes("ISS (ZARYA)", gw, p, "UTC", limit, 10, 48, short_name="25544")
+        assert len(out.encode()) <= limit
+        if limit >= 28:
+            assert out.endswith(("°", "vis", "m")) and "19:42" in out
+
+
+def test_format_ladder_order():
+    p = [_p(T0, 7, 67.2, 247, 45, vis=True)]
+    head = "ISS for you: Tue 19:42 WSW>NE 67° "
+    n = len(head.encode())
+    assert S.format_passes("ISS", "you", p, "UTC", n + 6, 10, 48) == head + "7m vis"
+    assert S.format_passes("ISS", "you", p, "UTC", n + 5, 10, 48) == head + "vis"
+    assert S.format_passes("ISS", "you", p, "UTC", n + 2, 10, 48) == head.rstrip()
 
 
 def test_format_in_progress_and_long():
@@ -155,6 +176,18 @@ def test_format_in_progress_and_long():
     assert out == "ISS for you: now-20:57 >S 40° vis"
     out = S.format_passes("X", "you", [_p(T0, 75, 40, 0, 180)], "UTC", 99, 10, 48)
     assert out == "X for you: Tue 19:42 N>S 40° 1h15m"
+
+
+def test_format_none_and_geo_fit():
+    gw = "KC1ABC Fort Worth Gateway"
+    out = S.format_passes("SO-50", gw, [], "UTC", 44, 10, 48)
+    assert out == "SO-50: no passes above 10° in 48h"
+    out = S.format_geo("GOES 18", gw, 171.6, 41.2, limit_bytes=44)
+    assert out == "GOES 18 (geostationary): az 172° el 41°"
+    assert S.format_geo("QZS-2", "you", 171.6, 41.2, stationary=False) == \
+        "QZS-2 from you right now: az 172° el 41°"
+    assert S.format_geo("QZS-2", "you", 1, -5, stationary=False) == \
+        "QZS-2 is below the horizon from you right now"
 
 
 def test_format_none_and_geo():
@@ -340,3 +373,29 @@ def test_default_fetch_sends_user_agent_and_maps_404(monkeypatch):
     assert c.get(25544).number == 25544
     assert seen == {"ua": "openhop-openbot/9", "timeout": S.TIMEOUT_S}
     assert c.get(1) is None
+
+
+def test_old_elements_from_celestrak_are_not_used_or_refetched():
+    old = dict(ISS, EPOCH="2026-11-25T00:00:00.000000")
+    c, f, clk = cat([old], [old])
+    assert c.get(25544) is None
+    clk.t += 120
+    assert c.get(25544) is None
+    assert len(f.urls) == 1                       # once a day, even when unusable
+    assert c.snapshot()[0]["status"] == "stale"
+    clk.t += 86400
+    c.get(25544)
+    assert len(f.urls) == 2
+
+
+def test_corrupt_entries_are_dropped():
+    kv = KV()
+    kv.d[S.KV_KEY] = json.dumps({
+        "25544": {"name": "x", "fields": "oops", "fetched": EPOCH, "used": EPOCH},
+        "20580": {"name": "y", "fields": None, "fetched": EPOCH, "used": "abc"},
+        "27607": {"name": "z", "fields": ["a"], "fetched": EPOCH},
+        "abc": {"fields": None, "fetched": EPOCH},
+        "48274": {"name": "ok", "fields": None, "fetched": EPOCH, "used": EPOCH}})
+    c, f, _ = cat(store=kv)
+    assert [s["number"] for s in c.snapshot()] == [48274]
+    assert c.get(25544).name == "ISS (ZARYA)"

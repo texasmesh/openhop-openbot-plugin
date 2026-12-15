@@ -537,10 +537,12 @@ numbers (1-999999999). Bad entries are skipped with a problem.
 
 Location, first match wins: the place after the name (geocoded like `!wx`),
 the sender's advertised position (a DM sender by key, a channel sender by
-name), this node's position. Orbital elements come from CelesTrak
+name when exactly one node has it), this node's position (the configured one,
+else the radio's). Orbital elements come from CelesTrak
 (`gp.php?CATNR=<n>&FORMAT=json`), one satellite at a time: fresh for 24 hours,
 an hour's wait after a failed fetch (the cached copy is used meanwhile),
-never used once their epoch is 14 days old. "No such object" (HTTP 404) is
+never used once their epoch is 14 days old (and not fetched again within the
+day, even then). "No such object" (HTTP 404) is
 remembered for 24 hours too. The cache, up to 100 satellites, is kept in the
 store (`kv` key `satellites.cache`). Only the catalogue number and the
 User-Agent are sent.

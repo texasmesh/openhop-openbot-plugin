@@ -393,23 +393,21 @@ def fn_forecast(ctx, arg):
 # ----------------------------------------------------------- satellites ----
 
 def _sender_pos(ctx: Dict[str, Any]):
-    """The sender's advertised position: a DM sender by key, a channel sender by
-    exact name (newest node with a position)."""
+    """The sender's advertised position: a DM sender by key; a channel sender by
+    exact name, only when one node has that name (``store.position_of``), so a
+    namesake can't stand in for them."""
     store = ctx.get("store")
     if store is None:
         return None
     prefix = ctx.get("sender_prefix") or b""
-    sender = ctx.get("sender") or ""
     if prefix:
-        rows = store.nodes_with_key(bytes(prefix).hex())
-    elif sender:
-        rows = store.nodes_named(sender)
-    else:
+        for r in store.nodes_with_key(bytes(prefix).hex()):
+            if r.get("lat") is not None and r.get("lon") is not None:
+                return float(r["lat"]), float(r["lon"])
         return None
-    for r in rows:
-        if r.get("lat") is not None and r.get("lon") is not None:
-            return float(r["lat"]), float(r["lon"])
-    return None
+    sender = ctx.get("sender") or ""
+    pos = store.position_of(sender) if sender else None
+    return (float(pos[0]), float(pos[1])) if pos and pos[1] is not None else None
 
 
 def _node_pos(ctx: Dict[str, Any]):
@@ -471,20 +469,23 @@ def sat_reply(ctx: Dict[str, Any], text: str) -> str:
     if el is None:
         return "no orbit data for %d" % number
     name = typed.upper() if not typed.isdigit() else el.name
+    short = typed if typed.isdigit() else None          # the number, if the name is long
     now = ctx.get("now") or time.time()
     limit = ctx.get("part_bytes") or room(ctx)
     try:
         orbit = sats.satrec(el.fields)
         if sats.is_geo(el.fields):
             az, alt = sats.geo_look(orbit, pos[0], pos[1], 0.0, now)
-            return sats.format_geo(name, where, az, alt)
+            return sats.format_geo(name, where, az, alt, stationary=sats.is_stationary(el.fields),
+                                   limit_bytes=limit, short_name=short)
         hours = float(scfg.get("hours") or 48)
         min_el = float(scfg.get("min_elevation_deg", 10))
         # Only the next pass: one packet on air (the operator's choice, 2.8.0)
         passes = sats.predict_passes(orbit, pos[0], pos[1], 0.0, now, hours, min_el, limit=1)
     except sats.OrbitError:
         return "no orbit data for %d" % number
-    return sats.format_passes(name, where, passes, ctx.get("tz") or "UTC", limit, min_el, hours)
+    return sats.format_passes(name, where, passes, ctx.get("tz") or "UTC", limit, min_el, hours,
+                              short_name=short)
 
 
 def fn_satpass(ctx, arg):
