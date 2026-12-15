@@ -3,26 +3,111 @@
 For openHop Repeater 1.1.4 or newer, which has the Plugins page. The plugin
 manager runs the bot, restarts it, keeps its settings and shows its log.
 
+OpenBot's official site, **[openbot.party](https://openbot.party)**, has the
+same install guide with pictures of each screen. This file is the full
+reference: every setting, and how each part works.
+
 ## What you need
 
-- An openHop Repeater 1.1.4+ that already hears your mesh.
-- The wheel `openhop_openbot_plugin-<version>-py3-none-any.whl` from the
-  [latest release](https://github.com/zfouts/openhop-openbot-plugin/releases).
-- Internet from the repeater host for installing dependencies. Weather
-  lookups (`!wx`, which calls Nominatim and Open-Meteo) also need it at run time,
-  as do the optional CoreScope map links (for the link shortener).
+- An openHop repeater that already works and hears your mesh.
+- Its web dashboard, usually at `http://<repeater-ip>:8000` (for example
+  `http://192.168.1.50:8000`).
+- Internet access on the repeater, to download plugins and their
+  dependencies: `github.com`, `raw.githubusercontent.com` and `pypi.org`.
+  Weather lookups (`!wx`, which calls Nominatim and Open-Meteo) also need it
+  at run time, as do the optional CoreScope map links (for the link shortener).
+- To get openHop ready for plugins (below), a way to type commands on the
+  repeater: its keyboard and screen, or SSH (`ssh pi@192.168.1.50`).
 
-## Step 1. Install the wheel
+## Before you start: get openHop ready for plugins
 
-On **Plugins**, choose **Install** and upload the wheel. Creating the
-environment takes a minute or two on a Raspberry Pi. **OpenBot** then
-appears as `DISABLED`. Leave it off for now.
+Plugins need openHop Repeater 1.1.4 or newer. If the dashboard already has a
+**Plugins** page, skip to step 1. Otherwise follow the steps for how you run
+openHop. openHop's own guides come first: if anything here doesn't match what
+you see, follow the [openHop install
+guide](https://docs.openhop.dev/projects/openhop-repeater/installation/) or
+[Docker guide](https://docs.openhop.dev/projects/openhop-repeater/docker/).
+
+**Raspberry Pi, PC or virtual machine** (installed with
+`sudo bash ./manage.sh install`):
+
+```bash
+cd ~/openhop_repeater        # or: git clone https://github.com/openhop-dev/openhop_repeater.git
+git pull
+sudo bash ./manage.sh upgrade
+systemctl is-active openhop-plugin-manager   # should print: active
+sudo systemctl enable --now openhop-plugin-manager   # if it doesn't
+```
+
+Run the upgrade from the terminal at least once, even if you normally upgrade
+from the dashboard: the terminal upgrade also installs the service that runs
+plugins. Your settings are kept.
+
+**Docker Compose.** The plugin service runs inside the container, so there is
+nothing extra to install. Check that `docker-compose.yml` keeps openHop's data
+folder, or your plugins disappear whenever the container is recreated:
+
+```yaml
+volumes:
+  - openhop-repeater-config:/etc/openhop_repeater
+  - openhop-repeater-data:/var/lib/openhop_repeater
+```
+
+Then `docker compose pull` and `docker compose up -d` (in Portainer: update the
+stack with **Re-pull image and redeploy** on). Never run
+`docker compose down -v`: `-v` deletes your settings, plugins and their data.
+OpenBot needs no extra ports, and `OPENHOP_PLUGIN_MANAGER: "0"` turns plugins
+off, so don't set it.
+
+**Kubernetes.** openHop doesn't publish manifests; build one from the same
+image (`openhop/openhop-repeater:main`). Check that it runs exactly one pod
+(`replicas: 1`, `Recreate` strategy), keeps both `/etc/openhop_repeater` and
+`/var/lib/openhop_repeater` on persistent volumes with `fsGroup: 15888`, has
+access to the radio (pinned to its node, device passed through), and can reach
+`github.com`, `raw.githubusercontent.com` and `pypi.org`. There's an example
+manifest on [openbot.party](https://openbot.party). Restart the deployment to
+pull the newest image.
+
+The dashboard now has **Plugins**.
+
+## Step 1. Install OpenBot
+
+### With openCatalog (recommended)
+
+[openCatalog](https://github.com/zfouts/openhop-opencatalog-plugin) is a
+plugin that installs and updates other openHop plugins from a catalogue on
+GitHub ([zfouts/opencatalog](https://github.com/zfouts/opencatalog) by
+default). Every entry is pinned to an exact version and SHA-256, and it refuses
+a file that doesn't match.
+
+1. Download openCatalog's `.whl` from its [releases
+   page](https://github.com/zfouts/openhop-opencatalog-plugin/releases) (under
+   **Assets** on the newest release). Keep it as it is; don't unzip it.
+2. On **Plugins**, press **Install wheel**, then **Browse…**, pick the file and
+   press **Install**. It takes a minute or two on a Raspberry Pi, then
+   openCatalog appears as `DISABLED`.
+3. Press **Enable** on openCatalog, then open its page (the **Open** button in
+   the Actions column).
+4. On its **Browse** tab, press **Install** on OpenBot's row. openCatalog
+   downloads it, checks the file, installs it and turns it on. (A row showing
+   **Enable** means OpenBot is already installed but off: press **Enable**.)
+
+### Without openCatalog
+
+Download `openhop_openbot_plugin-<version>-py3-none-any.whl` from the [latest
+release](https://github.com/zfouts/openhop-openbot-plugin/releases). To check
+the download (optional), compare its SHA-256 with the one published on the
+release (`shasum -a 256 <file>` on Mac or Linux, `Get-FileHash <file>` in
+PowerShell). On **Plugins**, press **Install wheel** and upload it. Creating
+the environment takes a minute or two on a Raspberry Pi. **OpenBot** then
+appears as `DISABLED`: press **Enable**. For updates, see
+[Updating](#updating).
 
 ## Step 2. Give the bot a companion
 
 The bot is a real mesh node with its own keypair: an openHop companion.
 
-Press **Enable**, open the plugin's page, and on **Node & companion** press **Connect**
+Open OpenBot's page (the **Open** button on its row on **Plugins**), and on **Node & companion** press **Connect**
 in the **Companion** card (**Overview** also has **Connect** while there is no
 companion). It creates a companion named `OpenBot` with a
 new key, on a free port from 5001 up, reachable only from the repeater
@@ -91,7 +176,7 @@ Open the plugin's page on the Plugins screen. Set:
 | Path hash bytes | `2` by default. Applied to the radio on every connect. |
 | Channels | Slots the bot joins. `#name` channels need no secret; others need `secret` in hex. |
 | Also join | Hashtag channels joined in any free slot, `#openbot` by default (where OpenBot operators meet). Never overwrites a slot; empty the list to stay out. |
-| Commands | **Every command starts off.** Switch on the ones you want on the **Commands** page. Your choices are kept through upgrades and restarts; a built-in command that is new in an upgrade arrives off. `!openbots` is always on, and answers only on #openbot. |
+| Commands | **Every command starts off**, so the bot answers nothing yet. On the **Commands** page, switch on the ones your mesh will use, for example `!ping`, `!path` and `!help`. Each command costs airtime when it's answered, so only turn on what people will use. Your choices are kept through upgrades and restarts; a built-in command that is new in an upgrade arrives off. `!openbots` is always on, and answers only on #openbot. |
 
 Changes are saved to `config.json` and picked up within about 2 seconds. No
 restart.
@@ -121,9 +206,28 @@ On every connect the bot:
 
 ## Step 5. Try it
 
-In the plugin page, use the test box (it sends a `test` action, see
+On the **Commands** page, use **Test a message** (it sends a `test` action, see
 [CONTRACT.md](CONTRACT.md#the-_cmd-mailbox)). It runs the real engine and never
-transmits. Then send `!ping` from a phone on the `#bot` channel.
+transmits. Then, in the MeshCore app on your phone, join the same channel (for
+example `#bot`) and send `!ping`. The bot should answer within a minute: it
+waits for a quiet moment on the air before it replies.
+
+## Running a bot with care
+
+These apply to any bot on a mesh, not just OpenBot.
+
+- **Check whether your area needs one.** On #openbot, `!openbots` lists the
+  OpenBots already nearby. If your area is covered, you may not need another.
+  Talk to your local mesh before you add one.
+- **Scope it to your region.** Set your regions on **Regions & scope** and
+  answer only requests that use them where you can, so replies stay local.
+- **Keep the airtime defaults, or go lower.** The hourly budget, the shared
+  budget and the busy-mesh backoff ([Airtime limits](#airtime-limits)) are set
+  for a shared mesh. Raising them costs everyone's airtime.
+- **Turn on only what your mesh will use.** A few commands, such as `!ping`,
+  `!path` and `!help`, are a better start than all of them.
+- **Give it its own channel.** Answer on a channel like `#bot` and keep it off
+  the busy ones. It never replies on Public.
 
 ## Scoping
 
@@ -763,6 +867,11 @@ and the latest release on GitHub. When the release is newer, a notice appears
 above every page with an **Update now** button (the card has the same button and the
 release notes).
 
+**Installed with openCatalog?** Its **Installed** tab shows **Update to
+<version>** when the catalogue lists a newer release, which can lag behind
+GitHub. That works without the step below. The bot's own automatic updates
+(below) work either way too.
+
 The check and the update are openHop's plugin updater, not code in the bot.
 The page asks openHop (`GET /api/plugins/updates`), which asks GitHub for the
 latest full release of the plugin's repository and compares versions the way
@@ -799,9 +908,12 @@ Each version is tried once; a failed one is tried again an hour later. The
 card shows the last automatic update and how it went. With it off, nothing
 changes: the button above is how you update.
 
-**One-time step for a wheel install.** openHop only records which repository
-a plugin comes from when it installs it from its catalogue. After installing
-by uploading the wheel, the card says **Unavailable**. Record the repository
+**One-time step for a wheel or openCatalog install.** openHop only records
+which repository a plugin comes from when it installs it from its own
+catalogue. After installing by uploading the wheel, or through openCatalog
+(which installs a wheel the same way), the card says **Unavailable** and
+**Update now** is not offered. Automatic updates don't need this step: the bot
+falls back to this repository. Record the repository
 once, and mark the plugin as a local install, as root or the repeater user, on
 the repeater (inside its container if it runs in one):
 
@@ -836,7 +948,11 @@ the configuration.
 
 | Symptom | Check |
 |---|---|
-| Updates card says **Unavailable** | The plugin was installed from an uploaded wheel. Do the one-time step in [Updating](#updating). |
+| There's no **Plugins** page | openHop is older than 1.1.4. Do [Before you start](#before-you-start-get-openhop-ready-for-plugins) again for your setup. |
+| The Plugins page says plugins aren't available | The plugin service isn't running. On a Pi, PC or VM: `sudo systemctl enable --now openhop-plugin-manager`. On Docker or Kubernetes, check that nothing sets `OPENHOP_PLUGIN_MANAGER` to `0`. In `config.yaml`, `plugins: enabled:` must not be `false`. |
+| An install fails while downloading | The repeater can't reach the internet. It needs `github.com`, `raw.githubusercontent.com` and `pypi.org`. |
+| The bot doesn't answer at all | On **Overview**, check it's connected and turned on, and open **Logs**. Check the command is switched on under **Commands** (they all start off), and that you sent it on a channel the bot answers on, not Public. If the repeater's `repeater.mode` is `no_tx`, nothing can transmit: set it to `forward` or `monitor`. |
+| Updates card says **Unavailable** | The plugin was installed from an uploaded wheel or through openCatalog. Update from openCatalog, turn on automatic updates, or do the one-time step in [Updating](#updating). |
 | Updates card says GitHub did not find the repository | openHop asks GitHub without signing in, so it cannot see a private repository. Update checks need the repository to be public. |
 | Check fails with `plugin not in catalogue: openhop.openbot` | openHop marked the plugin as a catalogue install during a one-click update. Set `"source": "local"` in its `state.json` (the one-time step in [Updating](#updating)), then click **Check again**. |
 | Updates card says **Check failed** | The repeater could not reach GitHub, or hit GitHub's limit of 60 unauthenticated API calls an hour (shared with openHop's own plugin checks). Wait and click **Check again**. |
@@ -872,8 +988,8 @@ Logs: the Plugins page, or `.../openhop.openbot/logs/plugin.log`. Set
 
 - **Restart**, **Logs** on the Plugins page. Five unexpected exits in a minute
   put it in `FAILED`.
-- **Upgrade**: the **Update now** button on the **Node & companion** page ([Updating](#updating)),
-  or upload the new wheel. `data/` survives either way.
+- **Upgrade**: openCatalog's **Update to <version>**, the **Update now** button on the **Node & companion** page ([Updating](#updating)),
+  automatic updates, or upload the new wheel. `data/` survives every way.
 - **Uninstall**: press **Remove** on the **Companion** card of the **Node & companion** page
   first if you want the bot's companion gone too, then uninstall on the
   Plugins page; the manager asks whether to delete `data/` (and the roster

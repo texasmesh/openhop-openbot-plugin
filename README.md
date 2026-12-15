@@ -7,6 +7,9 @@
 the mesh as its own node, and answers commands. It runs entirely on the
 repeater, with no server.
 
+**Official site: [openbot.party](https://openbot.party)**, with the install
+guide step by step, where OpenBot came from, and how it keeps its airtime down.
+
 ## Kind to the mesh
 
 Airtime is shared by everyone on the mesh, and every repeater sends a flood on
@@ -88,11 +91,18 @@ off. The exception is `!openbots`, which is always on, and only on #openbot.
 
 ## Install
 
-You need openHop Repeater 1.1.4 or newer.
+You need openHop Repeater 1.1.4 or newer with plugins turned on. The
+step-by-step guide, with pictures and setup for Raspberry Pi, Docker and
+Kubernetes, is on **[openbot.party](https://openbot.party)**.
 
-1. Download the wheel from [Releases](https://github.com/zfouts/openhop-openbot-plugin/releases)
-   and upload it on the repeater's **Plugins** page.
-2. Enable the plugin and open its page. On **Overview** (or the **Companion** card on **Node & companion**), press **Connect**: it
+1. Install it. The recommended way is
+   [openCatalog](https://github.com/zfouts/openhop-opencatalog-plugin), a plugin
+   that installs and updates other plugins from a checked catalogue: install
+   its wheel on the repeater's **Plugins** page, enable it, and press
+   **Install** on OpenBot's row. Or download OpenBot's wheel from
+   [Releases](https://github.com/zfouts/openhop-openbot-plugin/releases),
+   upload it on **Plugins** and press **Enable**.
+2. Open OpenBot's page. On **Overview** (or the **Companion** card on **Node & companion**), press **Connect**: it
    creates the bot's own companion (a companion accepts only one client at a
    time) with a new key, and points the bot at it. No `config.yaml` edit, no
    restart.
@@ -106,6 +116,7 @@ The full walkthrough is in [docs/SETUP.md](docs/SETUP.md).
 
 ## Docs
 
+- [openbot.party](https://openbot.party): the official site and install guide
 - [SETUP.md](docs/SETUP.md): install, configuration, troubleshooting
 - [TEMPLATES.md](docs/TEMPLATES.md): reply template syntax and examples
 - [CONTRACT.md](docs/CONTRACT.md): `config.json`, `runtime.json` and the command mailbox
