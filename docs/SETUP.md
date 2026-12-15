@@ -91,6 +91,7 @@ Open the plugin's page on the Plugins screen. Set:
 | Path hash bytes | `2` by default. Applied to the radio on every connect. |
 | Channels | Slots the bot joins. `#name` channels need no secret; others need `secret` in hex. |
 | Also join | Hashtag channels joined in any free slot, `#openbot` by default (where OpenBot operators meet). Never overwrites a slot; empty the list to stay out. |
+| Commands | **Every command starts off.** Switch on the ones you want on the **Commands** page. Your choices are kept through upgrades and restarts; a built-in command that is new in an upgrade arrives off. `!openbots` is always on, and answers only on #openbot. |
 
 Changes are saved to `config.json` and picked up within about 2 seconds. No
 restart.
@@ -287,7 +288,7 @@ then save.
 `!about` says what is answering and which version it runs:
 
 ```
-OpenBot 1.3.0: MeshCore command bot for openHop Repeater. Up 3d04h. !help for commands. github.com/zfouts/openhop-openbot-plugin
+OpenBot 1.3.0: MeshCore command bot for openHop Repeater. Up 3d04h. !help for commands. https://openbot.party
 ```
 
 It names your help command's trigger, or leaves that part out when no

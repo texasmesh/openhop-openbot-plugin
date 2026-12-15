@@ -47,8 +47,11 @@ already share on `#openbot`, and what each radio hears. The details are in
 | `!channel` | Hashtag channels active nearby (`add #name` to suggest one) |
 | `!openbots` | The other OpenBots on #openbot, from their signed status (answers only there) |
 
-You can switch each one on or off and add your own commands from the
-plugin's page in the openHop web UI.
+Every command starts **off**: switch on the ones you want, and add your own,
+on the plugin's **Commands** page in the openHop web UI. Your choices are kept
+through upgrades and restarts, and a command that is new in an upgrade arrives
+off. The exception is `!openbots`, which is always on, and only on #openbot.
+`!about` links to [openbot.party](https://openbot.party).
 
 ## Features
 
@@ -94,7 +97,8 @@ You need openHop Repeater 1.1.4 or newer.
    time) with a new key, and points the bot at it. No `config.yaml` edit, no
    restart.
 3. On **Node & companion**, set the node name and position; on **Regions &
-   scope**, the regions; on **Channels**, the channels. Save.
+   scope**, the regions; on **Channels**, the channels; on **Commands**, switch
+   on the commands you want (they all start off). Save.
 
 The full walkthrough is in [docs/SETUP.md](docs/SETUP.md).
 

@@ -15,6 +15,8 @@ const NEW_CMDS = [
   [/\{region_check\b/, { id: 'region', enabled: true, trigger: '!region', description: 'Whether your message carried a region', reply: '{region_check}', channels: [], regions: [], dm: null, cooldown_s: 30 }],
   [/\{me\b/, { id: 'me', enabled: true, trigger: '!me', description: 'What this bot knows about you', reply: '{me}', channels: [], regions: [], dm: null, cooldown_s: 30 }],
 ];
+const ALWAYS_ON = 'openbots';
+const isOn = (m) => m.id === ALWAYS_ON || !!m.enabled;
 const missingCmds = () => NEW_CMDS.filter(([re]) => !cfg.commands.some((m) => re.test(m.reply || ''))).map(([, c]) => c);
 function aliasField(m) {
   // Only write m.aliases once the operator adds one, so opening a card is not an edit.
@@ -140,12 +142,15 @@ function tabCommands() {
     const useEl = h('span', { class: 'cmd-use' });
     const sw = switchIn('', m, 'enabled', { onchange: () => { upd(); count(); } });
     const swIn = sw.querySelector('input');
+    // !openbots always answers on #openbot, and nowhere else (the bot enforces it)
+    const locked = m.id === ALWAYS_ON;
+    if (locked) { swIn.checked = true; swIn.disabled = true; sw.title = 'Always on in #openbot, where OpenBots find each other'; }
     const sum = h('summary', {}, sw, trigEl, descEl, useEl);
     const d = h('details', { class: 'cmd' }, sum);
     function upd() {
-      d.classList.toggle('off', !m.enabled);
+      d.classList.toggle('off', !isOn(m));
       trigEl.textContent = m.trigger || '(no trigger)';
-      descEl.textContent = m.description || '';
+      descEl.textContent = (m.description || '') + (locked ? ' (always on, in #openbot only)' : '');
       swIn.setAttribute('aria-label', 'Answer ' + (m.trigger || m.id || 'this command'));
       useEl.textContent = usageText(m);
     }
@@ -232,7 +237,7 @@ function tabCommands() {
   const noMatch = h('div', { hidden: true });
   const tools = h('div', { class: 'cmd-tools' }, filt, countEl);
   function count() {
-    const n = cfg.commands.length, on = cfg.commands.filter((m) => m.enabled).length;
+    const n = cfg.commands.length, on = cfg.commands.filter(isOn).length;
     const q = filt.hidden ? '' : filt.value.trim().toLowerCase();
     let shown = 0;
     rows.forEach((r) => { const vis = !q || r.match(q); r.d.hidden = !vis; if (vis) shown++; });

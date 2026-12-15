@@ -14,6 +14,10 @@ from openhop_openbot.services.corescope import CoreScope, CoreScopeError
 from openhop_openbot.store import Store
 
 DEFAULTS = json.loads((Path(__file__).parent.parent / "config.default.json").read_text())
+# Commands ship off since 2.4.0; these tests exercise them, so switch them on
+# as 2.3 shipped them (all but !wx).
+for _c in DEFAULTS["commands"]:
+    _c["enabled"] = _c["id"] != "wx"
 PKT = "9ee40a871b8f697b"
 OBS_A = "022592AD81013F24C5B1220F41760BCB0C592EC5FBA1FB0472B28EBD2FF1C42E"
 OBS_B = "8922F28AF02A5A8B44EA26E27DBAB670B58655F897BA1C17BF48C9DBA5738FA1"

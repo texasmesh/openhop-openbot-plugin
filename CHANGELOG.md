@@ -4,6 +4,20 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.4.0
+
+### Changed
+
+- **Commands start off on a new install.** An operator switches on the ones
+  they want on the **Commands** page, so a new bot doesn't start answering on
+  its own.
+- **Your on/off choices are kept** through upgrades and restarts. A built-in
+  command that is new in an upgrade arrives off, so an upgrade never switches
+  on something you didn't choose. Existing installs keep the commands they have.
+- **`!openbots` is always on, and only on #openbot,** where OpenBots find each
+  other. Its switch on the Commands page is locked.
+- **`!about` links to https://openbot.party** instead of the repository.
+
 ## 2.3.1
 
 ### Changed

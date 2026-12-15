@@ -214,6 +214,14 @@ saves it with the next change). A config without `commands_offered` counts as
 having been offered the 1.9.0 set (`path ping mpath seen whois stats wx help
 about region me`). A built-in command you delete is not added back.
 
+Every shipped command has `"enabled": false` (since 2.4.0), so a new install
+answers nothing until the operator switches commands on, and a built-in added by
+an upgrade arrives off. A saved config with no `commands` key at all keeps the
+shipped commands as they were before 2.4.0: all on but `wx`. `openbots` is the
+exception: the bot always answers it on `#openbot` and never anywhere else
+(not in a DM), whatever its `enabled`, `channels` and `dm` say, and even if it
+was deleted from the list.
+
 `trigger` is matched case-insensitively against the start of the message
 text (after the sender's `name: ` prefix), on a word boundary; the longest
 match wins. `aliases` are extra triggers for the same command: they share
