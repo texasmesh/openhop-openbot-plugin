@@ -41,7 +41,7 @@ from .engine import alerts as wx_alerts
 from .engine import parts
 from .engine import peers as openbots
 from .engine.bot import DM, Engine, FollowUp, Request, chan_norm, channel_matches
-from .engine.builtins import BUILTINS, builtin_help
+from .engine.builtins import BUILTINS, builtin_help, sat_reply
 from .engine.pathresolve import split_chain
 from .engine.schedule import Schedule
 from .engine.templates import clamp_bytes, render
@@ -80,6 +80,7 @@ from .mesh.txqueue import EXTRA_GAP_S, TxJob, TxQueue
 from .services.geocode import Geocoder
 from .services.nws import NWS, UGC_RE, NWSError, cell, clean, in_us
 from .services.openmeteo import OpenMeteo
+from .services.satellites import SatelliteCatalog
 from .services.corescope import CoreScope, CoreScopeError, region_name
 from .services.github import GitHubError, latest_release, newer, repository
 from .services.selfupdate import PluginManager, UpdateError, fetch_verified, manager_socket
@@ -148,6 +149,7 @@ ALERT_SIG_KEY = "nws_alert_sig"
 # why a queued alert was not sent -> the chain's reason
 ALERT_REASONS = {"airtime cap": "airtime", "stale": "stale", "turned off": "off",
                  "queue full": "queue full", "too long": "too long"}
+SAT_TEST_MAX = 80                # characters after "!sat" in the page's Try it box
 ZONES_CACHE_S = 30 * 86400      # a cell's zones, and how recent a node's position must be
 ZONES_CACHE_MAX_BYTES = 512 * 1024
 ZONES_CACHE_CELLS = 2000
@@ -214,6 +216,9 @@ class Hub:
         self.user_agent = "openhop-openbot/%s" % __version__
         # NOAA alerts: kept here, not in the NWS client, so a config save keeps it
         self.nws = NWS(self.user_agent)
+        # !sat: one catalog for the bot's life, so a config save keeps its cache
+        self.satellites = SatelliteCatalog(self.user_agent, store=self.store)
+        self.engine.satellites = self.satellites
         self._book_lock = threading.Lock()          # the engine thread reads the book
         self._alert_book_lost = False                 # no readable book at the start
         self.alert_book = self._load_alert_book()
@@ -398,6 +403,7 @@ class Hub:
         self.user_agent = ua
         self.engine.weather = OpenMeteo(ua)
         self.nws = NWS(ua)
+        self.satellites.user_agent = ua
         self.engine.geocoder = Geocoder(ua, default_country=str(w.get("default_country") or ""))
         cs = self.cfg.get("corescope") or {}
         self.engine.corescope = None
@@ -2604,11 +2610,26 @@ class Hub:
             return await self.alert_zone(args.get("code"))
         if action == "alerts_check":
             return await self.alerts_check()
+        if action == "sat_test":
+            return await asyncio.to_thread(self.sat_test, args.get("text"))
         if action == "provision_channels":
             if not self.client.is_connected():
                 raise ValueError("companion not connected")
             return {"channels": await self._provision_channels()}
         raise ValueError("unknown action %r" % action)
+
+    def sat_test(self, text: Any) -> Dict[str, Any]:
+        """What `!sat <text>` would answer for this node's position (or the place
+        in the text), on the command's own code path, without sending."""
+        text = str(text or "").strip()
+        if len(text) > SAT_TEST_MAX:
+            raise ValueError("at most %d characters" % SAT_TEST_MAX)
+        req = Request(sender="", text="!sat " + text, channel="#bot", region="*")
+        ctx = self.engine.context(req, sender="", args=text,
+                                  part_bytes=self.engine.part_bytes(req),
+                                  max_bytes=self.engine.text_budget(req))
+        reply = sat_reply(ctx, text)
+        return {"reply": reply, "bytes": len(reply.encode("utf-8"))}
 
     def dry_run(self, args: Dict[str, Any]) -> Dict[str, Any]:
         """Render what the bot would answer, on the real code path, without sending."""
@@ -2700,6 +2721,7 @@ class Hub:
                    "yielded": self.etiquette.yielded, "capped": self.etiquette.capped,
                    "quiet_waits": self.etiquette.quiet_waits},
             "alerts": self._alerts_runtime(),
+            "satellites": {"cached": self.satellites.snapshot()},
             "mailbox": {"processed": list(self.mailbox_done),
                         "results": copy.deepcopy(self.mailbox_results)},
         }

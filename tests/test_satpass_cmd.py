@@ -242,3 +242,52 @@ def test_through_the_engine(monkeypatch):
     monkeypatch.setattr(S.time, "time", lambda: START)
     res = eng.handle(req("!sat iss"))
     assert res.matched == "sat" and res.reply.startswith("ISS for openbot: ")
+
+
+# ------------------------------------------------------------------- hub ----
+
+from openhop_openbot.hub import Hub  # noqa: E402
+
+from .test_hub import FakeClient  # noqa: E402
+
+
+@pytest.fixture
+def hub(tmp_path):
+    (tmp_path / "config.json").write_text(json.dumps({"node": {"timezone": "UTC"}}))
+    h = Hub(tmp_path / "config.json", tmp_path)
+    h.client = FakeClient()
+    h.node.update(name="openbot", self_pos=(32.9, -97.3))
+    return h
+
+
+def test_hub_builds_one_catalog_on_the_store(hub):
+    cat = hub.engine.satellites
+    assert isinstance(cat, S.SatelliteCatalog) and cat.store is hub.store
+    assert "openhop-openbot/" in cat.user_agent
+    hub.cfg = deep_merge(hub.cfg, {"weather": {"contact": "ops@example.org"}})
+    hub._build_services()
+    assert hub.engine.satellites is cat and "ops@example.org" in cat.user_agent
+
+
+def test_runtime_lists_the_cache(hub):
+    hub.satellites._fetch = lambda url, timeout: [ISS]
+    hub.satellites._now = lambda: START
+    hub.satellites.get(25544)
+    rows = hub.runtime_payload()["satellites"]["cached"]
+    assert [(r["number"], r["name"], r["status"]) for r in rows] == \
+        [(25544, "ISS (ZARYA)", "fresh")]
+
+
+async def test_sat_test_answers_for_the_node(hub, monkeypatch):
+    hub.engine.satellites = FakeCatalog(ISS)
+    monkeypatch.setattr(S.time, "time", lambda: START)
+    out = await hub.execute("sat_test", {"text": "iss"})
+    assert out["reply"].startswith("ISS for openbot: Tue 19:03 ")
+    assert out["bytes"] == len(out["reply"].encode())
+    assert hub.client.sent == [] and len(hub.tx) == 0
+
+
+async def test_sat_test_usage_and_limits(hub):
+    assert (await hub.execute("sat_test", {"text": ""}))["reply"] == S.SAT_USAGE
+    with pytest.raises(ValueError):
+        await hub.execute("sat_test", {"text": "x" * 81})

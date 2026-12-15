@@ -522,6 +522,29 @@ the latest successful check are listed, so cancelled or moved alerts drop out.
 `data/nws_zones.json` caches the zones found for each 0.1 degree cell
 (`alert_zones`) for 30 days.
 
+### Satellites
+
+```json
+"satellites": {"min_elevation_deg": 10, "hours": 48, "aliases": {"mycube": 99999}}
+```
+
+For `{satpass}` / `{sat}` (`!sat`, shipped off). A pass is listed when it
+peaks at `min_elevation_deg` (0-60) or higher and ends within `hours` (6-72).
+`aliases` are the operator's short names, merged over the built-in ones (an
+operator's entry wins): at most 50, names stored lowercase without spaces,
+dashes or underscores (letters and digits, up to 24), values NORAD catalogue
+numbers (1-999999999). Bad entries are skipped with a problem.
+
+Location, first match wins: the place after the name (geocoded like `!wx`),
+the sender's advertised position (a DM sender by key, a channel sender by
+name), this node's position. Orbital elements come from CelesTrak
+(`gp.php?CATNR=<n>&FORMAT=json`), one satellite at a time: fresh for 24 hours,
+an hour's wait after a failed fetch (the cached copy is used meanwhile),
+never used once their epoch is 14 days old. "No such object" (HTTP 404) is
+remembered for 24 hours too. The cache, up to 100 satellites, is kept in the
+store (`kv` key `satellites.cache`). Only the catalogue number and the
+User-Agent are sent.
+
 ### Operator notifications
 
 ```json
@@ -698,6 +721,7 @@ result.
 | `alert_zones` | | `{"started": true}`. Looks up the counties and forecast zones for the bot's own position (when `include_own_position`) and up to 25 0.1 degree cells (about 11 km) where nodes advertised a position in the last 30 days, in the background (one run at a time), and caches them in `data/nws_zones.json` for 30 days. Progress and the result are `runtime.alerts.suggest_job` and `runtime.alerts.suggestions`. Sends the rounded positions to weather.gov. |
 | `alert_zone` | `code` | `{"zone": {"code": "TXC491", "name": "Williamson, TX", "state": "TX", "kind": "county"}}`. Looks up one code at weather.gov. Error when the code doesn't match `^[A-Z]{2}[CZ][0-9]{3}$` or isn't found. |
 | `alerts_check` | | `{"active": [...], "would_announce": ["A3F9", ...]}`. Fetches the active alerts now and returns them with the codes that would be announced. Sends nothing on the mesh. At most once every 30 seconds. |
+| `sat_test` | `text` (what follows `!sat`, at most 80 characters) | `{"reply": "ISS for openbot: ...", "bytes": 61}`: what `!sat <text>` would answer, for this node's position or the place in the text, with the saved settings, whether or not the command is on. May fetch the satellite's elements from CelesTrak. Sends nothing on the mesh. |
 | `usage` | `{"range": "24h"\|"7d"\|"30d"\|"90d"\|"1y"}` or `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` | The usage report below. Dates are in `node.timezone`. |
 | `advert` | `{"flood": true\|false}` (default `true`) | `{"sent": bool, "flood": bool}`. Error if the companion is not connected. |
 | `nodes` | `q` (name, or the start of a key), `type`, `sort` (`name` `type` `last` `first` `hops` `snr` `adverts`), `desc` (bool; default newest/most first, names A-Z), `offset`, `limit` (at most 200) | `{"nodes": [{"pubkey", "name", "type", "first_heard", "last_heard", "hops", "snr", "path", "adverts", "latitude", "longitude"}], "total": n, "offset": n, "limit": n, "types": {"repeater": n, ...}}`: every node the bot knows, a page at a time. The page sends it with the last saved config, so unsaved edits are untouched. |
@@ -842,6 +866,8 @@ comes back as the action's error.
              "suggestions": [{"code": "TXC491", "name": "Williamson, TX", "state": "TX",
                               "kind": "county", "nodes": 12, "own": true}],
              "suggest_job": {"state": "idle", "done": 0, "total": 0, "error": null}},
+  "satellites": {"cached": [{"number": 25544, "name": "ISS (ZARYA)", "epoch": 1797337327.5,
+                             "fetched": 1797340000, "status": "fresh"}]},
   "mailbox": {"processed": ["c-..."], "results": {"c-...": {"ok": true}}}
 }
 ```
@@ -878,6 +904,11 @@ and `floor` are its votes, null for a version before 2.3.0. `budget_reason` says
 left to another bot, frames dropped at the airtime budget and frames that
 waited for quiet air since start. `activity` holds the newest 100 entries, newest last.
 `roster.recent` holds up to 50 nodes, newest first.
+`satellites.cached` lists the satellites `!sat` has elements for, most
+recently asked about first: `epoch` is when the elements were valid (null when
+CelesTrak had none), `fetched` when they were fetched, and `status` is
+`fresh`, `stale` (refresh overdue, or elements over 14 days old, which are
+not used) or `none` (CelesTrak has no such object).
 
 `alerts` is the weather alerts state. `configured` is `enabled` with a channel
 and at least one zone. `checked_at` is the last attempt and `ok_at` the last
