@@ -12,8 +12,15 @@ The air is shared, so three rules apply just before each send (TxQueue asks):
   can't silence the bot.
 * **Airtime budget.** Seconds on air in the last hour, from every frame the bot
   sent (loaded from ``tx_log`` at start, so a restart doesn't reset it). A frame
-  that would take it past ``tx_airtime_s_per_hour`` is dropped, not delayed: a
-  late reply is no use.
+  that would take it past ``budget()`` is dropped, not delayed: a late reply is
+  no use.
+
+``budget()`` is the configured ``tx_airtime_s_per_hour``, limited by this bot's
+part of the budget OpenBots within 3 hops share (``set_share``, engine/peers.py:
+its fair share, or more if the others left some unused), times the congestion
+factor (mesh/congestion.py: less when the channel is busy)::
+
+    min(own cap, max(fair share, borrowable)) x congestion factor
 
 Pure: the hub tells it what the radio heard and what was sent, and passes the
 clocks in (monotonic for quiet air and answers, wall clock for the budget).
@@ -24,7 +31,12 @@ from __future__ import annotations
 import re
 from collections import deque
 from dataclasses import dataclass
-from typing import Any, Callable, Deque, Dict, Iterable, List, Mapping, Optional, Tuple
+from typing import (
+    TYPE_CHECKING, Any, Callable, Deque, Dict, Iterable, List, Mapping, Optional, Tuple,
+)
+
+if TYPE_CHECKING:
+    from ..engine.peers import Share
 
 # config key -> (default, lowest, highest)
 LIMITS: Dict[str, Tuple[float, float, float]] = {
@@ -33,6 +45,8 @@ LIMITS: Dict[str, Tuple[float, float, float]] = {
     "yield_hop_s": (2.0, 0, 30),
     "yield_jitter_s": (2.0, 0, 30),
     "tx_airtime_s_per_hour": (36.0, 1, 3600),   # 1% duty cycle
+    "mesh_bot_airtime_s_per_hour": (72.0, 0, 3600),  # shared by nearby OpenBots; 0 = off
+    "congestion_floor": (0.25, 0, 1),           # budget left on a congested mesh
 }
 YIELD_MAX_HOPS = 6          # unknown hops count as this many
 ANSWER_KEEP_S = 120.0
@@ -75,11 +89,16 @@ SEND = Verdict("send")
 
 
 class Etiquette:
-    def __init__(self, cost: Optional[Callable[[Any], Optional[float]]] = None):
+    def __init__(self, cost: Optional[Callable[[Any], Optional[float]]] = None,
+                 congestion: Optional[Callable[[], Tuple[float, float]]] = None):
         # job -> its airtime in seconds, None when the radio is not known
         self.cost = cost or (lambda job: None)
+        # () -> (budget factor, channel utilization), mesh/congestion.py
+        self.congestion = congestion
         self.quiet_s = self.quiet_max_s = self.yield_hop_s = self.yield_jitter_s = 0.0
-        self.tx_airtime_s_per_hour = 0.0
+        self.tx_airtime_s_per_hour = self.mesh_bot_airtime_s_per_hour = 0.0
+        self.congestion_floor = 0.0
+        self.share: Optional["Share"] = None
         self.configure({})
         self._last_heard: Optional[float] = None
         self._answers: Dict[Tuple[int, str], Tuple[float, str]] = {}
@@ -104,6 +123,39 @@ class Etiquette:
         except (TypeError, ValueError):
             r = 0.0
         self.load_factor = 1.0 + max(0.0, min(1.0, (r - 0.5) / 0.5))
+
+    # --------------------------------------------------------- the budget
+
+    def set_share(self, share: Optional["Share"]) -> None:
+        """This bot's part of the shared budget; None when no peers are known."""
+        self.share = share
+
+    def congestion_now(self) -> Tuple[float, float]:
+        """(budget factor, channel utilization); (1, 0) without a congestion hook."""
+        if self.congestion is None:
+            return 1.0, 0.0
+        try:
+            factor, util = self.congestion()
+            return max(0.0, min(1.0, float(factor))), max(0.0, min(1.0, float(util)))
+        except Exception:
+            return 1.0, 0.0
+
+    def fair_share(self) -> Optional[float]:
+        """This bot's guaranteed part of the shared budget, None when sharing is off."""
+        mesh = self.mesh_bot_airtime_s_per_hour
+        if mesh <= 0:
+            return None
+        return self.share.fair_s if self.share is not None and self.share.peers else mesh
+
+    def budget(self) -> float:
+        """Seconds on air allowed in the last hour, right now."""
+        own = self.tx_airtime_s_per_hour
+        fair = self.fair_share()
+        if fair is not None:
+            s = self.share
+            borrowable = s.borrowable_s if s is not None and s.peers else fair
+            own = min(own, max(fair, borrowable))
+        return own * self.congestion_now()[0]
 
     # --------------------------------------------------------- what we hear
 
@@ -159,7 +211,7 @@ class Etiquette:
                     return Verdict("wait", wait_s=quiet - since)
         cost = self.cost(job)
         cost = UNKNOWN_AIRTIME_S if cost is None else cost
-        if self.used(wall) + cost > self.tx_airtime_s_per_hour:
+        if self.used(wall) + cost > self.budget():
             self.capped += 1
             return Verdict("drop", reason="airtime cap")
         return SEND
