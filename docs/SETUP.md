@@ -1194,8 +1194,8 @@ GitHub. **Update now** on OpenBot's page works too (below).
 
 The check and the update are openHop's plugin updater, not code in the bot.
 The page asks openHop (`GET /api/plugins/updates`), which asks GitHub for the
-latest full release of the plugin's repository and compares versions the way
-pip does. Clicking update (`POST /api/plugins/update`) has openHop download
+latest full release of the plugin's repository and compares versions (as text
+on openHop images without Python's `packaging`: see below). Clicking update (`POST /api/plugins/update`) has openHop download
 that release's wheel, stop the bot, install it and start it again. Settings
 and data are kept. The bot is silent for about a minute, then the page reloads
 on the new version. The page checks when it opens, when you click **Check

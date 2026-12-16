@@ -2,7 +2,8 @@
 // ---------------------------------------------------------------- updates
 // openHop's plugin manager does the work. GET /api/plugins/updates asks GitHub for
 // the latest full release (never a pre-release) of the repository recorded in the
-// plugin's state.json and compares versions the way pip does. POST
+// plugin's state.json and compares versions (as text when Python's `packaging` is missing:
+// see botMode and openhopWrong, so its answer is checked here). POST
 // /api/plugins/update downloads that release's wheel, stops the bot, installs it
 // and starts it again; settings and data are kept.
 let upd = { state: 'idle', info: null, error: '', at: 0 }; // idle | checking | ok | error
