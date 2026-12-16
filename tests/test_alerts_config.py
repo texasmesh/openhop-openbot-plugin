@@ -20,7 +20,7 @@ def test_defaults_are_clean():
     a, problems = alerts()
     assert a == {"enabled": False, "channel": "", "region": "", "zones": [],
                  "severities": ["Extreme", "Severe"], "max_per_hour": 4,
-                 "include_own_position": True}
+                 "include_own_position": True, "events": []}
     assert not [p for p in problems if "weather" in p]
 
 
@@ -149,3 +149,31 @@ def test_announcement_ordinary_channel_untouched():
     anns, problems = ann("#bot")
     assert anns[0].get("enabled", True) is True
     assert not [p for p in problems if "announcement" in p]
+
+
+def test_events_allowlist():
+    a, problems = alerts(events=["freeze  warning", "Air Quality Alert", "Freeze Warning"])
+    assert a["events"] == ["Air Quality Alert", "Freeze Warning"] and problems == []
+    assert alerts()[0]["events"] == []                  # default: the severities decide
+
+
+@pytest.mark.parametrize("bad,want", [
+    (["Freeze Warning", "Zombie Warning"], ["Freeze Warning"]),
+    (["Freeze Warning", 7, None], ["Freeze Warning"]),
+    ("Freeze Warning", []),
+    ({"Freeze Warning": True}, []),
+])
+def test_events_allowlist_rejects_what_is_not_an_nws_event(bad, want):
+    a, problems = alerts(events=bad)
+    assert a["events"] == want and problems
+
+
+def test_ui_event_list_matches_the_nws_list():
+    import re
+    from pathlib import Path
+
+    from openhop_openbot.services.nws_events import EVENTS
+
+    js = (Path(__file__).parent.parent / "ui" / "js" / "tabs" / "weather.js").read_text()
+    body = re.search(r"const NWS_EVENTS = \[(.*?)\];", js, re.S).group(1)
+    assert re.findall(r"'([^']*)'", body) == sorted(EVENTS)

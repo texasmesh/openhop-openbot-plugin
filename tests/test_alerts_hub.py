@@ -513,6 +513,30 @@ async def test_freshness_uses_the_nws_clock(hub):
     assert len(alert_jobs(hub)) == 1
 
 
+async def test_an_event_allowlist_picks_what_is_announced(tmp_path):
+    h = make(tmp_path, events=["Freeze Warning"])
+    await enabled(h, alert(1, event="Freeze Warning", severity="Moderate"),
+                  alert(2, event="Tornado Warning", severity="Extreme"))
+    (job,) = alert_jobs(h)
+    assert job.text.startswith("WX: Freeze Warning, ")
+    assert say(h).startswith("selected alerts as of ")
+
+
+async def test_changing_the_event_allowlist_takes_a_new_baseline(tmp_path):
+    h = make(tmp_path)
+    await enabled(h)
+    sig = h.store.kv_get("nws_alert_sig")
+    h.cfg["weather"]["alerts"]["events"] = []           # empty: no change, no baseline
+    assert h._alerts_sig(h.cfg["weather"]["alerts"]) == sig
+    h.cfg["weather"]["alerts"]["events"] = ["Freeze Warning"]
+    h.nws.alerts = [alert(event="Freeze Warning", severity="Moderate")]
+    h.alerts_polled = None
+    await h.poll_alerts()
+    assert alert_jobs(h) == []
+    (c,) = h.alert_book.active(time.time())
+    assert (c.state, c.reason) == ("seen", "baseline")
+
+
 # ------------------------------------------------------------------- !alerts
 
 def say(h):

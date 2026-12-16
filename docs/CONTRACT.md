@@ -461,7 +461,7 @@ encrypted, for up to 7 days.
 "weather": {
   "units": "auto", "default_country": "us", "contact": "",
   "alerts": {"enabled": false, "channel": "", "region": "", "zones": [],
-             "severities": ["Extreme", "Severe"], "max_per_hour": 4,
+             "severities": ["Extreme", "Severe"], "events": [], "max_per_hour": 4,
              "include_own_position": true}
 }
 ```
@@ -477,6 +477,7 @@ to the defaults and are reported in `config_problems`.
 | `weather.alerts.region` | `""` | `""` or `#name` | As for announcements, but `*` is rejected. |
 | `weather.alerts.zones` | `[]` | up to 30 | `{"code": "TXC491", "name": "Williamson, TX"}`. `code` is upper-cased, matches `^[A-Z]{2}[CZ][0-9]{3}$` and is unique; others are dropped with a config problem. `name` is cleaned and capped at 60 characters, and is the code when empty. A bare string `"TXC491"` is accepted. |
 | `weather.alerts.severities` | `["Extreme", "Severe"]` | a subset of `Extreme`, `Severe`, `Moderate`, `Minor` | Empty or invalid falls back to the default. |
+| `weather.alerts.events` | `[]` | official NWS event names | Empty: `severities` decides what is announced. Not empty: only alerts whose event is in the list are announced, whatever their severity, and `severities` is not used. Names match without regard to case or spacing and are stored as NWS writes them, sorted; anything not in the NWS event list is dropped with a config problem. |
 | `weather.alerts.max_per_hour` | `4` | 1-12 | Announcements in any hour. The last slot is kept for Extreme and Severe. |
 | `weather.alerts.include_own_position` | `true` | bool | Whether `alert_zones` also looks up the bot's own position. |
 
@@ -496,8 +497,9 @@ it was sent is recorded, not announced; so is every alert found by the first
 check after the feature is turned on. A chain already announced that first
 becomes Extreme is announced once more. No cancel or expiry message is sent.
 `max_per_hour` caps the rest; what is over the cap is dropped, never sent late.
-Chains are kept in the `kv` table (at most 200, up to 7 days) so a restart
-doesn't repeat them. A Severe or Extreme alert that was not sent sends a
+Changing the zones, severities, event list or channel makes the next check a
+baseline too. Chains are kept in the `kv` table (at most 200, up to 7 days) so
+a restart doesn't repeat them. A Severe or Extreme alert that was not sent sends a
 `problems` notification, at most once an hour.
 
 **One announcement per area.** A bot waits 5 to 35 seconds before sending
@@ -516,7 +518,8 @@ older than 5 minutes: `Extreme/Severe alerts as of 14:02: Flood Warning
 (Williamson, TX) til 9:30 AM; ...`, `no Extreme/Severe alerts in 3 areas as of
 14:02`, or, when the last good check is more than 10 minutes old, `alerts
 unavailable since 13:41` (or `alerts unavailable` if there has been none). The
-severities are named unless all four are configured. Only alerts present in
+severities are named unless all four are configured; with an `events` list
+it says `selected alerts` instead. Only alerts present in
 the latest successful check are listed, so cancelled or moved alerts drop out.
 
 `data/nws_zones.json` caches the zones found for each 0.1 degree cell

@@ -260,15 +260,21 @@ class AlertBook:
     # ------------------------------------------------------------ observe --
 
     def observe(self, alerts: Iterable["Alert"], zones: Mapping[str, str], severities: set,
-                server_now: float, baseline: bool) -> List[Chain]:
+                server_now: float, baseline: bool,
+                events: Optional[Iterable[str]] = None) -> List[Chain]:
         """Record ``alerts``, one successful fetch, and return the chains newly
         due (state "pending"): Extreme first, then Severe, Moderate, Minor; by
         sent within each.
+
+        ``events``, when not empty, is the operator's allowlist of event names:
+        only those are wanted, whatever their severity, and ``severities`` is
+        not used. Empty or None: ``severities`` decides.
 
         A chain whose line a peer was heard sending in the last ``FRESH_S`` is
         recorded as heard instead of due. Chains no fetched message belongs to
         leave ``active``; a pending one ends (seen, "ended")."""
         self._expire_heard(server_now)
+        allow = frozenset(events or ())
         due: Dict[str, Chain] = {}
         present: set = set()
         for a in sorted(alerts, key=lambda a: (a.sent, a.id)):
@@ -276,7 +282,8 @@ class AlertBook:
             ids = [a.id] + [r[0] for r in refs]
             area = area_text(a.ugc, zones)
             cancel = a.message_type == "Cancel"
-            wanted = (a.message_type in WANTED_TYPES and a.severity in severities
+            picked = a.event in allow if allow else a.severity in severities
+            wanted = (a.message_type in WANTED_TYPES and picked
                       and a.expires > server_now and bool(area))
 
             key = next((self._ids[i] for i in [a.id] + [r[0] for r in refs]
@@ -486,16 +493,20 @@ def _heard_from(h: Any) -> Optional[Tuple[str, str, str, float]]:
 # --------------------------------------------------------------- summary ---
 
 def summary(chains: Iterable[Chain], ok_at: Optional[float], now: float, tz: str,
-            zones_n: int, *, severities: Optional[Iterable[str]] = None) -> str:
+            zones_n: int, *, severities: Optional[Iterable[str]] = None,
+            events: Optional[Iterable[str]] = None) -> str:
     """The ``!alerts`` reply. Never contains @ # ! [ ]; the caller splits it.
 
     ``severities`` is the configured filter: unless it is all four (or not
-    given), the reply names it ("Extreme/Severe alerts as of ...")."""
+    given), the reply names it ("Extreme/Severe alerts as of ..."). With an
+    ``events`` allowlist the filter is that list instead: "selected alerts"."""
     chains = list(chains)
     wanted = set(severities) if severities is not None else set(RANK)
     named = "/".join(s for s in RANK if s in wanted)
     if not named or wanted >= set(RANK):
         named = ""
+    if events:
+        named = "selected"
     if chains:
         items = []
         for c in chains:

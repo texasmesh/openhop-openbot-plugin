@@ -260,6 +260,7 @@
         "Extreme",
         "Severe"
       ],
+      "events": [],
       "max_per_hour": 4,
       "include_own_position": true
     }

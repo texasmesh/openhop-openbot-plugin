@@ -1,10 +1,13 @@
 'use strict';
 /* The name a zone goes on air with: "Lemhi, ID", so listeners know where it is.
  * A plain suffix test: no pattern is built from NWS data. */
-/* "Extreme/Severe " when only some severities are ticked, "" for all four. */
+/* "Extreme/Severe " when only some severities are ticked, "" for all four;
+ * "selected " when the event allowlist decides instead. */
 const sevWords = () => {
+  const al = cfg.weather.alerts || {};
+  if ((al.events || []).length) return 'selected ';
   const order = ['Extreme', 'Severe', 'Moderate', 'Minor'];
-  const on = order.filter((x) => ((cfg.weather.alerts || {}).severities || []).includes(x));
+  const on = order.filter((x) => (al.severities || []).includes(x));
   return on.length && on.length < 4 ? on.join('/') + ' ' : '';
 };
 const withState = (name, state) => {
@@ -27,6 +30,34 @@ function tabWeather() {
 }
 
 // ---------------------------------------------------------------- NOAA weather alerts
+/* The NWS event names (services/nws_events.py; tests/test_alerts_config.py keeps
+ * the two lists the same). Only these can be put in the allowlist. */
+const NWS_EVENTS = [
+  '911 Telephone Outage', 'Administrative Message', 'Air Quality Alert', 'Air Stagnation Advisory',
+  'Ashfall Advisory', 'Ashfall Warning', 'Avalanche Advisory', 'Avalanche Warning', 'Avalanche Watch',
+  'Beach Hazards Statement', 'Blizzard Warning', 'Blowing Dust Advisory', 'Blowing Dust Warning', 'Blue Alert',
+  'Brisk Wind Advisory', 'Child Abduction Emergency', 'Civil Danger Warning', 'Civil Emergency Message',
+  'Coastal Flood Advisory', 'Coastal Flood Statement', 'Coastal Flood Warning', 'Coastal Flood Watch',
+  'Cold Weather Advisory', 'Dense Fog Advisory', 'Dense Smoke Advisory', 'Dust Advisory', 'Dust Storm Warning',
+  'Earthquake Warning', 'Evacuation Immediate', 'Extreme Cold Warning', 'Extreme Cold Watch',
+  'Extreme Fire Danger', 'Extreme Heat Warning', 'Extreme Heat Watch', 'Extreme Wind Warning', 'Fire Warning',
+  'Fire Weather Watch', 'Flash Flood Statement', 'Flash Flood Warning', 'Flash Flood Watch', 'Flood Advisory',
+  'Flood Statement', 'Flood Warning', 'Flood Watch', 'Freeze Warning', 'Freeze Watch', 'Freezing Fog Advisory',
+  'Freezing Spray Advisory', 'Frost Advisory', 'Gale Warning', 'Gale Watch', 'Hazardous Materials Warning',
+  'Hazardous Seas Warning', 'Hazardous Seas Watch', 'Hazardous Weather Outlook', 'Heat Advisory',
+  'Heavy Freezing Spray Warning', 'Heavy Freezing Spray Watch', 'High Surf Advisory', 'High Surf Warning',
+  'High Wind Warning', 'High Wind Watch', 'Hurricane Force Wind Warning', 'Hurricane Force Wind Watch',
+  'Hurricane Warning', 'Hurricane Watch', 'Hydrologic Outlook', 'Ice Storm Warning',
+  'Lake Effect Snow Warning', 'Lake Wind Advisory', 'Lakeshore Flood Advisory', 'Lakeshore Flood Statement',
+  'Lakeshore Flood Warning', 'Lakeshore Flood Watch', 'Law Enforcement Warning', 'Local Area Emergency',
+  'Low Water Advisory', 'Marine Weather Statement', 'Nuclear Power Plant Warning',
+  'Radiological Hazard Warning', 'Red Flag Warning', 'Rip Current Statement', 'Severe Thunderstorm Warning',
+  'Severe Thunderstorm Watch', 'Severe Weather Statement', 'Shelter In Place Warning', 'Short Term Forecast',
+  'Small Craft Advisory', 'Snow Squall Warning', 'Special Marine Warning', 'Special Weather Statement',
+  'Storm Surge Warning', 'Storm Surge Watch', 'Storm Warning', 'Storm Watch', 'Test', 'Tornado Warning',
+  'Tornado Watch', 'Tropical Cyclone Local Statement', 'Tropical Storm Warning', 'Tropical Storm Watch',
+  'Tsunami Advisory', 'Tsunami Warning', 'Tsunami Watch', 'Typhoon Warning', 'Typhoon Watch',
+  'Volcano Warning', 'Wind Advisory', 'Winter Storm Warning', 'Winter Storm Watch', 'Winter Weather Advisory'];
 const ALERT_SEVERITIES = [
   ['Extreme', 'Extreme', 'An extraordinary threat to life or property, such as a tornado emergency or extreme wind warning.'],
   ['Severe', 'Severe', 'A significant threat: most warnings, such as tornado, severe thunderstorm, flash flood and winter storm warnings.'],
@@ -156,6 +187,41 @@ function alertsCard() {
     });
     return h('label', { class: 'chk sev-row' }, box, h('span', {}, h('b', { text: l }), h('small', { class: 'hint', text: d })));
   });
+  const sevFs = h('fieldset', { class: 'sev-boxes' }, ...sevBoxes);
+  const sevNote = h('p', { class: 'hint', role: 'status' });
+
+  // ---- event allowlist: empty = the severities decide
+  const evFilter = h('input', { type: 'search', class: 'ev-filter', autocomplete: 'off', spellcheck: 'false', placeholder: 'Filter, such as freeze or watch', 'aria-label': 'Filter event names' });
+  const evCount = h('span', { class: 'hint', role: 'status' });
+  const evClear = h('button', { type: 'button', text: 'Clear all' });
+  const evChosen = h('p', { class: 'hint ev-chosen' });
+  const evBoxes = NWS_EVENTS.map((name) => {
+    const box = h('input', { type: 'checkbox', checked: a.events.includes(name) });
+    box.addEventListener('change', () => {
+      a.events = NWS_EVENTS.filter((x) => (x === name ? box.checked : a.events.includes(x)));
+      changed(); paintEvents();
+    });
+    return { name, box, li: h('li', {}, h('label', { class: 'chk' }, box, h('span', { text: name }))) };
+  });
+  const evList = h('ul', { class: 'zone-list ev-list' }, evBoxes.map((x) => x.li));
+  const paintEvents = () => {
+    const n = a.events.length;
+    evCount.textContent = n ? n + ' chosen' : 'None chosen';
+    evClear.disabled = !n;
+    evChosen.textContent = n ? 'Chosen: ' + [...a.events].sort().join(', ') + '.' : '';
+    evChosen.hidden = !n;
+    sevFs.disabled = n > 0;
+    sevNote.textContent = n ? 'Not used while events are chosen below: only those events are announced, whatever their severity.' : '';
+    sevNote.hidden = !n;
+  };
+  evFilter.addEventListener('input', () => {
+    const q = evFilter.value.trim().toLowerCase();
+    evBoxes.forEach((x) => { x.li.hidden = !!q && !x.name.toLowerCase().includes(q); });
+  });
+  evClear.addEventListener('click', () => {
+    a.events = []; evBoxes.forEach((x) => { x.box.checked = false; });
+    changed(); paintEvents();
+  });
 
   // ---- status
   const statusBox = h('div', { class: 'stack tight', 'aria-live': 'polite' });
@@ -212,7 +278,12 @@ function alertsCard() {
       check('Include this bot\'s own position', a, 'include_own_position'),
       h('div', { class: 'row' }, h('label', { class: 'field inline-field' }, h('span', { class: 'lbl', text: 'Add by code' }), code), addBtn,
         h('a', { href: 'https://alerts.weather.gov', target: '_blank', rel: 'noopener', text: 'find your zone code' })), addMsg),
-    h('fieldset', { class: 'setting sev-fs' }, h('legend', { text: 'Which alerts' }), ...sevBoxes),
+    h('fieldset', { class: 'setting sev-fs' }, h('legend', { text: 'Which alerts' }), sevNote, sevFs),
+    h('div', { class: 'setting stack tight', role: 'group', 'aria-labelledby': 'al-events' },
+      h('div', { class: 'txt' }, h('b', { id: 'al-events', text: 'Only these events (optional)' }),
+        h('span', { text: 'Leave empty and the severities above decide. Choose events and only those are announced, whatever their severity, so also tick the warnings you still want, such as Tornado Warning.' })),
+      h('div', { class: 'row' }, evFilter, evClear, evCount),
+      evList, evChosen),
     setting('At most, per hour', 'The last one each hour is kept for Severe and Extreme alerts.', unitIn(a, 'max_per_hour', 'alerts', { min: 1, max: 12, step: 1, aria: 'At most alerts per hour' })));
   const onoff = () => { fs.disabled = !a.enabled; fs.querySelector('.off-hint').hidden = !!a.enabled; paintJob(); };
   const el = card('NOAA weather alerts (US only)', { desc: 'The bot can announce National Weather Service alerts for the areas you pick, on one mesh channel.',
@@ -222,7 +293,7 @@ function alertsCard() {
     fs,
     h('h3', { text: 'Status' }), statusBox,
     h('div', { class: 'row' }, checkBtn), checkOut);
-  drawList(); paintStatus(); paintJob();
+  drawList(); paintStatus(); paintJob(); paintEvents();
   if ((live() || {}).suggest_job && live().suggest_job.state === 'running') poll();
   return { el, refresh: () => { drawList(); paintStatus(); if (paintJob()) poll(); } };
 }

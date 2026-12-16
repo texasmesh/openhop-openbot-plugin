@@ -644,3 +644,42 @@ def test_summary_names_the_severity_filter():
         "no active alerts in 3 areas as of 14:02"
     assert summary(book.active(NOW), NOW, NOW, TZ, 3, severities=ALL).startswith("alerts as of")
     assert summary([], None, NOW, TZ, 3, severities=sev) == "alerts unavailable"
+
+
+# --------------------------------------------------------- event allowlist
+
+def test_event_allowlist_replaces_the_severities():
+    book = AlertBook()
+    due = book.observe([Alert(oid(1), event="Freeze Warning", severity="Moderate"),
+                        Alert(oid(2), event="Tornado Warning", severity="Extreme"),
+                        Alert(oid(3), event="Wind Advisory", severity="Moderate")],
+                       ZONES, {"Extreme", "Severe"}, NOW, False,
+                       events={"Freeze Warning", "Air Quality Alert"})
+    assert [c.event for c in due] == ["Freeze Warning"]
+    assert len(book) == 1
+
+
+def test_empty_event_allowlist_leaves_the_severities_in_charge():
+    for events in (None, set(), []):
+        due = AlertBook().observe([Alert(oid(1), event="Freeze Warning", severity="Moderate"),
+                                   Alert(oid(2), severity="Severe")],
+                                  ZONES, {"Severe"}, NOW, False, events=events)
+        assert [c.key for c in due] == [oid(2)]
+
+
+def test_event_allowlist_still_reannounces_an_upgrade_to_extreme():
+    book = AlertBook()
+    allow = {"Flood Warning"}
+    [c] = book.observe([Alert(oid(1))], ZONES, set(), NOW, False, events=allow)
+    book.mark(c.key, "sent")
+    upd = Alert(oid(2), severity="Extreme", message_type="Update", sent=NOW - 30,
+                references=((oid(1), NOW - 60),))
+    [c2] = book.observe([upd], ZONES, set(), NOW, False, events=allow)
+    assert c2.key == oid(1) and c2.severity == "Extreme"
+
+
+def test_summary_names_an_event_allowlist():
+    assert summary([], NOW, NOW, TZ, 2, severities={"Extreme"}, events={"Freeze Warning"}) \
+        == "no selected alerts in 2 areas as of 14:02"
+    assert summary([], NOW, NOW, TZ, 2, severities={"Extreme"}, events=set()) \
+        == "no Extreme alerts in 2 areas as of 14:02"
