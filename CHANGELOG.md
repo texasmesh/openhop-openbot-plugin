@@ -4,6 +4,17 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.12.0
+
+### Added
+
+- **OpenBots page.** A new page under Monitor shows every OpenBot heard on
+  #openbot in the last 7 days, with this bot in the first row to compare:
+  version (older or newer than yours), on, off or quiet (no status for over
+  6½ hours), uptime, distance and a map link, hops, whether it shares the
+  airtime budget with this bot and its vote, airtime, replies and drops.
+  Tiles at the top count them. The Channels page now links to it.
+
 ## 2.11.0
 
 ### Added

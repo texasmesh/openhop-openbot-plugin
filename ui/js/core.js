@@ -62,7 +62,8 @@ const NAV = [
     ['status', 'Overview', 'Is the bot up, is it answering, and how much air it uses.'],
     ['activity', 'Activity', 'What the bot heard and what it did about it, newest first.'],
     ['usage', 'Usage', 'Requests, replies and airtime over time.'],
-    ['nodes', 'Nodes', 'Every node this radio has heard advertise.']]],
+    ['nodes', 'Nodes', 'Every node this radio has heard advertise.'],
+    ['openbots', 'OpenBots', 'The other OpenBots on this mesh: versions, distance, airtime and who shares the air.']]],
   ['Replies', [
     ['commands', 'Commands', 'What people can ask the bot, and what it answers.'],
     ['announce', 'Announcements', 'Messages the bot posts on a schedule.'],

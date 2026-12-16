@@ -34,3 +34,7 @@
 .alert-list .pill { margin-left: var(--s2); white-space: normal; }
 .jokes-table td.joke-text { white-space: normal; overflow-wrap: anywhere; }
 .jokes-table td.joke-act { width: 1%; white-space: nowrap; text-align: right; }
+.ob-table td.ob-name > span, .ob-table td.ob-name > .pill { margin-left: var(--s2); }
+.ob-table tr.ob-self td { background: var(--accent-bg); }
+.ob-table td small.hint { display: block; }
+.ob-table .nowrap { white-space: nowrap; }

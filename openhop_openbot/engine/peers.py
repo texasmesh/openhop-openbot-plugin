@@ -90,6 +90,36 @@ def share(rows: Iterable[Mapping[str, Any]], mesh_budget_s: float, now: float) -
     return Share(len(near), fair, max(0.0, mesh - used))
 
 
+QUIET_S = STATUS_EVERY_S + 1800.0  # no status for longer than this: missed one
+
+
+def dashboard(rows: Iterable[Mapping[str, Any]], node_of, self_pos, now: float
+              ) -> List[Dict[str, Any]]:
+    """The OpenBots page: each peer heard in the last ``RECENT_S``, with where its
+    node advertised it is (``node_of(pubkey)`` -> a nodes row or None), how far
+    that is from ``self_pos`` (lat, lon) in km, whether it shares the airtime
+    budget with this bot, and whether it has missed a status (``quiet``)."""
+    from .pathresolve import haversine_km
+
+    rows = [r for r in rows if 0 <= now - float(r.get("last_seen") or 0) <= RECENT_S]
+    near = {r["pubkey"] for r in _near(rows, now)}
+    out = []
+    for r in rows:
+        d = dict(r)
+        node = node_of(r["pubkey"]) or {}
+        lat, lon = node.get("lat"), node.get("lon")
+        if lat is None or lon is None or (lat == 0 and lon == 0):
+            lat = lon = None
+        d["lat"], d["lon"] = lat, lon
+        d["km"] = (round(haversine_km(self_pos[0], self_pos[1], lat, lon), 1)
+                   if lat is not None and self_pos else None)
+        d["node_type"] = node.get("type")
+        d["sharing"] = r["pubkey"] in near
+        d["quiet"] = now - float(r.get("last_seen") or 0) > QUIET_S
+        out.append(d)
+    return out
+
+
 class Peers:
     def __init__(self, store):
         self.store = store

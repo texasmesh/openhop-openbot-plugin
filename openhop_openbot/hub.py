@@ -41,7 +41,7 @@ from .engine import alerts as wx_alerts
 from .engine import parts
 from .engine import peers as openbots
 from .engine.bot import DM, Engine, FollowUp, Request, chan_norm, channel_matches
-from .engine.builtins import BUILTINS, builtin_help, sat_reply
+from .engine.builtins import BUILTINS, builtin_help, _node_pos, sat_reply
 from .engine.jokes import SORTS as JOKE_SORTS, JokeBook
 from .engine.pathresolve import split_chain
 from .engine.schedule import Schedule
@@ -2617,6 +2617,8 @@ class Hub:
             return await self.alert_zone(args.get("code"))
         if action == "alerts_check":
             return await self.alerts_check()
+        if action == "openbots":
+            return await asyncio.to_thread(self.openbots_page)
         if action == "jokes":
             desc = args.get("desc")
             sort = str(args.get("sort") or "listed")
@@ -2644,6 +2646,29 @@ class Hub:
                 raise ValueError("companion not connected")
             return {"channels": await self._provision_channels()}
         raise ValueError("unknown action %r" % action)
+
+    def openbots_page(self) -> Dict[str, Any]:
+        """The OpenBots page: this bot, then every OpenBot heard on #openbot in the
+        last 7 days, with distance and whether it shares the airtime budget."""
+        now = time.time()
+
+        def node_of(pubkey: str) -> Optional[Dict[str, Any]]:
+            rows = self.store.nodes_with_key(pubkey)
+            return rows[0] if rows else None
+
+        # the configured position, else the radio's (as !sat)
+        pos = _node_pos({"cfg": self.cfg, "self_pos": self.node.get("self_pos")})
+        me = {**self._status_fields(now), "pubkey": self.node.get("pubkey"),
+              "name": self.node.get("name") or (self.cfg.get("node") or {}).get("name") or "",
+              "lat": pos[0] if pos else None, "lon": pos[1] if pos else None,
+              "status_at": self.peers.status_at()}
+        e = self.etiquette
+        agreed = e.agreed
+        return {"self": me, "slot": self._openbot_slot(), "now": int(now),
+                "peers": openbots.dashboard(self.peers.rows(), node_of, pos, now)[:200],
+                "agreed": None if agreed is None else
+                {"mesh_s": agreed.mesh_s, "floor": agreed.floor, "voters": agreed.voters},
+                "quiet_s": openbots.QUIET_S, "share_max_hops": openbots.SHARE_MAX_HOPS}
 
     def sat_test(self, text: Any) -> Dict[str, Any]:
         """What `!sat <text>` would answer for this node's position (or the place
