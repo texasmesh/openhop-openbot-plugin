@@ -105,6 +105,7 @@ const FIND = [
   ['Aliases', 'commands', 'other trigger'],
   ['Add announcement', 'announce', 'schedule cron beacon'],
   ['Add a joke', 'jokes', 'joke humor funny pun'],
+  ['OpenBots', 'openbots', 'other bots peers neighbours version mesh dashboard'],
   ['Send a message', 'send', 'transmit manual'],
   ['Regions', 'scope', 'scope transport code'],
   ['Add a region', 'scope', 'new'],

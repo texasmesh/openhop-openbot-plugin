@@ -229,18 +229,9 @@ function tabChannels() {
         if (!tx.voters) return tx.mesh_in_force_s === 0 ? h('p', { class: 'small muted', text: 'This bot doesn\u2019t share an airtime budget with them (Advanced, Shared with nearby OpenBots = 0).' }) : null;
         return h('p', { class: 'small muted', text: 'Shared budget in force: ' + tx.mesh_in_force_s + ' s an hour, busy-mesh floor ' + Math.round(tx.floor_in_force * 100) + '%' + (tx.voters > 1 ? ', the median of ' + tx.voters + ' OpenBots\u2019 settings (this one\u2019s included).' : ', this bot\u2019s own settings: no neighbour within 10 hops has voted.') });
       })(),
-      peers.length ? sortWrap(h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, [['OpenBot'], ['Version'], ['On'], ['Up', 'num'], ['Airtime (last h)', 'num'], ['Shares', 'num'], ['Replies 24 h', 'num'], ['Dropped 24 h', 'num'], ['Hops', 'num', 'asc'], ['Last status', 'date']].map(([t, ty, d]) => h('th', { scope: 'col', 'data-sort': ty || null, 'data-sort-default': d || null, text: t })))),
-        h('tbody', {}, peers.map((p) => {
-          const rel = running && p.version ? cmpVer(p.version, running) : 0;
-          return h('tr', {}, h('td', { title: p.pubkey, text: p.name }),
-            h('td', { class: 'mono' + (rel > 0 ? ' warn-text' : ''), 'data-v': p.version, text: p.version + (rel > 0 ? ' (newer)' : rel < 0 ? ' (older)' : '') }),
-            h('td', { text: p.active ? 'yes' : 'off' }), h('td', { 'data-v': p.uptime_s ?? '', text: dur(p.uptime_s) }),
-            h('td', { 'data-v': p.airtime_s, text: p.airtime_s.toFixed(1) + ' / ' + p.budget_s + ' s' }),
-            h('td', { title: 'Its vote for the shared budget and the busy-mesh floor', 'data-v': p.mesh_budget_s ?? '', text: p.mesh_budget_s == null ? '\u2014' : p.mesh_budget_s === 0 ? 'not sharing' : p.mesh_budget_s + ' s, floor ' + Math.round((p.floor || 0) * 100) + '%' }),
-            h('td', { text: p.replies }), h('td', { text: p.dropped }),
-            h('td', { text: p.hops ?? '' }), h('td', { 'data-v': p.last_seen || '', text: ago(p.last_seen) }));
-        })))), 'openbot-peers')
-        : emptyState('No other OpenBots heard yet', ob.slot == null ? 'Join #openbot to hear them.' : 'They show up here when one shares its status on #openbot.')));
+      h('div', { class: 'row' },
+        h('span', { text: (() => { const n = peers.filter((p) => Date.now() / 1000 - p.last_seen <= 7 * 86400).length; return n ? plural(n, 'other OpenBot') + ' heard on #openbot in the last 7 days.' : 'No other OpenBots heard in the last 7 days.'; })() }),
+        h('button', { type: 'button', class: 'sm', text: 'Open the OpenBots page', onclick: () => go('openbots') }))));
   }
 
   // ------------------------------------------------------------ try a name
@@ -293,7 +284,7 @@ function tabChannels() {
     chips(cfg.join, { ph: '#name, then Enter', aria: 'Add a channel to join' })),
     card('Channels heard nearby', { actions: fetchBtn, desc: 'Hashtag channels the radio has heard traffic on. Add one to the radio to listen and answer there.' }, foundBox),
     card('OpenBots on #openbot', {}, peersBox,
-      explain('How this works', 'OpenBots on #openbot share a signed status (version, uptime, airtime, load, and their votes for the shared airtime budget and busy-mesh floor) at start and every 6 hours, as channel data that chat apps do not show. Only statuses whose signature checks out are listed. OpenBots within 10 hops use the median of the votes; Shares shows each one\u2019s vote, \u2014 for a version without votes.')),
+      explain('How this works', 'OpenBots on #openbot share a signed status (version, uptime, airtime, load, and their votes for the shared airtime budget and busy-mesh floor) at start and every 6 hours, as channel data that chat apps do not show. The OpenBots page lists them.')),
     card('Try a name', { desc: 'Check whether a hashtag channel is in use nearby. Nothing is sent on air.',
       more: ['How this works', 'Hashtag channels have a key anyone can work out from the name. The bot keeps a few packets from channels it does not know and lists a name once its key decrypts one. No message text is kept.', 'Anyone can also send "!channel add #name".'] },
     h('div', { class: 'row ch-try' }, h('div', { class: 'grow' }, addIn), tryBtn), tryMsg),

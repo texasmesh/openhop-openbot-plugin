@@ -675,9 +675,31 @@ The bot joins `#openbot` in a free channel slot (never one in use; the
 **Also join** list on the **Channels** page). There, OpenBots share a signed status
 (version, uptime, airtime, load) at start and every 6 hours (hourly while a bot
 uses more than half its budget or more than its share of the shared one), as channel data
-that chat apps don't show. The **Channels** page lists the others, `!openbots`
+that chat apps don't show. The **OpenBots** page lists the others, `!openbots`
 on #openbot answers with them, and you get an `update` notification when a
 neighbour runs a newer version. Empty the Also join list to stay out.
+
+### The OpenBots page
+
+**OpenBots** (under Monitor) shows every OpenBot heard on #openbot in the last
+7 days, with this bot in the first row to compare against.
+- **At the top:** how many were heard in 7 days and in the last 24 hours, how
+  many share the airtime budget with this bot, how many run an older or newer
+  version than this one, and how many are off or quiet.
+- **Status:** On, Off (its operator turned it off), or Quiet (no status for
+  more than 6½ hours: it may be off the air, out of range, or gone from
+  #openbot). Below it, how long it has been up.
+- **Distance** is from this bot (its configured position, else the radio's) to
+  where the other bot's node last advertised, with a map link. A dash means
+  its node hasn't advertised a position.
+- **Shares airtime:** OpenBots within 10 hops that are on and reporting share
+  one hourly airtime budget with this bot. Below it, each one's vote for that
+  budget and the busy-mesh floor.
+- **Airtime**, **replies** (and drops) and **last status** come from each
+  bot's own signed status.
+
+Click a column heading to sort. The page asks the bot again when a new status
+is heard, or when you press **Refresh**.
 
 ## Unscoped traffic
 
