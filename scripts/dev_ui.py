@@ -56,6 +56,7 @@ class State:
         self.fixture = read_json(Path(args.fixture), {}) if args.fixture else {}
         self.update = args.update
         self.no_repo = args.no_repo
+        self.openhop_latest = args.openhop_latest
         self.started = time.time()
         self.version = "0.0.0"
         port = int((read_json(self.config, {}).get("companion") or {}).get("port") or 5001)
@@ -101,6 +102,13 @@ class State:
         if self.no_repo:   # installed from a wheel: openHop does not know the repository
             for k in ("repository", "latestVersion", "releaseTag", "releaseUrl"):
                 out.pop(k)
+        elif self.openhop_latest:  # openHop 1.1.5 without `packaging`: compares as text
+            text_newer = self.openhop_latest > self.version
+            out.update(latestVersion=self.openhop_latest, releaseTag="v" + self.openhop_latest,
+                       updateAvailable=text_newer)
+            if text_newer:
+                out["releaseNotes"] = "## What's new in %s\n- (openHop offers this older release)" \
+                    % self.openhop_latest
         elif self.update:
             out.update(latestVersion="9.9.0", releaseTag="v9.9.0", updateAvailable=True,
                        releaseNotes="## Added\n- A pretend release, for looking at the update "
@@ -193,6 +201,9 @@ def main() -> int:
     ap.add_argument("--fixture", help="a runtime.json saved from a running repeater")
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--update", action="store_true", help="pretend a newer release is out")
+    ap.add_argument("--openhop-latest", metavar="VERSION",
+                    help="answer the updates call with this latest version, compared as text as "
+                         "openHop 1.1.5 does without `packaging` (it offers 2.9.0 to 2.12.0)")
     ap.add_argument("--no-repo", action="store_true",
                     help="answer the updates call without a repository "
                          "(a wheel or openCatalog install)")
