@@ -17,9 +17,10 @@ const botUpd = () => (rt && rt.update) || {};
 const noV = (v) => String(v || '').replace(/^v/, '');
 const botLatest = () => noV(botUpd().latest) || null;
 const botAvailable = () => !!botUpd().available && !!botLatest();
-/* openHop's answer is behind GitHub's: it compares as text (its latest is older than the
- * running version), or its cache is out of date. */
-const openhopTextCompare = () => !!(upd.info || {}).latestVersion && cmpVer(upd.info.latestVersion, runningVersion()) < 0;
+/* openHop compares versions as text: it offers as an update a version that is older than
+ * the one running (openHop 1.1.5's signature; a stale cache never does that). */
+const openhopTextCompare = () => !!(upd.info || {}).updateAvailable && !!upd.info.latestVersion
+  && cmpVer(upd.info.latestVersion, runningVersion()) < 0;
 const openhopWrong = () => upd.state === 'ok' && !!(upd.info || {}).repository && !updAvailable()
   && botAvailable() && cmpVer(botLatest(), runningVersion()) > 0
   && (!(upd.info || {}).latestVersion || cmpVer(botLatest(), upd.info.latestVersion) > 0);
@@ -275,7 +276,8 @@ function updCard(box) {
     } else if (upd.state === 'ok' && i.latestVersion) {
       if (running && cmpVer(running, i.latestVersion) > 0) {
         hint = bl && cmpVer(bl, running) <= 0
-          ? 'Up to date: GitHub\'s latest is v' + bl + '. openHop reports v' + i.latestVersion + '. ' + OPENHOP_TEXT + 'OpenBot offers its updates here instead.'
+          ? 'Up to date: GitHub\'s latest is v' + bl + '. openHop reports v' + i.latestVersion + '. '
+            + (openhopTextCompare() ? OPENHOP_TEXT + 'OpenBot offers its updates here instead.' : 'Its answer is out of date and will catch up.')
           : 'Running ' + running + ', newer than the latest release ' + latest + '.';
       }
     } else if (upd.state === 'ok') hint = 'The repository has no published release yet.';
