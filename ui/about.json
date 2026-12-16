@@ -4,7 +4,7 @@
   "id": "openhop.openbot",
   "version": "2.16.1",
   "repository": "texasmesh/openhop-openbot-plugin",
-  "summary": "OpenBot is a MeshCore command bot that's kind to the mesh: it shares one airtime budget with nearby OpenBots and backs off when the mesh is busy. A !wx reply on air has no room for a credit line (packets are under 100 bytes), so the attribution for its data is on this page, in the documentation and in the README. This page loads nothing from other sites: no web fonts, scripts or map tiles.",
+  "summary": "OpenBot is a MeshCore command bot that's kind to the mesh: it shares one airtime budget with nearby OpenBots and backs off when the mesh is busy. A !wx reply on air has no room for a credit line (packets are at most 160 bytes by default), so the attribution for its data is on this page, in the documentation and in the README. This page loads nothing from other sites: no web fonts, scripts or map tiles.",
   "copyright": "Copyright (c) 2026 openhop-openbot-plugin contributors",
   "license": {
     "spdx": "MIT",
@@ -113,12 +113,27 @@
     {
       "to": "GitHub",
       "what": "A request for this repository's releases, with openhop-openbot/<version> as User-Agent (never your contact); the release wheel",
-      "when": "Update notices or automatic updates on"
+      "when": "Update notices or automatic updates on; and, even with both off, when you open the plugin page and the last check is over 6 hours old, or when you press Check again or Update now"
     },
     {
       "to": "The mesh, on #openbot",
-      "what": "A signed status: version, uptime, on/off, airtime used and budget, replies and dropped frames in 24 h",
+      "what": "A signed status: time, the bot's public key, version, uptime, on/off, airtime used in the last hour and its hourly budget, replies sent and frames dropped or failed in 24 h, and its two votes for the budget OpenBots nearby share: the shared airtime in seconds an hour (0 if it doesn't share) and the busy-mesh floor in percent",
       "when": "When the bot is on #openbot (join)"
+    },
+    {
+      "to": "A webhook you configure (generic JSON), at the https URL you put in Notifications",
+      "what": "A POST of JSON with the notification text, the event name and \"OpenBot\" as the bot name. The text is one of the operator notifications you switched on (a new OpenBot version, a sender ignored or banned with the reason, the bot started with its version and companion name, a problem such as a failed send or a config error, a new channel heard nearby) or a test message, cut to 160 bytes. It can include a sender's name, a channel name or an error message. User-Agent: OpenBot. Redirects aren't followed",
+      "when": "When a switched-on event happens, even while the bot is off; at most 30 an hour per webhook"
+    },
+    {
+      "to": "A Discord webhook you configure, at the https URL you put in Notifications",
+      "what": "A POST of JSON with the same notification text as content, with mentions disabled (so @everyone in mesh text can't ping)",
+      "when": "When a switched-on event happens, even while the bot is off; at most 30 an hour per webhook"
+    },
+    {
+      "to": "A Slack webhook you configure, at the https URL you put in Notifications",
+      "what": "A POST of JSON with the same notification text (with &, < and > escaped)",
+      "when": "When a switched-on event happens, even while the bot is off; at most 30 an hour per webhook"
     },
     {
       "to": "Anywhere else",

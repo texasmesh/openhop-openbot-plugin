@@ -22,8 +22,8 @@ attribution each asks for is given here and on the plugin page.
 | Link shorteners: [v.gd](https://v.gd/), [is.gd](https://is.gd/), [TinyURL](https://tinyurl.com/), [da.gd](https://da.gd/), or your own | Short `!path` and `!mpath` map links (optional) | Third-party services under their own terms. Only the CoreScope map link is sent. |
 | [GitHub](https://github.com/) | Update checks and automatic updates | GitHub's API and release downloads, under [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service). |
 
-A `!wx` reply on air has no room for a credit line (packets are under 100
-bytes); the attribution for its data is here, on the plugin page and in the
+A `!wx` reply on air has no room for a credit line (packets are at most 160
+bytes by default); the attribution for its data is here, on the plugin page and in the
 README.
 
 ## What leaves the repeater
@@ -40,8 +40,11 @@ telemetry.
 | CelesTrak | A satellite's NORAD catalogue number, and the User-Agent (OpenBot's version and repository, plus `weather.contact` if set). Never a position: passes are worked out on the node | The first `!sat` (or **Try it**) for a satellite, then at most once a day for it, or an hour after a failed fetch |
 | Your CoreScope server | Hop hashes and packet hashes (`!path`, `!mpath`), and requests for its region and channel lists | When CoreScope is on |
 | A link shortener | The CoreScope map link | When a shortener is chosen |
-| GitHub | A request for this repository's releases, with `openhop-openbot/<version>` as User-Agent (never your contact); the release wheel | Update notices or automatic updates on |
-| The mesh, on #openbot | A signed status: version, uptime, on/off, airtime used and budget, replies and dropped frames in 24 h | When the bot is on #openbot (`join`) |
+| GitHub | A request for this repository's releases, with `openhop-openbot/<version>` as User-Agent (never your contact); the release wheel | Update notices or automatic updates on; and, even with both off, when you open the plugin page and the last check is over 6 hours old, or when you press **Check again** or **Update now** |
+| The mesh, on #openbot | A signed status: time, the bot's public key, version, uptime, on/off, airtime used in the last hour and its hourly budget, replies sent and frames dropped or failed in 24 h, and its two votes for the budget OpenBots nearby share: the shared airtime in seconds an hour (0 if it doesn't share) and the busy-mesh floor in percent | When the bot is on #openbot (`join`) |
+| A webhook you configure (generic JSON), at the https URL you put in Notifications | A POST of JSON with the notification text, the event name and `"OpenBot"` as the bot name. The text is one of the operator notifications you switched on (a new OpenBot version, a sender ignored or banned with the reason, the bot started with its version and companion name, a problem such as a failed send or a config error, a new channel heard nearby) or a test message, cut to 160 bytes. It can include a sender's name, a channel name or an error message. User-Agent `OpenBot`; redirects aren't followed | When a switched-on event happens, even while the bot is off; at most 30 an hour per webhook |
+| A Discord webhook you configure | A POST of JSON with the same text as `content`, with mentions disabled (so `@everyone` in mesh text can't ping) | As above |
+| A Slack webhook you configure | A POST of JSON with the same text (`&`, `<` and `>` escaped) | As above |
 
 ## Software
 
