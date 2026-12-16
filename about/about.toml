@@ -1,0 +1,173 @@
+# The About tab and SBOM source for OpenBot (contract: docs/ABOUT.md).
+# Keep it in step with docs/ATTRIBUTION.md. Python packages come from the SBOM: don't list them here.
+
+[plugin]
+summary = "OpenBot is a MeshCore command bot that's kind to the mesh: it shares one airtime budget with nearby OpenBots and backs off when the mesh is busy. A !wx reply on air has no room for a credit line (packets are at most 160 bytes by default), so the attribution for its data is on this page, in the documentation and in the README. This page loads nothing from other sites: no web fonts, scripts or map tiles."
+copyright = "Copyright (c) 2026 openhop-openbot-plugin contributors"
+license = "MIT"
+
+[[links]]
+label = "Source code"
+url = "https://github.com/texasmesh/openhop-openbot-plugin"
+
+[[links]]
+label = "Releases"
+url = "https://github.com/texasmesh/openhop-openbot-plugin/releases"
+
+[[links]]
+label = "Report an issue"
+url = "https://github.com/texasmesh/openhop-openbot-plugin/issues"
+
+[[services]]
+name = "Open-Meteo"
+used_for = "!wx forecasts"
+terms = "Weather data by Open-Meteo.com, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Free API for non-commercial use."
+url = "https://open-meteo.com/en/terms"
+
+[[services]]
+name = "National Weather Service (api.weather.gov)"
+used_for = "Weather alerts for the areas you pick (US only), and the county and forecast zone of a position"
+terms = "Data from a US government service, a work of the US government and in the public domain. It needs no key and asks for a contact in the User-Agent."
+url = "https://www.weather.gov/disclaimer"
+
+[[services]]
+name = "Nominatim"
+used_for = "Turning the place in !wx into a position"
+terms = "Data © OpenStreetMap contributors, available under the Open Database License (ODbL) (https://opendatacommons.org/licenses/odbl/). Used under the Nominatim usage policy: at most one request a second, with an identifying User-Agent, and results cached."
+url = "https://operations.osmfoundation.org/policies/nominatim/"
+
+[[services]]
+name = "CelesTrak"
+used_for = "Orbital elements for !sat satellite passes"
+terms = "Free, no key. Fetched one satellite at a time and cached for a day, as CelesTrak's usage guidance asks (no more often than the data changes)."
+url = "https://celestrak.org/NORAD/documentation/gp-data-formats.php"
+
+[[services]]
+name = "OpenStreetMap"
+used_for = "Position links on the plugin page"
+terms = "Map data © OpenStreetMap contributors (ODbL). The page only links to openstreetmap.org; it loads no map tiles itself."
+url = "https://www.openstreetmap.org/copyright"
+
+[[services]]
+name = "CoreScope (your choice of server)"
+used_for = "!path map links, !mpath, the region list, channel names"
+terms = "Data from the CoreScope server you configure, under its operator's terms."
+
+[[services]]
+name = "Link shorteners: v.gd, is.gd, TinyURL, da.gd, or your own"
+used_for = "Short !path and !mpath map links (optional)"
+terms = "Third-party services under their own terms. Only the CoreScope map link is sent."
+
+[[services]]
+name = "GitHub"
+used_for = "Update checks and automatic updates"
+terms = "GitHub's API and release downloads, under GitHub's terms."
+url = "https://docs.github.com/en/site-policy/github-terms/github-terms-of-service"
+
+[[egress]]
+to = "Nominatim"
+what = "The place typed after !wx, the default country, and the User-Agent (OpenBot's version and repository, plus weather.contact if set)"
+when = "A !wx for a place not looked up in the last 30 days"
+
+[[egress]]
+to = "Open-Meteo"
+what = "The place's latitude and longitude, and the same User-Agent"
+when = "A !wx not answered for that place in the last 10 minutes"
+
+[[egress]]
+to = "The National Weather Service (api.weather.gov)"
+what = "The zone codes of the areas you picked, and the User-Agent (OpenBot's version and repository, plus weather.contact if set)"
+when = "Every 3 minutes while weather alerts are on, and for !alerts or Check now when the last check is over 5 minutes old"
+
+[[egress]]
+to = "The National Weather Service"
+what = "Positions rounded to 0.1 degrees (about 11 km): this bot's if ticked, and up to 25 places where nodes advertised one, to look up their county and forecast zone; or the one code you add by hand"
+when = "Only when you press Find areas in my mesh or add a code"
+
+[[egress]]
+to = "CelesTrak"
+what = "A satellite's NORAD catalogue number, and the User-Agent (OpenBot's version and repository, plus weather.contact if set). Never a position: passes are worked out on the node"
+when = "The first !sat (or Try it) for a satellite, then at most once a day for it, or an hour after a failed fetch"
+
+[[egress]]
+to = "Your CoreScope server"
+what = "Hop hashes and packet hashes (!path, !mpath), and requests for its region and channel lists"
+when = "When CoreScope is on"
+
+[[egress]]
+to = "A link shortener"
+what = "The CoreScope map link"
+when = "When a shortener is chosen"
+
+[[egress]]
+to = "GitHub"
+what = "A request for this repository's releases, with openhop-openbot/<version> as User-Agent (never your contact); the release wheel"
+when = "Update notices or automatic updates on; and, even with both off, when you open the plugin page and the last check is over 6 hours old, or when you press Check again or Update now"
+
+[[egress]]
+to = "The mesh, on #openbot"
+what = "A signed status: time, the bot's public key, version, uptime, on/off, airtime used in the last hour and its hourly budget, replies sent and frames dropped or failed in 24 h, and its two votes for the budget OpenBots nearby share: the shared airtime in seconds an hour (0 if it doesn't share) and the busy-mesh floor in percent"
+when = "When the bot is on #openbot (join)"
+
+[[egress]]
+to = "A webhook you configure (generic JSON), at the https URL you put in Notifications"
+what = "A POST of JSON with the notification text, the event name and \"OpenBot\" as the bot name. The text is one of the operator notifications you switched on (a new OpenBot version, a sender ignored or banned with the reason, the bot started with its version and companion name, a problem such as a failed send or a config error, a new channel heard nearby) or a test message, cut to 160 bytes. It can include a sender's name, a channel name or an error message. User-Agent: OpenBot. Redirects aren't followed"
+when = "When a switched-on event happens, even while the bot is off; at most 30 an hour per webhook"
+
+[[egress]]
+to = "A Discord webhook you configure, at the https URL you put in Notifications"
+what = "A POST of JSON with the same notification text as content, with mentions disabled (so @everyone in mesh text can't ping)"
+when = "When a switched-on event happens, even while the bot is off; at most 30 an hour per webhook"
+
+[[egress]]
+to = "A Slack webhook you configure, at the https URL you put in Notifications"
+what = "A POST of JSON with the same notification text (with &, < and > escaped)"
+when = "When a switched-on event happens, even while the bot is off; at most 30 an hour per webhook"
+
+[[egress]]
+to = "Anywhere else"
+what = "Nothing else: no telemetry. Nothing is sent anywhere unless a feature that needs it is in use."
+when = "Never"
+
+[[bundled]]
+name = "OpenBot logo"
+kind = "artwork"
+url = "https://github.com/texasmesh/openhop-openbot-plugin/blob/main/ui/icon.png"
+notes = "The logo was generated with Google Gemini for this project (assets/logo.png, and the icon cropped from it, assets/icon.png and ui/icon.png)."
+
+[[bundled]]
+name = "OpenBot jokes"
+kind = "data"
+license = "MIT"
+url = "https://github.com/texasmesh/openhop-openbot-plugin/blob/main/openhop_openbot/data/jokes.json"
+notes = "The jokes !joke ships with (openhop_openbot/data/jokes.json) were written for this project with the help of Claude (Anthropic). The MeshCore and radio ones are new; many of the rest are retellings of traditional puns and riddles that have no known author. Part of this project, under its license."
+
+[[acknowledgements]]
+text = "Dhovin's meshhub-bot-openhop set the openHop plugin pattern OpenBot follows."
+url = "https://github.com/Dhovin/meshhub-bot-openhop/"
+
+[[acknowledgements]]
+text = "Porchlight (GPL-3.0) inspired careful sending (quiet air, yielding), packet-sized replies with resend, channel discovery, one-click companion setup and verified updates. OpenBot borrowed ideas and measurements from it (such as 99-byte packets), not code."
+url = "https://github.com/mutiny19/porchlight-openhop-plugin"
+
+[[acknowledgements]]
+text = "Everyone on the mesh who tested OpenBot and reported what broke."
+
+[[acknowledgements]]
+text = "The MeshCore companion protocol and packet formats (MIT), which OpenBot speaks."
+url = "https://github.com/meshcore-dev/MeshCore"
+
+[[acknowledgements]]
+text = "openHop Repeater (openhop-dev), whose plugin manager runs OpenBot and installs its libraries."
+url = "https://github.com/openhop-dev"
+
+[[acknowledgements]]
+text = "libsodium (ISC), which PyNaCl bundles for the Ed25519 signatures on OpenBot's status."
+url = "https://libsodium.org/"
+
+[[acknowledgements]]
+text = "sgp4, the satellite orbit propagation behind !sat (Brandon Rhodes, after Vallado et al.)."
+url = "https://pypi.org/project/sgp4/"
+
+[disclaimer]
+text = "OpenBot is open-source software under the MIT license, provided as is, with no warranty, and we aren't responsible for what happens when you run it. We test it and run it ourselves, but we're human: mistakes happen, and any software can have bugs or security holes nobody has found yet. openHop plugins aren't sandboxed. They run with your repeater's full permissions, so do your own checks before you install anything. If you install plugins from a catalogue, whoever controls it decides what your repeater installs, so only use one run by someone you trust. We're not affiliated with or endorsed by the openHop project."

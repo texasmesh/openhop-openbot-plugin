@@ -1,57 +1,83 @@
 'use strict';
-/* Licenses, attribution and what leaves the repeater (docs/ATTRIBUTION.md). */
-function tabAbout() {
-  const a = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
+/* Licenses, attribution and what leaves the repeater. Everything on this page comes from about.json,
+ * generated at build time from about/about.toml and the release's SBOM (docs/ABOUT.md,
+ * docs/ATTRIBUTION.md). Every string from it is shown as text; only https links are links. */
+let aboutDoc = null;   // the parsed about.json once loaded
+let aboutLoading = null;   // the fetch in flight, shared by redraws
+
+function aboutLoad() {
+  if (!aboutLoading) {
+    aboutLoading = fetch('about.json', { cache: 'no-store', credentials: 'same-origin' })
+      .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then((d) => { if (!isObj(d)) throw new Error('not an object'); aboutDoc = d; })
+      .finally(() => { aboutLoading = null; });
+  }
+  return aboutLoading;
+}
+
+function aboutCards(d) {
+  const txt = (v, max = 4000) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const list = (v) => (Array.isArray(v) ? v.filter(isObj) : []);
+  const safeUrl = (u) => { try { const x = new URL(String(u)); return x.protocol === 'https:' ? x.href : ''; } catch (e) { return ''; } };
+  const a = (url, label) => { const href = safeUrl(url); return href ? h('a', { href, target: '_blank', rel: 'noopener', text: label }) : label; };
   const table = (cols, rows) => sortWrap(h('div', { class: 'tablewrap' }, h('table', {}, h('thead', {}, h('tr', {}, cols.map((c) => h('th', { text: c })))),
     h('tbody', {}, rows.map((r) => h('tr', {}, r.map((c) => h('td', {}, c))))))), 'about:' + cols.join('|'));
   const p = (...kids) => h('p', {}, ...kids);
-  return { el: h('div', {},
-    card('OpenBot', {},
-      p('Version ' + (runningVersion() || '?') + '. Free software under the ', a(REPO_URL + '/blob/main/LICENSE', 'MIT License'), '. Copyright (c) 2026 openhop-openbot-plugin contributors.'),
-      p('Source, issues and releases: ', a(REPO_URL, 'github.com/' + REPO), '.'),
-      h('p', { class: 'hint', text: 'The logo was generated with Google Gemini for this project.' })),
-    card('Data and services', { desc: 'Where the weather, place and satellite data come from.' },
-      p('Weather data by ', a('https://open-meteo.com/', 'Open-Meteo.com'), ', licensed under ', a('https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'), '.'),
-      p('Place search by ', a('https://nominatim.org/', 'Nominatim'), '. Data © ', a('https://www.openstreetmap.org/copyright', 'OpenStreetMap contributors'), ', available under the ',
-        a('https://opendatacommons.org/licenses/odbl/', 'Open Database License'), '. Position links open ', a('https://www.openstreetmap.org/', 'OpenStreetMap'), '.'),
-      p('Weather alerts from the ', a('https://www.weather.gov/', 'National Weather Service'), ' (api.weather.gov), a US government service whose data is in the public domain.'),
-      table(['Service', 'Used for', 'Terms'], [
-        ['Open-Meteo', '!wx forecasts', a('https://open-meteo.com/en/terms', 'Free for non-commercial use; CC BY 4.0')],
-        ['National Weather Service (api.weather.gov)', 'Weather alerts for the areas you pick (US only)', a('https://www.weather.gov/disclaimer', 'US government data, public domain')],
-        ['CelesTrak', 'Orbital elements for !sat satellite passes', a('https://celestrak.org/NORAD/documentation/gp-data-formats.php', 'Free, no key; fetched once a day per satellite')],
-        ['Nominatim', 'Turning the place in !wx into a position', a('https://operations.osmfoundation.org/policies/nominatim/', 'Usage policy: one request a second, identified, cached (all kept)')],
-        ['CoreScope (your server)', '!path map links, !mpath, region and channel lists', 'Its operator\'s terms'],
-        ['v.gd, is.gd, TinyURL, da.gd or your own', 'Short map links (optional)', 'Their own terms; only the map link is sent'],
-        ['GitHub', 'Update checks and automatic updates', a('https://docs.github.com/en/site-policy/github-terms/github-terms-of-service', 'GitHub terms')],
-      ]),
-      h('p', { class: 'hint', text: 'A !wx reply on air has no room for a credit line, so the attribution for its data is here and in the documentation. This page loads nothing from other sites: no web fonts, scripts or map tiles.' })),
-    card('What leaves the repeater', { desc: 'Nothing is sent anywhere unless a feature that needs it is in use.' },
-      p('No telemetry.'),
-      table(['To', 'What is sent', 'When'], [
-        ['Nominatim', 'The place typed after !wx, the default country, and the User-Agent (OpenBot version and repository, plus your contact if set)', 'A !wx for a place not looked up in 30 days'],
-        ['Open-Meteo', 'The place\'s latitude and longitude, and the same User-Agent', 'A !wx not answered for that place in 10 minutes'],
-        ['National Weather Service', 'The zone codes of the areas you picked, and the User-Agent (with your contact if set)', 'Every few minutes while weather alerts are on'],
-        ['National Weather Service', 'Positions rounded to 0.1 degrees (about 11 km): this bot\'s if ticked, and up to 25 places where nodes advertised one, to find their county and forecast zone', 'Only when you press "Find areas in my mesh"'],
-        ['CelesTrak', 'A satellite\'s NORAD catalogue number and the User-Agent; never a position (passes are worked out here)', 'The first !sat for a satellite, then at most once a day for it'],
-        ['Your CoreScope server', 'Hop and packet hashes; requests for its region and channel lists', 'When CoreScope is on'],
-        ['A link shortener', 'The CoreScope map link', 'When a shortener is chosen'],
-        ['GitHub', 'A request for this repository\'s releases (User-Agent: openhop-openbot/version, never your contact); the release wheel', 'Update notices or automatic updates on'],
-        ['The mesh, on #openbot', 'A signed status: version, uptime, on/off, airtime and budget, replies and drops in 24 h', 'When the bot is on #openbot'],
-      ])),
-    card('Software', { desc: 'Open-source packages OpenBot is built on.' },
-      table(['Package', 'License', 'Notes'], [
-        [a('https://pypi.org/project/openhop-core/', 'openhop-core'), 'MIT', 'MeshCore protocol, packets and crypto'],
-        [a('https://github.com/pyca/pynacl', 'PyNaCl'), 'Apache-2.0', 'Ed25519 signatures; bundles libsodium (ISC)'],
-        [a('https://github.com/python-cffi/cffi', 'cffi'), 'MIT-0', 'Used by PyNaCl'],
-        [a('https://github.com/eliben/pycparser', 'pycparser'), 'BSD-3-Clause', 'Used by cffi'],
-        [a('https://www.pycryptodome.org/', 'PyCryptodome'), 'BSD-2-Clause, Unlicense and MIT', 'Used by openhop-core'],
-        [a('https://pyyaml.org/', 'PyYAML'), 'MIT', 'Used by openhop-core'],
-        [a('https://pypi.org/project/sgp4/', 'sgp4'), 'MIT', 'Satellite orbits for !sat'],
-      ]),
-      p('OpenBot speaks the ', a('https://github.com/meshcore-dev/MeshCore', 'MeshCore'), ' companion protocol and packet formats (MIT) and runs as a plugin of openHop Repeater (', a('https://github.com/openhop-dev', 'openhop-dev'), ').')),
-    card('Acknowledgements', { desc: 'Thanks to the projects and people who shaped OpenBot.' },
-      h('ul', {},
-        h('li', {}, a('https://github.com/Dhovin/meshhub-bot-openhop/', 'Dhovin\'s meshhub-bot-openhop'), ' set the openHop plugin pattern OpenBot follows.'),
-        h('li', {}, a('https://github.com/mutiny19/porchlight-openhop-plugin', 'Porchlight'), ' (GPL-3.0) inspired careful sending, packet-sized replies with resend, channel discovery, one-click companion setup and verified updates. OpenBot borrowed ideas and measurements from it, not code.'),
-        h('li', { text: 'Everyone on the mesh who tested OpenBot and reported what broke.' })))) };
+  const hint = (t) => h('p', { class: 'hint', text: t });
+
+  const repoName = txt(d.repository, 200);
+  const repo = /^[\w.-]+\/[\w.-]+$/.test(repoName) ? repoName : '';
+  const lic = isObj(d.license) ? d.license : {};
+  const links = list(d.links).filter((l) => safeUrl(l.url));
+  const services = list(d.services), egress = list(d.egress), software = list(d.software);
+  const texts = list(d.license_texts).filter((t) => txt(t.text, 200000));
+  const acks = list(d.acknowledgements).filter((k) => txt(k.text));
+  const sb = isObj(d.sbom) ? d.sbom : {};
+  const cards = [];
+
+  cards.push(card(txt(d.name, 100) || 'OpenBot', {},
+    p('Version ' + (runningVersion() || txt(d.version, 60) || '?') + '. Free software under the ',
+      repo ? a('https://github.com/' + repo + '/blob/main/LICENSE', (txt(lic.spdx, 60) || 'license') + ' License') : (txt(lic.spdx, 60) || 'license'),
+      '. ' + txt(d.copyright, 300) + '.'),
+    txt(d.summary) ? p(txt(d.summary)) : null,
+    links.length ? p('Source, issues and releases: ', links.map((l, i) => [i ? ', ' : '', a(l.url, txt(l.label, 120))]), '.') : null,
+    ...software.filter((s) => s.kind === 'artwork' && txt(s.notes)).map((s) => hint(txt(s.notes)))));
+
+  if (services.length) {
+    cards.push(card('Data and services', { desc: 'Where the weather, place and satellite data come from, and the terms and credit that go with it.' },
+      table(['Service', 'Used for', 'Terms'], services.map((s) => [a(s.url, txt(s.name, 200)), txt(s.used_for, 500), txt(s.terms, 1000)]))));
+  }
+
+  cards.push(card('What leaves the repeater', { desc: 'Nothing is sent anywhere unless a feature that needs it is in use.' },
+    egress.length ? [p('No telemetry.'), table(['To', 'What is sent', 'When'], egress.map((e) => [txt(e.to, 300), txt(e.what, 1000), txt(e.when, 500)]))]
+      : p('Nothing. OpenBot sends no data off the repeater.')));
+
+  if (software.length) {
+    cards.push(card('Software', { desc: 'Open-source packages OpenBot is built on, and what ships with it. Read from the release\'s software bill of materials.' },
+      table(['Name', 'Version', 'License', 'Kind', 'Notes'], software.map((s) => [a(s.url, txt(s.name, 200)), txt(s.version, 60), txt(s.license, 200), txt(s.kind, 40), txt(s.notes, 1000)])),
+      txt(sb.format, 60) ? p(txt(sb.format, 60) + (typeof sb.components === 'number' ? ', ' + sb.components + ' components. ' : '. '), safeUrl(sb.url) ? a(sb.url, 'Download the SBOM for this version') : null) : null));
+  }
+
+  if (txt(lic.text, 200000) || texts.length) {
+    cards.push(card('License texts', {},
+      [{ name: (txt(lic.spdx, 60) || 'OpenBot') + ' License', text: txt(lic.text, 200000) }, ...texts].filter((t) => t.text).map((t) =>
+        h('details', { class: 'explain' }, h('summary', { text: txt(t.name, 120) }), h('pre', { class: 'notes', tabindex: 0, text: txt(t.text, 200000) })))));
+  }
+
+  if (acks.length) {
+    cards.push(card('Acknowledgements', { desc: 'Thanks to the projects and people who shaped OpenBot.' },
+      h('ul', {}, acks.map((k) => h('li', {}, txt(k.text), safeUrl(k.url) ? [' ', a(k.url, safeUrl(k.url).replace(/^https:\/\//, '').replace(/\/$/, ''))] : null)))));
+  }
+
+  if (txt(d.disclaimer)) cards.push(card('Disclaimer', {}, p(txt(d.disclaimer))));
+  return cards;
+}
+
+function tabAbout() {
+  const el = h('div', {});
+  const show = () => el.replaceChildren(...aboutCards(aboutDoc));
+  const fail = () => { el.replaceChildren(h('p', { class: 'hint', role: 'status', text: 'Could not load the About information (about.json).' })); };
+  if (aboutDoc) show();
+  else { el.append(h('p', { class: 'hint', role: 'status', text: 'Loading…' })); aboutLoad().then(show, fail); }
+  return { el };
 }

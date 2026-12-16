@@ -1,4 +1,4 @@
-"""scripts/make_sbom.py against tiny local wheels.
+"""scripts/make_sbom.py and scripts/make_about.py against tiny local wheels.
 
 No network: the venv step is replaced by a runner that unpacks the wheels into
 a directory and runs make_sbom's own inspection snippet over it, so markers,
@@ -11,6 +11,8 @@ import base64
 import hashlib
 import importlib.util
 import json
+import re
+import subprocess
 import sys
 import uuid
 import zipfile
@@ -29,6 +31,7 @@ def _load(name: str):
 
 
 make_sbom = _load("make_sbom")
+make_about = _load("make_about")
 
 PLUGIN = "demo-plugin"
 MESHKIT_COMMIT = "0ff54bdfc379c6d04b92129197d31db85bcb338a"
@@ -165,6 +168,8 @@ def deps(bom: dict) -> dict:
     return {d["ref"]: d["dependsOn"] for d in bom["dependencies"]}
 
 
+# --- make_sbom ---------------------------------------------------------------
+
 def test_sbom_essentials(sbom):
     assert sbom["bomFormat"] == "CycloneDX"
     assert sbom["specVersion"] == "1.5"
@@ -284,3 +289,176 @@ def test_looks_spdx(text, spdx):
 def test_timestamp_from_source_date_epoch(monkeypatch, tmp_path):
     monkeypatch.setenv("SOURCE_DATE_EPOCH", "0")
     assert make_sbom.timestamp(tmp_path) == "1970-01-01T00:00:00Z"
+
+
+# --- OpenBot's own about/about.toml, ui/about.json and ui/js/tabs/about.js ---------------------
+
+ABOUT_TOML = make_sbom.load_about(ROOT / "about" / "about.toml")
+COMMITTED = json.loads((ROOT / "ui" / "about.json").read_text(encoding="utf-8"))
+
+
+def test_about_output_is_deterministic(repo, sbom):
+    first = make_about.dumps(make_about.build_about(root=repo, sbom=sbom, tag="v1"))
+    again = make_about.dumps(make_about.build_about(root=repo, sbom=sbom, tag="v1"))
+    assert first == again
+
+
+def test_every_service_and_egress_row_reaches_about_json():
+    assert ABOUT_TOML["services"] and ABOUT_TOML["egress"]
+    assert [s["name"] for s in COMMITTED["services"]] == [s["name"] for s in ABOUT_TOML["services"]]
+    for src, out in zip(ABOUT_TOML["services"], COMMITTED["services"], strict=True):
+        assert (out["used_for"], out["terms"], out["url"]) == (
+            src["used_for"], src["terms"], src.get("url", ""))
+    assert [(e["to"], e["what"], e["when"]) for e in COMMITTED["egress"]] == [
+        (e["to"], e["what"], e["when"]) for e in ABOUT_TOML["egress"]]
+    assert [a["text"] for a in COMMITTED["acknowledgements"]] == [
+        a["text"] for a in ABOUT_TOML["acknowledgements"]]
+    software = {s["name"]: s for s in COMMITTED["software"]}
+    for item in ABOUT_TOML["bundled"]:
+        assert software[item["name"]]["kind"] == item["kind"]
+        assert software[item["name"]]["notes"] == item["notes"]
+
+
+def _urls(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "url" and value:
+                yield value
+            else:
+                yield from _urls(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from _urls(value)
+
+
+def test_about_json_links_are_all_https():
+    urls = list(_urls(COMMITTED))
+    assert len(urls) > 10
+    assert [u for u in urls if not u.startswith("https://")] == []
+
+
+def test_committed_about_json_is_what_make_about_generates():
+    """Everything but the SBOM-derived software list is rebuilt from the sources; the software
+    list is read back from the committed file (CI regenerates it from a real SBOM, and --check
+    compares that with the committed copy)."""
+    comps = [{"name": s["name"], "version": s["version"], "description": s["notes"],
+              "licenses": [{"expression": s["license"]}] if s["license"] else [],
+              "externalReferences": [{"type": "website", "url": s["url"]}] if s["url"] else [],
+              "properties": [{"name": make_about.KIND_PROP, "value": s["kind"]}]}
+             for s in COMMITTED["software"]]
+    sbom = {"specVersion": "1.5", "components": comps,
+            "metadata": {"component": {"version": COMMITTED["version"]}}}
+    fresh = make_about.build_about(root=ROOT, sbom=sbom)
+    assert make_about.comparable(fresh) == make_about.comparable(COMMITTED)
+    manifest = json.loads((ROOT / "openhop-plugin.json").read_text(encoding="utf-8"))
+    assert COMMITTED["version"] == manifest["version"]
+    assert (COMMITTED["name"], COMMITTED["id"]) == (manifest["name"], manifest["id"])
+
+
+def test_about_tab_has_no_hard_coded_services():
+    js = (ROOT / "ui" / "js" / "tabs" / "about.js").read_text(encoding="utf-8")
+    low = js.lower()
+    assert "about.json" in js and "no-store" in js
+    names = ["Open-Meteo", "Nominatim", "CelesTrak", "CoreScope", "weather.gov", "openstreetmap",
+             "v.gd", "is.gd", "TinyURL", "da.gd", "Gemini", "Porchlight", "Dhovin", "MeshCore",
+             "PyNaCl", "libsodium", "sgp4", "openhop-core"]
+    names += [s["name"].split(" (")[0] for s in ABOUT_TOML["services"] if s["name"] != "GitHub"]
+    assert [n for n in names if n.lower() in low] == []
+    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "style:"):
+        assert sink not in js
+
+
+# --- make_about --------------------------------------------------------------
+
+KEYS = ["schema", "name", "id", "version", "repository", "summary", "copyright", "license",
+        "links", "services", "egress", "software", "license_texts", "acknowledgements",
+        "disclaimer", "sbom"]
+
+
+def test_about_matches_the_schema(repo, sbom):
+    about = make_about.build_about(root=repo, sbom=sbom)
+    assert list(about) == KEYS
+    assert about["schema"] == 1
+    assert (about["name"], about["id"], about["version"]) == ("Demo", "demo", "1.2.3+edge.4")
+    assert about["repository"] == "acme/demo-plugin"
+    assert about["license"] == {"spdx": "MIT", "text": "MIT License\n\nCopyright (c) 2026 demo\n"}
+    assert about["services"] == [{"name": "Example API", "used_for": "Examples",
+                                  "terms": "Example terms", "url": ""}]
+    assert about["acknowledgements"] == [{"text": "Thanks", "url": ""}]
+    assert about["license_texts"] == [{"name": "Michroma",
+                                       "text": "SIL OPEN FONT LICENSE Version 1.1\n"}]
+    assert about["disclaimer"] == "Provided as is."
+    assert about["sbom"] == {
+        "format": "CycloneDX 1.5", "components": 5,
+        "url": "https://github.com/acme/demo-plugin/releases/download/v1.2.3+edge.4/sbom.cdx.json"}
+    software = {s["name"]: s for s in about["software"]}
+    assert software["meshkit"]["kind"] == "vendored-code"
+    assert software["Michroma"] == {"name": "Michroma", "version": "", "license": "OFL-1.1",
+                                    "url": "https://github.com/googlefonts/Michroma-font",
+                                    "kind": "font", "notes": "Display headings"}
+    assert software["dep-d"]["license"] == "MIT"
+    assert software["dep-a"]["kind"] == "library"
+
+
+def test_about_sbom_url_uses_the_release_tag(repo, sbom):
+    about = make_about.build_about(root=repo, sbom=sbom, tag="edge")
+    assert about["sbom"]["url"].endswith("/releases/download/edge/sbom.cdx.json")
+
+
+def test_about_needs_about_toml(repo, sbom):
+    (repo / "about" / "about.toml").unlink()
+    with pytest.raises(SystemExit, match="about.toml is missing"):
+        make_about.build_about(root=repo, sbom=sbom)
+
+
+def test_about_rejects_a_missing_required_field(repo, sbom):
+    path = repo / "about" / "about.toml"
+    path.write_text(path.read_text().replace('when = "Every poll"\n', ""))
+    with pytest.raises(SystemExit, match=r"\[\[egress\]\] #1.when"):
+        make_about.build_about(root=repo, sbom=sbom)
+
+
+def test_about_license_file_must_stay_in_the_repo(repo, sbom):
+    path = repo / "about" / "about.toml"
+    path.write_text(path.read_text().replace("ui/fonts/OFL.txt", "../../etc/passwd"))
+    with pytest.raises(SystemExit, match="license_file"):
+        make_about.build_about(root=repo, sbom=sbom)
+
+
+def _git(repo: Path, *args: str) -> None:
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "-c", "commit.gpgsign=false", *args], check=True, capture_output=True)
+
+
+def test_check_ignores_version_and_url_but_not_dependencies(repo, sbom, capsys):
+    out = repo / "ui" / "about.json"
+    sbom_file = repo / "sbom.json"
+    sbom_file.write_text(json.dumps(sbom))
+    _git(repo, "init", "-q")
+    argv = ["--root", str(repo), "--sbom", str(sbom_file), "--out", str(out)]
+    assert make_about.main(argv) == 0
+
+    assert make_about.main(["--root", str(repo), "--check", str(out)]) == 1
+    assert "is not committed" in capsys.readouterr().out
+
+    _git(repo, "add", "ui/about.json")
+    _git(repo, "commit", "-q", "-m", "about")
+    sbom["metadata"]["component"]["version"] = "9.9.9"
+    sbom_file.write_text(json.dumps(sbom))
+    assert make_about.main(argv + ["--tag", "edge"]) == 0
+    assert make_about.main(["--root", str(repo), "--check", str(out)]) == 0
+
+    sbom["components"] = sbom["components"][1:]
+    sbom_file.write_text(json.dumps(sbom))
+    assert make_about.main(argv) == 0
+    assert make_about.main(["--root", str(repo), "--check", str(out)]) == 1
+    assert "is out of date" in capsys.readouterr().out
+
+
+def test_about_tab_uses_the_validated_repository_name():
+    """The repository is checked and used as the same (truncated) value, so an
+    over-long name can't add a path to the license link."""
+    src = (ROOT / "ui" / "js" / "tabs" / "about.js").read_text(encoding="utf-8")
+    assert "? d.repository" not in src
+    assert re.search(r"const repoName = txt\(d\.repository, \d+\);", src)
+    assert "test(repoName) ? repoName : ''" in src
