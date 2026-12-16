@@ -99,7 +99,9 @@ that breaks one needs a design change here first.
    threat table.
 3. **Every built-in command ships off, except `!openbots`.** A new install
    answers nothing until the operator switches commands on, and a built-in
-   added by an upgrade arrives off. Enforced: `config.default.json`,
+   added by an upgrade arrives off. Configs with no `commands` list, or saved
+   before 2.0, keep the pre-2.4.0 rule (`config.py:load`, `OFF_BEFORE_2_4`).
+   Enforced: `config.default.json`,
    `config.py:offer_new_commands`. Test: `tests/test_commands_default_off.py`.
 4. **`!openbots` answers only on the hashtag channel `#openbot`, never in a
    DM**, whatever its own settings say. Enforced: `Engine.commands`,

@@ -9,7 +9,9 @@ this page is the short reference.
 Every command ships **off** (since 2.4.0). Switch on the ones you want, and
 add your own, on the plugin's **Commands** page in the openHop web UI. Your
 choices survive upgrades and restarts, and a command that is new in an upgrade
-arrives off.
+arrives off. (A config saved before 2.0, or one with no command list at all,
+keeps the older rule: built-ins on, except `!wx`, `!alerts`, `!sat` and
+`!joke`. See [CONTRACT.md](CONTRACT.md#commands).)
 
 The one exception is `!openbots`, which is always on, and only in #openbot.
 
@@ -60,8 +62,9 @@ replaces the global one when set.
   off on channels. To silence a command completely, switch off both.
 - **Max hops:** the farthest a request may have travelled.
 
-The bot never replies on Public, and never on any channel listed in
-`scope.protected_channels`, even if a command lists it. Open a command on the
+The bot never replies on a channel listed in `scope.protected_channels`,
+even if a command lists it. Public is on that list by default. An operator can
+take it off, and then a command that covers Public answers there: leave it on. Open a command on the
 Commands page to set **Where it answers**.
 
 Full detail is in [Scoping](SETUP.md#scoping) and [Regions](SETUP.md#regions).

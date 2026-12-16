@@ -29,8 +29,11 @@ after a failure), downloads its wheel, checks its SHA-256 against GitHub's
 asset digest and the release's `.whl.sha256` (every one published must match,
 at least one must exist), and only then installs it and restarts through
 openHop's plugin-manager socket. One try per version, again an hour after a
-failure, which also sends a `problems` notification. Off (the default), the
-page's update button, which uses openHop's updater, is the only way.
+failure, which also sends a `problems` notification. Off (the default),
+nothing installs on its own: an update needs **Update now** on the page,
+which uses openHop's updater, or, when openHop can't offer the update, the
+`update_now` action, which runs the same download, SHA-256 check and install
+as automatic updates.
 
 ### Companion and on/off
 
@@ -173,8 +176,10 @@ hashtag channel only (`#openbot` never covers a private channel called
 (`bot` covers `#bot`). Sends to a named channel (notifications,
 announcements, `send`) pick the slot with exactly that name first, and refuse
 when the name fits more than one slot.
-`scope.protected_channels` always wins: a command never answers on Public
-even if it is listed. Since 2.7.0 the same holds for everything the bot sends
+`scope.protected_channels` always wins: a command never answers on a
+protected channel, even if it is listed. Public is in the list by default; if
+an operator removes it, a command whose channels (or `scope.channels`) cover
+Public answers there, so it should stay. Since 2.7.0 the same holds for everything the bot sends
 (see Sending, Protected channels).
 
 ### Regions
@@ -227,7 +232,9 @@ about region me`). A built-in command you delete is not added back.
 Every shipped command has `"enabled": false` (since 2.4.0), so a new install
 answers nothing until the operator switches commands on, and a built-in added by
 an upgrade arrives off. A saved config with no `commands` key at all keeps the
-shipped commands as they were before 2.4.0: all on but `wx`. `openbots` is the
+shipped commands as they were before 2.4.0: all on but `wx`, `alerts`, `sat`
+and `joke`. A config without `commands_offered` (saved before 2.0) gets each
+new built-in the same way, switched on unless it is one of those four. `openbots` is the
 exception: the bot answers it on `#openbot` and never anywhere else (not in a
 DM), whatever its `enabled`, `channels` and `dm` say, and even if it was
 deleted from the list (then with the shipped trigger, `!openbots`). The rest of
@@ -257,7 +264,8 @@ every other id, custom commands included. Anything else is reported in
 
 ### Sending
 
-Every frame goes through one queue, with these limits:
+Every frame except adverts goes through one queue, with these limits (adverts:
+see **Adverts and the queue** below):
 
 | Key | Default | Range | Meaning |
 |---|---|---|---|
@@ -308,6 +316,13 @@ in an hour sends a `problems` notification, if it fits the budget.
 **Quiet air.** A frame waits until the radio has heard nothing (apart from
 the bot's own frames relayed back) for `quiet_s`, but no more than
 `quiet_max_s`.
+
+**Adverts and the queue.** Adverts go straight to the companion, not through
+the queue, so they skip the gap, the per-minute cap and the quiet-air wait. A
+scheduled advert is sent only while the bot is turned on and only if it fits
+the airtime budget. The `advert` action (the page's **Advert** button) skips
+the budget check and the off switch too: it sends whenever the companion is
+connected. Either way the advert is charged to the budget once it is sent.
 
 **Yielding.** A channel reply from a command with `yield` on waits
 `min(hops, 6) * yield_hop_s` plus a random `0..yield_jitter_s` (unknown hops
@@ -1017,7 +1032,10 @@ and `suggest_job` are the result and progress of `alert_zones`
 
 The Updates card's check and **Update now** button (Node & companion page, and the notice above every page) call openHop's plugin
 updater directly; the bot is not involved and `runtime.json` only matters
-for spotting the new version after a restart.
+for spotting the new version after a restart. The exception: when openHop has
+no repository recorded, or offers nothing newer while the bot's own check
+finds a newer release, the card uses the bot's `update_check` and
+`update_now` actions instead (see the mailbox table).
 
 | Call | What the page uses |
 |---|---|
