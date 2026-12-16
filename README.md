@@ -75,6 +75,7 @@ off. The exception is `!openbots`, which is always on, and only on #openbot.
 - Scope commands by channel, region, DM or hop count. The bot never replies on Public.
 - Long replies go out as numbered parts of at most 160 bytes, spaced apart, and anyone who missed one can send `2/3` to get it again
 - Scheduled announcements
+- Scheduled adverts (whole mesh once a day by default, or neighbours only, or off), so people can add the bot as a contact and DM it
 
 **Good on the air**
 
@@ -103,7 +104,7 @@ By default OpenBot keeps no message text. It keeps:
 - **Message counts, with no text.** For each channel or DM message heard: the sender, time, channel, region and hop count, for 7 days. This feeds `!me`, `!stats`, top senders and the usage charts. Only the `{lastmsg}` reply token needs the words, and it answers "this bot doesn't keep message text".
 - **The node roster:** every node heard (name, type, position if advertised, last heard, hops, SNR, advert count), for 60 days.
 - **Encrypted discovery samples.** [Channel discovery](docs/SETUP.md#channel-discovery-channel) keeps up to 2048 packets of channel traffic the bot couldn't decrypt (at most 8 per channel hash), still encrypted, for up to 7 days, so a channel name suggested later can be checked against them. Once a name decrypts a packet, the decrypted text is discarded. These are encrypted, but a hashtag channel's key comes from its public name, so anyone who guesses the name can read them.
-- **Usage stats:** one row per command request, and traffic and airtime counts, for up to a year.
+- **Usage stats:** one row per command request, and traffic and airtime counts, for up to a year. Who asked is kept as long by default; set `privacy.usage_sender_days` (0-366) to remove names sooner and keep the counts.
 
 Set `privacy.message_text_days` (0-30, default 0) on the **Moderation** page (**Message text**) to keep message text for that many days, so `{lastmsg}` works. Lowering it erases older text at once, and the database zeroes the deleted bytes on disk. Upgrading to 2.5.0 deletes all stored message text, because the default is 0. See [docs/CONTRACT.md](docs/CONTRACT.md#privacy).
 

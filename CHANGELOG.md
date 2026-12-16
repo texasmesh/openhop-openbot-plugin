@@ -4,6 +4,32 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.15.0
+
+### Added
+
+- **Scheduled adverts,** so people can add the bot as a contact and DM it.
+  The **Adverts** card on the **Node** page sets whole mesh (flood),
+  neighbours (zero-hop) or off, and how often: every 6 to 168 hours.
+  - **Upgrade note:** this is **on by default**. After updating, the bot sends
+    a flood advert within a minute or so, unless it sent an advert in the last
+    24 hours, then one every 24 hours. Set it to **Off** to keep advertising by
+    hand only.
+  - The time of the last advert is stored, so restarting the bot never sends
+    an extra one. Pressing an advert button restarts the timer (a neighbours
+    advert only restarts a neighbours schedule).
+  - Adverts go straight to the radio, as the buttons' do: they don't wait for
+    quiet air. One the radio refuses or doesn't confirm is tried again 10
+    minutes later.
+  - Scheduled adverts count against the airtime budget and wait while it is
+    used up, and none go out while the bot is turned off.
+- **Keep requester names for** (Moderation page, `privacy.usage_sender_days`,
+  0-366 days): how long the usage records keep who used each command. After
+  that the name is removed and the rest of the row stays, so the Usage charts
+  keep their counts; Top requesters leaves those rows out. The default, 366,
+  keeps names as long as before. Scope nudge records follow it too, but keep a
+  name as long as the longest nudge window needs it.
+
 ## 2.14.0
 
 ### Changed

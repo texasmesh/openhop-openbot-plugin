@@ -36,7 +36,8 @@ const DEFAULTS = {
   corescope: { enabled: false, base_url: '', regions: true, shortener: 'v.gd', shortener_url: '', shortener_key: '', mpath_wait_s: 30 },
   discovery: { enabled: true, admins: [], names: [], corescope: true },
   updates: { auto: false },
-  privacy: { message_text_days: 0 },
+  privacy: { message_text_days: 0, usage_sender_days: 366 },
+  adverts: { mode: 'flood', interval_h: 24 },
   notify: { targets: [], events: { update: false, ignored: false, started: false, problems: false, channels: false }, max_per_hour: 6 },
 };
 
@@ -425,6 +426,9 @@ function validate() {
   if (c.notify.max_per_hour < meshN) e.push('Notifications per hour must be at least the number of channel and DM targets (' + meshN + '): each notification goes to all of them');
   const md = c.privacy.message_text_days;
   if (typeof md !== 'number' || !Number.isInteger(md) || md < 0 || md > 30) e.push('Message text days must be a whole number from 0 to 30');
+  num(c.privacy.usage_sender_days, 'Keep requester names for', 0, 366, true);
+  if (!['off', 'zero_hop', 'flood'].includes(c.adverts.mode)) e.push('Scheduled adverts must be off, neighbours or whole mesh');
+  num(c.adverts.interval_h, 'Advert every', 6, 168, false);
   const sa = c.satellites || {};
   num(sa.min_elevation_deg, 'Lowest peak (Satellites)', 0, 60, true);
   num(sa.hours, 'Look ahead (Satellites)', 6, 72, true);
@@ -467,7 +471,7 @@ function changed(cb) { if (cb) cb(); chrome(); }
 /* Which page a top-level config key is edited on (limits is split by key). */
 const KEY_TAB = { commands: 'commands', commands_offered: 'commands', announcements: 'announce', weather: 'weather', satellites: 'satellites', scope: 'scope', regions: 'scope', nudges: 'scope',
   channels: 'channels', join: 'channels', discovery: 'channels', corescope: 'corescope', bans: 'moderation', admins: 'moderation', auto_ban: 'moderation',
-  notify: 'notify', privacy: 'moderation', node: 'node', companion: 'node', updates: 'node', setup: 'node', active: 'status', log_level: 'advanced', limits: 'advanced' };
+  notify: 'notify', privacy: 'moderation', adverts: 'node', node: 'node', companion: 'node', updates: 'node', setup: 'node', active: 'status', log_level: 'advanced', limits: 'advanced' };
 const LIMIT_TAB = { user_cooldown_s: 'moderation', user_max_requests: 'moderation', user_window_s: 'moderation', reply_in_request_region: 'scope' };
 const SCOPE_TAB = { channels: 'channels', protected_channels: 'channels' };
 function dirtyTabs() {
@@ -486,9 +490,9 @@ function dirtyTabs() {
 }
 /* The page a validate() message belongs to, from how the message starts. */
 const ERR_TAB = [[/^Command /, 'commands'], [/^Announcement /, 'announce'], [/^(Channel |Channels: |Also join)/, 'channels'],
-  [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Message text|Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
+  [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Message text|Keep requester|Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
   [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener|!mpath)/, 'corescope'], [/^(Default country|Weather alerts)/, 'weather'], [/^(Satellite|Short name|Lowest peak|Look ahead)/, 'satellites'],
-  [/^(Companion port|path_hash_bytes|Preamble|Latitude|Longitude)/, 'node']];
+  [/^(Companion port|path_hash_bytes|Preamble|Latitude|Longitude|Advert every|Scheduled adverts)/, 'node']];
 const errTab = (msg) => (ERR_TAB.find(([re]) => re.test(msg)) || [0, 'advanced'])[1];
 
 let showProblems = false;

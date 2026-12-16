@@ -420,7 +420,7 @@ empty is not sent and does not use the cooldown.
 ### Privacy
 
 ```json
-"privacy": {"message_text_days": 0}
+"privacy": {"message_text_days": 0, "usage_sender_days": 366}
 ```
 
 `message_text_days` is how many days the text of received messages (channel
@@ -444,9 +444,40 @@ and the usage charts. Only the text is governed by `message_text_days`:
 - Upgrading to 2.5.0 deletes the message text already stored, because the
   default is 0. Rows are kept.
 
-Not covered by this setting: the node roster (`nodes`, 60 days; its
+`usage_sender_days` is how many days a requester's name is kept on the `usage`
+and `nudges` rows: a whole number, 0-366, default 366 (as long as the rows
+themselves). A bad value is reported and 366 is used. Older rows stay, with
+`''` as the sender, so the Usage page's counts are unchanged; Top requesters
+skips them. At `0` new usage rows are stored with `''`. Nudge rows keep the
+name at least as long as the longest `nudges[].window_h`, because the
+per-sender cap counts them. Lowering it scrubs older names when the config is
+applied, and the maintenance prune clears names as they age.
+
+### Adverts
+
+```json
+"adverts": {"mode": "flood", "interval_h": 24}
+```
+
+The bot advertises itself on a schedule so people can add it as a contact.
+`mode` is `off`, `zero_hop` (direct neighbours) or `flood` (the whole mesh);
+`interval_h` is 6-168 hours. Bad values are reported and the defaults used.
+Checked once a minute: an advert goes out when there has been none of that kind
+for `interval_h` (at once if never, so a new bot shows up; a bot upgraded
+from before 2.15.0 counts the last advert in `tx_log`, of either kind, so the
+upgrade sends no extra flood; a stored time more than `interval_h` in the
+future, from a clock that was wrong, is ignored). The time of the last
+advert is stored in `openbot.db` (`kv`: `advert_last`, `advert_last_flood`), so
+a restart sends no extra one. A manual advert counts: a flood restarts both
+timers, a zero-hop one only the zero-hop timer. No advert goes out while the bot
+is turned off, the companion is not connected, or it would go over the airtime
+budget (tried again the next minute); one the radio refuses is retried after
+10 minutes. Each is recorded as an `advert` transmission.
+
+Not covered by these settings: the node roster (`nodes`, 60 days; its
 `last_advert_ts` column is the advertiser's own clock, used to count one
-advert once), usage and traffic tables, and the channel discovery samples
+advert once), the per-sender limit records (`hits` and `strikes`, which keep
+the sender for 2 days), the traffic table, and the channel discovery samples
 described under [Channel discovery](#channel-discovery): up to 2048 packets
 (8 per hash byte) of channel traffic the bot could not decrypt, stored
 encrypted, for up to 7 days.

@@ -26,6 +26,7 @@ import logging
 import math
 import os
 import random
+import sqlite3
 import tempfile
 import threading
 import time
@@ -75,7 +76,8 @@ from .mesh.frames import (
 )
 from .mesh import beacon
 from .mesh.discovery import Discovery, tags
-from .mesh.etiquette import HOUR_S, Etiquette, command_yields, mentions, name_key
+from .mesh.etiquette import (HOUR_S, UNKNOWN_AIRTIME_S, Etiquette, command_yields, mentions,
+                             name_key)
 from .mesh.regionwatch import RegionWatch
 from .mesh.txqueue import EXTRA_GAP_S, TxJob, TxQueue
 from .services.geocode import Geocoder
@@ -153,6 +155,10 @@ ALERT_REASONS = {"airtime cap": "airtime", "stale": "stale", "turned off": "off"
 SAT_TEST_MAX = 80                # characters after "!sat" in the page's Try it box
 ZONES_CACHE_S = 30 * 86400      # a cell's zones, and how recent a node's position must be
 ZONES_CACHE_MAX_BYTES = 512 * 1024
+ADVERT_CHECK_S = 60.0          # how often the advert schedule is checked
+ADVERT_RETRY_S = 600.0         # after the radio refused a scheduled advert
+KV_ADVERT_ANY = "advert_last"  # wall time of the last advert sent (either kind)
+KV_ADVERT_FLOOD = "advert_last_flood"
 ZONES_CACHE_CELLS = 2000
 ZONE_CELLS_MAX = 25
 
@@ -283,6 +289,7 @@ class Hub:
         # a status is being signed, queued or sent: one at a time, from the first
         # await until _on_tx_result
         self._status_busy = False
+        self._advert_retry_at = 0.0
         self.etiquette = Etiquette(cost=self._job_airtime_s, congestion=self._congestion)
         self.etiquette.configure(limits)
         self._load_budget()
@@ -389,8 +396,12 @@ class Hub:
 
     def _apply_privacy(self) -> None:
         """How long message text is kept; the store scrubs older text at once."""
-        days = (self.cfg.get("privacy") or {}).get("message_text_days", 0)
-        self.store.set_text_retention(days)
+        p = self.cfg.get("privacy") or {}
+        self.store.set_text_retention(p.get("message_text_days", 0))
+        windows = [float(r.get("window_h") or 0) for r in self.cfg.get("nudges") or []
+                   if isinstance(r, dict)]
+        self.store.set_sender_retention(p.get("usage_sender_days", 366),
+                                        max(windows, default=0.0) * 3600)
 
     def _build_services(self) -> None:
         """Open-Meteo and Nominatim clients from `weather`, the optional
@@ -612,6 +623,7 @@ class Hub:
             asyncio.create_task(self._update_loop(), name="update-check"),
             asyncio.create_task(self._discovery_loop(), name="channel-discovery"),
             asyncio.create_task(self._status_loop(), name="openbot-status"),
+            asyncio.create_task(self._advert_loop(), name="scheduled-advert"),
             asyncio.create_task(self._alerts_loop(), name="nws-alerts"),
             asyncio.create_task(self.webhooks.run(), name="webhooks"),
         ]
@@ -1132,6 +1144,79 @@ class Hub:
         # airtime cap is tried again a minute later. Only one waits at a time.
         logger.info("#openbot status queued (%d bytes)", len(payload))
         return True
+
+    # ------------------------------------------------------------ adverts ----
+
+    def _advert_bytes(self) -> int:
+        return airtime.advert_packet_bytes(str(self.node.get("name") or ""),
+                                           self.node.get("self_pos") is not None)
+
+    async def _send_advert(self, flood: bool, why: str = "",
+                           now: Optional[float] = None) -> bool:
+        """Advertise now, count it, and remember when: a flood advert restarts
+        both schedules (it reaches neighbours too), a zero-hop one only its own."""
+        sent = bool(await self.client.send_self_advert(flood=flood))
+        self._record_tx("advert", "", self._advert_bytes(), "sent" if sent else "failed")
+        self.log_activity("tx", detail="%sadvert to %s -> %s" % (
+            why + " " if why else "", "the whole mesh" if flood else "neighbours",
+            "ok" if sent else "refused"))
+        if sent:
+            at = "%.0f" % (time.time() if now is None else now)
+            with contextlib.suppress(Exception):
+                self.store.kv_set(KV_ADVERT_ANY, at)
+                if flood:
+                    self.store.kv_set(KV_ADVERT_FLOOD, at)
+        return sent
+
+    def _last_advert(self, flood: bool) -> Optional[float]:
+        """When the last advert of that kind went out. Before 2.15.0 none was
+        stored, so the transmission log stands in (it doesn't say which kind,
+        so any advert counts: an upgrade sends no extra flood)."""
+        try:
+            v = self.store.kv_get(KV_ADVERT_FLOOD if flood else KV_ADVERT_ANY)
+            if v:
+                return float(v)
+            if self.store.kv_get(KV_ADVERT_ANY):
+                return None                 # stored since 2.15.0: no flood yet
+            return self.store.last_tx("advert")
+        except (TypeError, ValueError, sqlite3.Error):
+            return None
+
+    async def _scheduled_advert(self, now: Optional[float] = None) -> bool:
+        """Advertise when ``adverts.interval_h`` has passed since the last advert
+        of that kind (at once when there never was one, so a new bot shows up).
+        The time is stored, so restarting the bot never sends an extra one. Not
+        while the bot is off, and not past the airtime budget."""
+        a = self.cfg.get("adverts") or {}
+        mode = a.get("mode")
+        if mode not in ("zero_hop", "flood") or not self.active \
+                or not self.client.is_connected():
+            return False
+        now = time.time() if now is None else now
+        if now < self._advert_retry_at:
+            return False
+        flood = mode == "flood"
+        last = self._last_advert(flood)
+        interval = float(a.get("interval_h") or 24) * 3600
+        if last is not None and last > now + interval:
+            last = None                     # stored while the clock was far ahead
+        if last is not None and now - last < interval:
+            return False
+        air = airtime.airtime_ms(self._advert_bytes(), self.node.get("radio"), self._preamble())
+        need = UNKNOWN_AIRTIME_S if air is None else air / 1000.0
+        if self.etiquette.used(now) + need > self.etiquette.budget():
+            return False                         # over the airtime budget: next minute
+        sent = await self._send_advert(flood, "scheduled", now)
+        if not sent:
+            self._advert_retry_at = now + ADVERT_RETRY_S
+        return sent
+
+    async def _advert_loop(self) -> None:
+        while not await self._sleep(ADVERT_CHECK_S):
+            try:
+                await self._scheduled_advert()
+            except Exception as exc:
+                logger.warning("scheduled advert: %s", exc)
 
     async def _status_loop(self) -> None:
         while not await self._sleep(60.0):
@@ -2537,12 +2622,7 @@ class Hub:
                 flood = str(flood).strip().lower() in ("1", "true", "yes", "on")
             if not self.client.is_connected():
                 raise RuntimeError("companion not connected")
-            sent = bool(await self.client.send_self_advert(flood=flood))
-            self._record_tx("advert", "", airtime.advert_packet_bytes(
-                str(self.node.get("name") or ""), self.node.get("self_pos") is not None),
-                "sent" if sent else "failed")
-            self.log_activity("tx", detail="advert to %s -> %s" % (
-                "the whole mesh" if flood else "neighbours", "ok" if sent else "refused"))
+            sent = await self._send_advert(flood)
             return {"sent": sent, "flood": flood}
         if action == "send":
             text = str(args.get("text") or "").strip()

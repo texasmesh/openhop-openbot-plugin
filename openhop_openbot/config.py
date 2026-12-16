@@ -185,6 +185,7 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
     _validate_notify(cfg, problems)
     _validate_discovery(cfg, problems)
     _validate_privacy(cfg, problems)
+    _validate_adverts(cfg, problems)
     _validate_weather(cfg, problems)
     _validate_satellites(cfg, problems)
     admins = []
@@ -396,13 +397,19 @@ def _validate_moderation(cfg: Dict[str, Any], problems: List[str]) -> None:
 
 
 MESSAGE_TEXT_DAYS_RANGE = (0, 30)
+USAGE_SENDER_DAYS_RANGE = (0, 366)
+USAGE_SENDER_DAYS_DEFAULT = 366
 
 
 def _validate_privacy(cfg: Dict[str, Any], problems: List[str]) -> None:
     """privacy.message_text_days: how many days the text of received messages is kept,
     0-30. 0 (the default) keeps no text at all: messages are still counted (sender,
     time, channel, hops) for !me, !stats and the usage charts, but their words are
-    never stored. Only !lastmsg needs text."""
+    never stored. Only !lastmsg needs text.
+
+    privacy.usage_sender_days: how many days a requester's name is kept on the
+    usage and nudge records, 0-366 (366, the default, keeps it as long as the
+    record). Older rows keep their counts for the charts, without the name."""
     p = cfg.get("privacy")
     if not isinstance(p, dict):
         if p is not None:
@@ -411,7 +418,36 @@ def _validate_privacy(cfg: Dict[str, Any], problems: List[str]) -> None:
     out: Dict[str, Any] = {"message_text_days": p.get("message_text_days", 0)}
     _number(out, "message_text_days", 0, *MESSAGE_TEXT_DAYS_RANGE,
             "privacy.message_text_days", problems, integer=True)
+    out["usage_sender_days"] = p.get("usage_sender_days", USAGE_SENDER_DAYS_DEFAULT)
+    _number(out, "usage_sender_days", USAGE_SENDER_DAYS_DEFAULT, *USAGE_SENDER_DAYS_RANGE,
+            "privacy.usage_sender_days", problems, integer=True)
     cfg["privacy"] = out
+
+
+ADVERT_MODES = ("off", "zero_hop", "flood")
+ADVERT_DEFAULTS = {"mode": "flood", "interval_h": 24}
+ADVERT_INTERVAL_H_RANGE = (6, 168)
+
+
+def _validate_adverts(cfg: Dict[str, Any], problems: List[str]) -> None:
+    """adverts: the bot advertises itself on a schedule so people can add it as
+    a contact. mode is off, zero_hop (direct neighbours) or flood (the whole
+    mesh); interval_h is 6-168 hours between adverts (24 by default)."""
+    a = cfg.get("adverts")
+    if not isinstance(a, dict):
+        if a is not None:
+            problems.append("adverts must be an object; using the defaults")
+        a = {}
+    mode = a.get("mode", ADVERT_DEFAULTS["mode"])
+    if mode not in ADVERT_MODES:
+        problems.append("adverts.mode must be off, zero_hop or flood (got %r); using %s"
+                        % (mode, ADVERT_DEFAULTS["mode"]))
+        mode = ADVERT_DEFAULTS["mode"]
+    out: Dict[str, Any] = {"mode": mode,
+                           "interval_h": a.get("interval_h", ADVERT_DEFAULTS["interval_h"])}
+    _number(out, "interval_h", ADVERT_DEFAULTS["interval_h"], *ADVERT_INTERVAL_H_RANGE,
+            "adverts.interval_h", problems)
+    cfg["adverts"] = out
 
 
 def _validate_discovery(cfg: Dict[str, Any], problems: List[str]) -> None:

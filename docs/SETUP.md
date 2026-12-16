@@ -451,8 +451,11 @@ database (`openbot.db`, table `usage`). Each row has:
   cooldown, rate limit, out of scope, empty reply, or other;
 - the channel (or `dm`), the region, and the sender.
 
-Sender names are stored, and rows are kept for 366 days. The existing
-maintenance prunes older ones. The data stays on the node.
+Rows are kept for 366 days; the maintenance prunes older ones. Sender names
+are kept as long by default. **Keep requester names for** on the
+**Moderation** page (`privacy.usage_sender_days`, 0-366) removes the name from
+older rows and keeps the rest, so the charts still count them (Top requesters
+leaves them out). The data stays on the node.
 
 Not recorded: messages that match no command, and the plugin page's test box
 (dry runs).
@@ -489,6 +492,20 @@ The **Actions** card on the **Overview** page has two buttons:
 Use them after you change `node.name`, so other nodes pick up the new name
 without waiting for the next advert. The bot must be
 connected to the companion.
+
+**Scheduled adverts** (the **Adverts** card on the **Node** page) let people add
+the bot as a contact and DM it. By default the bot sends a flood advert when it
+starts, if it hasn't sent one in the last 24 hours, and then every 24 hours.
+
+| Setting | Default | Effect |
+|---|---|---|
+| `adverts.mode` | `flood` | `flood` (whole mesh), `zero_hop` (neighbours only) or `off` |
+| `adverts.interval_h` | 24 | Hours between adverts, 6-168 |
+
+The time of the last advert is stored, so restarting the bot sends no extra one,
+and pressing an advert button restarts the timer (a flood advert restarts both).
+Scheduled adverts count against the airtime budget and wait when it is used up,
+and none go out while the bot is turned off.
 
 ## Airtime limits
 
@@ -1176,7 +1193,12 @@ On the **Moderation** page, **Message text** sets **Keep message text for**
 and the database zeroes the deleted bytes on disk. Upgrading to 2.5.0 deletes
 any text already stored, because the default is 0.
 
-Not governed by this setting: the node roster (60 days), usage statistics, and
+**Requester names** on the same page sets **Keep requester names for**, 0 to
+366 days (default 366): how long the usage records and scope nudge records keep
+who asked. After that the name is removed and the count stays. Nudges keep
+names as long as your longest nudge window needs them to cap repeats.
+
+Not governed by these settings: the node roster (60 days), usage counts, and
 channel discovery's encrypted samples (up to 2048 packets, up to 7 days). The
 samples are encrypted, but a hashtag channel's key comes from its public name,
 so anyone who guesses the name can read them.
