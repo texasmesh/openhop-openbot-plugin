@@ -724,6 +724,13 @@ def fn_alerts(ctx, arg):
         return "alerts unavailable"
 
 
+def fn_joke(ctx, arg):
+    """`!joke`: the next joke from the operator's list (engine/jokes.py)."""
+    book = ctx.get("jokes")
+    joke = book.random() if book is not None else None
+    return joke or "no jokes yet"
+
+
 def fn_region_tag(ctx, arg):
     r = ctx.get("region") or ""
     return " [%s]" % r if r.startswith(("#", "$")) else ""
@@ -768,6 +775,7 @@ BUILTINS = {
     "roll": fn_roll,
     "pick": fn_pick,
     "8ball": lambda ctx, a: random.choice(EIGHTBALL),
+    "joke": fn_joke,
     "help": fn_help,
     "uptime": fn_uptime,
     "version": lambda ctx, a: "openbot " + __version__,
@@ -820,6 +828,8 @@ HELP = {
     "roll": "{roll 2d6} or {roll 100}",
     "pick": "{pick a, b, c}: choose one",
     "8ball": "Magic 8-ball",
+    "joke": "A random joke from the list on the Jokes page; none repeats until all have"
+            " been told (!joke)",
     "help": "List enabled command triggers",
     "uptime": "Bot uptime",
     "version": "Plugin version",

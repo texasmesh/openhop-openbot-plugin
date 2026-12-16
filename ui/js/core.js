@@ -66,6 +66,7 @@ const NAV = [
   ['Replies', [
     ['commands', 'Commands', 'What people can ask the bot, and what it answers.'],
     ['announce', 'Announcements', 'Messages the bot posts on a schedule.'],
+    ['jokes', 'Jokes', 'The jokes !joke tells: read, add and delete them.'],
     ['send', 'Send a message', 'Say something on a channel as the bot, once.']]],
   ['Mesh', [
     ['scope', 'Regions & scope', 'Where the bot answers: which regions, how far, and direct messages.'],
@@ -238,7 +239,7 @@ function showAuth(on, err) {
 const BASELINE_COMMANDS = ['path', 'ping', 'mpath', 'seen', 'whois', 'stats', 'wx', 'help', 'about', 'region', 'me'];
 /* Shipped commands that were off before 2.4.0; since then every one ships off.
  * Configs from before then keep the old states (config.load, offer_new_commands). */
-const OFF_BEFORE_2_4 = ['wx', 'alerts', 'sat'];
+const OFF_BEFORE_2_4 = ['wx', 'alerts', 'sat', 'joke'];
 const pre24 = (c) => Object.assign(clone(c), { enabled: !OFF_BEFORE_2_4.includes(c.id) });
 let newCommands = [];    // triggers added by offerNewCommands on the last load
 function offerNewCommands(out, saved, dflt) {

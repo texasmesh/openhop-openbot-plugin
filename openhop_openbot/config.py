@@ -761,7 +761,7 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
 
 # Shipped commands that were off before 2.4.0, when the rest shipped on. Since
 # 2.4.0 every command ships off (but !openbots, see engine/bot.py).
-OFF_BEFORE_2_4 = ("wx", "alerts", "sat")
+OFF_BEFORE_2_4 = ("wx", "alerts", "sat", "joke")
 
 # Built-in commands a config saved before ``commands_offered`` existed has
 # already been offered: the 1.9.0 defaults. Anything newer is added once.

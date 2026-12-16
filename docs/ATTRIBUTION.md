@@ -67,6 +67,13 @@ The OpenBot logo (`assets/logo.png`, and the icon cropped from it,
 `assets/icon.png` and `ui/icon.png`) was generated with Google Gemini for this
 project.
 
+## Jokes
+
+The jokes `!joke` ships with (`openhop_openbot/data/jokes.json`) were written
+for this project with the help of Claude (Anthropic). The MeshCore and radio
+ones are new; many of the rest are retellings of traditional puns and riddles
+that have no known author. They are covered by the project's license.
+
 ## Acknowledgements
 
 - [Dhovin's meshhub-bot-openhop](https://github.com/Dhovin/meshhub-bot-openhop/)
