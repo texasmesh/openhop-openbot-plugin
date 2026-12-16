@@ -91,3 +91,27 @@ async def test_action_is_not_run_when_its_id_cannot_be_recorded(tmp_path, monkey
     assert h.mailbox_results["c-3"]["ok"] is False
     await h._run_mailbox()                     # and not retried on the next reload
     assert seen == []
+
+
+def test_durable_write_is_fsynced_and_plain_write_is_not(tmp_path, monkeypatch):
+    synced = []
+    real_fsync = hub_mod.os.fsync
+    monkeypatch.setattr(hub_mod.os, "fsync", lambda fd: (synced.append(fd), real_fsync(fd)))
+    hub_mod.atomic_write_json(tmp_path / "runtime.json", {"a": 1})
+    assert synced == []                     # the heartbeat file: no fsync (SD card wear)
+    hub_mod.atomic_write_json(tmp_path / "mailbox.json", {"processed": ["x"]}, durable=True)
+    assert len(synced) == 1
+    assert json.loads((tmp_path / "mailbox.json").read_text()) == {"processed": ["x"]}
+
+
+@pytest.mark.asyncio
+async def test_mailbox_ids_are_written_durably(tmp_path, monkeypatch):
+    calls = []
+    real = hub_mod.atomic_write_json
+    monkeypatch.setattr(hub_mod, "atomic_write_json",
+                        lambda path, data, durable=False: (calls.append((path.name, durable)),
+                                                           real(path, data, durable))[1])
+    h = make_hub(tmp_path, {"id": "c1", "action": "noop"})
+    record_actions(h, [])
+    await h._run_mailbox()
+    assert ("mailbox.json", True) in calls

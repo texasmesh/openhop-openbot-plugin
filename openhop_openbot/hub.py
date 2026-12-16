@@ -170,12 +170,18 @@ def _public_secret() -> bytes:
     return base64.b64decode(PUBLIC_GROUP_PSK)
 
 
-def atomic_write_json(path: Path, data: Dict[str, Any]) -> None:
+def atomic_write_json(path: Path, data: Dict[str, Any], durable: bool = False) -> None:
+    """Write ``path`` whole or not at all. ``durable`` also flushes it to disk
+    before the rename, so a power cut can't leave it empty; only for rare writes
+    (fsync on every runtime.json heartbeat would wear an SD card)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(prefix="." + path.name + ".", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=1, default=str)
+            if durable:
+                fh.flush()
+                os.fsync(fh.fileno())
         os.replace(tmp, path)
     finally:
         with contextlib.suppress(OSError):
@@ -2560,7 +2566,8 @@ class Hub:
         # (config.json keeps its `_cmd` until the page sends another).
         if not self._save_mailbox():
             self.mailbox_results[cid] = {"ok": False, "error": "could not record the command "
-                                         "in mailbox.json, so it was not run"}
+                                         "in mailbox.json (is the disk full?), so it was "
+                                         "not run"}
             self._dirty.set()
             return
         try:
@@ -2590,7 +2597,8 @@ class Hub:
 
     def _save_mailbox(self) -> bool:
         try:
-            atomic_write_json(self.mailbox_path, {"processed": list(self.mailbox_done)})
+            atomic_write_json(self.mailbox_path, {"processed": list(self.mailbox_done)},
+                              durable=True)
             return True
         except Exception as exc:
             logger.error("mailbox.json write failed: %s", exc)

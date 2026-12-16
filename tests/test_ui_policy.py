@@ -15,7 +15,7 @@ import pytest
 
 UI = Path(__file__).resolve().parents[1] / "ui"
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; "
-       "base-uri 'none'; img-src 'self'")
+       "base-uri 'none'; form-action 'none'; img-src 'self'")
 JS_FILES = sorted(UI.rglob("*.js"))
 ABSOLUTE = re.compile(r"^\s*(https?:)?//", re.I)
 
