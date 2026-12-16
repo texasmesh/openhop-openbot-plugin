@@ -4,6 +4,49 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
+## 2.17.0
+
+OpenBot now meets the project's plugin standards. Nothing changes in how the
+bot behaves on the mesh.
+
+### Changed
+
+- **The page follows your openHop theme.** All 10 of openHop's themes (light,
+  dark, midnight, cyberpunk, dracula, nord, forest, synthwave, hacker,
+  amoled), instead of your computer's light/dark setting. Switch themes in
+  openHop and the page follows when you come back to its tab.
+- **The About page is built from the release.** Its software list comes from
+  the release's software bill of materials, so it can't drift. It also shows
+  the license texts and a disclaimer.
+- **What leaves the repeater, now complete** (About page and
+  `docs/ATTRIBUTION.md`): webhooks are listed (Discord, Slack and generic
+  JSON: which events and what text), and so is the update check the page
+  makes when you open it more than 6 hours after the last one.
+
+### Security
+
+- The page has a strict Content-Security-Policy: it runs only OpenBot's own
+  files, with no inline script or style, and can't submit forms or load
+  anything from other sites.
+- A page command (Send advert, Update now, and the rest) never runs twice,
+  even across a restart: its id is saved to disk before it runs.
+- When openHop stops the plugin, a stop that stalls on a slow network call
+  now ends cleanly within 3 seconds instead of being killed at 5.
+- CI checks that every file of the page is in the wheel, and release tags no
+  longer reach shell commands directly.
+
+### Docs
+
+- New `docs/DESIGN.md`: what OpenBot must never do (17 hard limits, each with
+  the code that enforces it and its test), the airtime rules, and the threat
+  model.
+- Corrected to match the code: Public is protected by default (it's on the
+  protected channels list, which you can change, but shouldn't); old configs
+  keep the pre-2.4.0 command defaults; adverts skip the send queue; message
+  text is kept for at most 7 days.
+- New `AGENTS.md` for AI coding agents, and the project's
+  [contributing guide](https://github.com/texasmesh/.github/blob/main/CONTRIBUTING.md).
+
 ## 2.16.1
 
 The repository moved to github.com/texasmesh; links, the update check's
