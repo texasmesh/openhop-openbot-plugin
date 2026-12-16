@@ -141,6 +141,7 @@ The full walkthrough is in [docs/SETUP.md](docs/SETUP.md).
 - [WEATHER_ALERTS.md](docs/WEATHER_ALERTS.md): NOAA weather alerts and `!alerts`
 - [TEMPLATES.md](docs/TEMPLATES.md): reply template syntax and examples
 - [CONTRACT.md](docs/CONTRACT.md): `config.json`, `runtime.json` and the command mailbox
+- [DESIGN.md](docs/DESIGN.md): what OpenBot must never do, its airtime rules and threat model
 - [ATTRIBUTION.md](docs/ATTRIBUTION.md): licenses, data sources and what leaves the repeater
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
 
