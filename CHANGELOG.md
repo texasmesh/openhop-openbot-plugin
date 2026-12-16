@@ -4,6 +4,30 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.16.0
+
+### Added
+
+- **A DMs switch for every command.** Each row on the **Commands** page now
+  has two switches: **Channels** and **DMs**. A command can answer direct
+  messages while it stays off on channels, for example `!wx` for people who
+  DM the bot without it filling a busy channel. The **Direct messages** menu
+  in the command's card sets the same thing, and **Default** goes back to
+  following the channel switch and the **Answer direct messages** setting on
+  **Regions & scope**.
+- `!help` lists the commands that answer where it was asked: in a DM, the
+  DM-only ones too; on a channel, not them.
+
+### Changed
+
+- **Upgrade note:** in config, `"dm": true` on a command now answers DMs even
+  when `"enabled"` is `false`. Before, it did nothing on a command switched
+  off. So that nothing switched off starts answering, a command that is off
+  with `"dm": true` gets `"dm": null` once, on upgrade.
+- To silence a command completely, switch off both **Channels** and **DMs**.
+  A command whose **Direct messages** is set to **Yes** keeps answering DMs
+  when you switch its channels off.
+
 ## 2.15.0
 
 ### Added

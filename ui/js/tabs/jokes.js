@@ -7,7 +7,7 @@
 const JOKE_CMD = { id: 'joke', enabled: true, trigger: '!joke', description: 'A random joke', reply: '{joke}', channels: [], regions: [], dm: null, cooldown_s: 30 };
 const JOKE_MAX = 200;
 const JOKES = { q: '', sort: 'listed', desc: false, offset: 0, data: null, loading: false, err: '', seq: 0 };
-const hasJokeCmd = () => cfg.commands.some((m) => m.enabled !== false && /\{joke\}/.test(m.reply || ''));
+const hasJokeCmd = () => cfg.commands.some((m) => (m.enabled !== false || m.dm === true) && /\{joke\}/.test(m.reply || ''));
 const jokeBytes = (s) => new TextEncoder().encode(String(s || '').replace(/\s+/g, ' ').trim()).length;
 
 function tabJokes() {

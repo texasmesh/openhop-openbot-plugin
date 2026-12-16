@@ -8,7 +8,7 @@ function shortenerLabel(cs) {
 const MPATH_CMD = { id: 'mpath', enabled: true, trigger: '!mpath', description: 'Every route your message took to CoreScope\'s observers (needs CoreScope)', reply: '{mpath}', channels: [], regions: [], dm: null, cooldown_s: 30 };
 /* CoreScope's region list feeds the Regions & scope page: on with CoreScope unless switched off. */
 function csListOn() { return !!cfg.corescope.enabled && cfg.corescope.regions !== false; }
-function hasMpath() { return cfg.commands.some((m) => m.enabled !== false && /\{mpath\b/.test(m.reply || '')); }
+function hasMpath() { return cfg.commands.some((m) => (m.enabled !== false || m.dm === true) && /\{mpath\b/.test(m.reply || '')); }
 function tabCoreScope() {
   const cs = cfg.corescope;
   const mpathNote = h('span', { class: 'hint' });  // note: regions flag is on when missing, as csListOn reads it

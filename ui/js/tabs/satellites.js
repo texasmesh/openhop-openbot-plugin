@@ -6,7 +6,7 @@
 const satNorm = (s) => String(s || '').toLowerCase().replace(/[\s_-]+/g, '');
 const SAT_CMD = { id: 'sat', enabled: true, trigger: '!sat', description: 'Satellite passes: !sat iss, !sat so-50 76131', reply: '{satpass}', channels: [], regions: [], dm: null, cooldown_s: 60 };
 const SAT_STATUS = { fresh: ['Fresh', 'ok'], stale: ['Stale', 'warn'], none: ['No such object', ''] };
-const hasSatCmd = () => cfg.commands.some((m) => m.enabled !== false && /\{(satpass|sat)\b/.test(m.reply || ''));
+const hasSatCmd = () => cfg.commands.some((m) => (m.enabled !== false || m.dm === true) && /\{(satpass|sat)\b/.test(m.reply || ''));
 
 function tabSatellites() {
   cfg.satellites = deepMerge(DEFAULTS.satellites, cfg.satellites || {});

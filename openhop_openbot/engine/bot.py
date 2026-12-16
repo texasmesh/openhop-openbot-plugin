@@ -31,6 +31,13 @@ OPENBOTS_CMD: Dict[str, Any] = {
 FollowUp = Tuple[float, Callable[[], str]]
 
 
+def on_in_dms(cmd: Mapping[str, Any]) -> bool:
+    """Can ``cmd`` answer a DM? ``dm: true`` can, whatever the channel switch
+    (``enabled``) says; otherwise only a command switched on, and then
+    ``scope_check`` applies ``dm: false`` and ``scope.allow_dm``."""
+    return cmd.get("dm") is True or bool(cmd.get("enabled", True))
+
+
 def chan_norm(name: Any) -> str:
     """'#Bot', 'bot ' and 'BOT' are the same channel."""
     return str(name or "").strip().lstrip("#").strip().lower()
@@ -122,21 +129,39 @@ class Engine:
     def scope(self) -> Mapping[str, Any]:
         return self.cfg.get("scope") or {}
 
-    def commands(self) -> List[Mapping[str, Any]]:
-        """The commands that answer. !openbots always does (on #openbot only, see
-        ``scope_check``), switched off or deleted: it is how OpenBots find each other."""
+    def commands(self, dm: Optional[bool] = None) -> List[Mapping[str, Any]]:
+        """The commands that answer: on channels (``dm=False``), in DMs
+        (``dm=True``) or either (None). ``enabled`` is the channel switch; a
+        command with ``dm: true`` answers DMs even when it is off on channels
+        (``dm: null`` follows the channel switch, then ``scope.allow_dm``).
+        !openbots always answers (on #openbot only, see ``scope_check``),
+        switched off or deleted: it is how OpenBots find each other."""
         cmds = self.cfg.get("commands") or []
-        out = [c for c in cmds if c.get("enabled", True) and c.get("id") != OPENBOTS_ID]
+        out = [c for c in cmds if c.get("id") != OPENBOTS_ID and (
+            (dm is not True and c.get("enabled", True))
+            or (dm is not False and on_in_dms(c)))]
         mine = next((c for c in cmds if c.get("id") == OPENBOTS_ID), None)
         out.append({**(mine or OPENBOTS_CMD), "enabled": True})
         return out
 
-    def match_command(self, text: str) -> Tuple[Optional[Mapping[str, Any]], str]:
+    def answering(self, req: Optional[Request]) -> List[Mapping[str, Any]]:
+        """The commands that answer where ``req`` arrived (channels when None),
+        for {help}: in a DM, only those ``scope_check`` lets answer a DM, and
+        never !openbots. ``match_command`` stays looser so a refused DM says why."""
+        if req is None or not req.is_dm:
+            return self.commands(False)
+        allow = self.scope.get("allow_dm", True)
+        return [c for c in self.commands(True) if c.get("id") != OPENBOTS_ID and (
+            c.get("dm") is True or (c.get("dm") is None and allow))]
+
+    def match_command(self, text: str, dm: Optional[bool] = None
+                      ) -> Tuple[Optional[Mapping[str, Any]], str]:
         """(command, the trigger or alias it matched by): the longest trigger or
-        alias the text starts with, ending at a word boundary."""
+        alias the text starts with, ending at a word boundary, among the
+        commands on where the text arrived (see ``commands``)."""
         low = text.lower()
         best, best_trig = None, ""
-        for cmd in self.commands():
+        for cmd in self.commands(dm):
             for trig in [cmd.get("trigger"), *(cmd.get("aliases") or [])]:
                 trig = str(trig or "").strip().lower()
                 if not trig or not low.startswith(trig):
@@ -148,8 +173,8 @@ class Engine:
                     best, best_trig = cmd, trig
         return best, best_trig
 
-    def find_command(self, text: str) -> Optional[Mapping[str, Any]]:
-        return self.match_command(text)[0]
+    def find_command(self, text: str, dm: Optional[bool] = None) -> Optional[Mapping[str, Any]]:
+        return self.match_command(text, dm)[0]
 
     # ------------------------------------------------------- moderation ----
 
@@ -278,6 +303,8 @@ class Engine:
             # its own channels and dm settings don't count: #openbot, always, only
             return False, "channel %s not in scope (!openbots answers only on %s)" % (
                 req.channel, OPENBOTS_CHANNEL)
+        if not openbots and not (on_in_dms(cmd) if req.is_dm else cmd.get("enabled", True)):
+            return False, "off in %s" % ("DMs" if req.is_dm else "channels")
         if req.is_dm:
             allow = cmd.get("dm")
             if allow is None:
@@ -319,7 +346,8 @@ class Engine:
             "alerts_text": self.alerts_text,
             "self_pubkey": self.node.get("pubkey"),
             "cfg": self.cfg,
-            "commands": self.commands(),
+            # the ones that answer here: {help} lists what the asker can use
+            "commands": self.answering(req),
             "gateway": self.node.get("name") or node.get("name") or "",
             "self_pos": self.node.get("self_pos"),
             "started_at": self.node.get("started_at"),
@@ -364,7 +392,7 @@ class Engine:
         me = (self.node.get("name") or "").strip().lower()
         if not req.sender or (me and req.sender.strip().lower() == me):
             return Result(reason="own message")
-        cmd, trig = self.match_command(req.text)
+        cmd, trig = self.match_command(req.text, req.is_dm)
         if cmd is None:
             return Result(reason="no command matched")
         cid = str(cmd.get("id") or cmd.get("trigger"))

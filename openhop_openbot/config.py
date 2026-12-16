@@ -140,9 +140,20 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
             problems.append(f"command {cid}: yield must be true, false or null (got {y!r}); "
                             "using the default")
             y = None
+        dm = c.get("dm")
+        if dm is not None and not isinstance(dm, bool):
+            problems.append(f"command {cid}: dm must be true, false or null (got {dm!r}); "
+                            "using the default")
+            dm = None
+        extra = {}
+        if "enabled" in c and not isinstance(c["enabled"], bool):
+            problems.append(f"command {cid}: enabled must be true or false (got "
+                            f"{c['enabled']!r}); using {bool(c['enabled'])}")
+            extra["enabled"] = bool(c["enabled"])
         seen_ids.add(cid)
         seen_trig.add(trig.lower())
-        cmds.append({**c, "id": cid, "trigger": trig, "cooldown_s": cooldown, "yield": y})
+        cmds.append({**c, **extra, "id": cid, "trigger": trig, "cooldown_s": cooldown,
+                     "yield": y, "dm": dm})
     # Aliases second, so an alias can never take a later command's trigger.
     for c in cmds:
         aliases = []
@@ -841,12 +852,17 @@ def offer_new_commands(cfg: Dict[str, Any], dflt: Mapping[str, Any]
 PACKET_UPGRADE = "max_packet_bytes_160"
 OLD_PACKET_DEFAULT = 99
 NEW_PACKET_DEFAULT = 160
+# 2.16.0: ``dm: true`` answers DMs even when the command is off on channels.
+# Before, it did nothing on a command switched off, so such a command loses it.
+DM_SWITCH_UPGRADE = "dm_switch_2_16"
 
 
 def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
     """Before 2.14.0 the largest packet defaulted to 99 bytes, which split
     most replies into parts. A saved config still at exactly 99 moves to 160,
-    once. The page applies the same rule and saves the record."""
+    once. Before 2.16.0 ``dm: true`` did nothing on a command switched off;
+    now it answers DMs, so such a command gets ``dm: null`` once. The page
+    applies the same rules and saves the record."""
     done = raw.get("upgrades_applied") if isinstance(raw, dict) else None
     done = [str(x) for x in done] if isinstance(done, list) else []
     if PACKET_UPGRADE not in done:
@@ -857,6 +873,12 @@ def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
             logger.info("largest packet raised from %d to %d bytes (new default)",
                         OLD_PACKET_DEFAULT, NEW_PACKET_DEFAULT)
         done.append(PACKET_UPGRADE)
+    if DM_SWITCH_UPGRADE not in done:
+        for c in cfg.get("commands") or []:
+            if isinstance(c, dict) and c.get("enabled") is False and c.get("dm") is True:
+                c["dm"] = None
+                logger.info("command %s stays off in DMs too (it was off)", c.get("id"))
+        done.append(DM_SWITCH_UPGRADE)
     cfg["upgrades_applied"] = done
     return cfg
 
@@ -864,7 +886,7 @@ def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
 def load(path: Path) -> Tuple[Dict[str, Any], List[str]]:
     raw = read_json(path)
     dflt = defaults()
-    cfg = apply_upgrades(deep_merge(dflt, raw), raw)
+    cfg = deep_merge(dflt, raw)
     if isinstance(raw, dict) and raw and "commands" not in raw:
         # A saved config without a command list has run on the shipped commands
         # as they were: keep them on, so an upgrade doesn't switch them off.
@@ -876,4 +898,6 @@ def load(path: Path) -> Tuple[Dict[str, Any], List[str]]:
         if added:
             logger.info("built-in commands new since this config was saved: %s",
                         ", ".join(added))
+    # last, after the command list is settled, in the same order as the page (core.js)
+    cfg = apply_upgrades(cfg, raw)
     return validate(cfg)
