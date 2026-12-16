@@ -89,7 +89,7 @@ off. The exception is `!openbots`, which is always on, and only on #openbot.
 **Seeing the mesh**
 
 - Channel discovery: the hashtag channels active nearby, confirmed by decrypting traffic the radio hears (the decrypted text is never stored; see [Privacy](#privacy)), with `!channel` and a notification when a new one turns up
-- NOAA weather alerts (US only): National Weather Service alerts for areas picked from where the mesh's nodes are, announced once on one channel and shared between OpenBots, plus `!alerts`. Best effort only, not an official warning system; use NOAA Weather Radio or Wireless Emergency Alerts ([docs/SETUP.md](docs/SETUP.md#weather-alerts-noaa))
+- NOAA weather alerts (US only): National Weather Service alerts for areas picked from where the mesh's nodes are, announced once on one channel and shared between OpenBots, plus `!alerts`. Best effort only, not an official warning system; use NOAA Weather Radio or Wireless Emergency Alerts ([docs/WEATHER_ALERTS.md](docs/WEATHER_ALERTS.md))
 - Satellite passes: `!sat iss`, `!sat so-50 Karlsruhe` or any NORAD number, for a place, the sender's advertised position or the node, worked out on the node from CelesTrak orbit data; nobody's position leaves it ([docs/SETUP.md](docs/SETUP.md#satellite-passes-sat))
 - Every node the bot has heard: search, sort, page through, positions on a map
 - A region table that pulls the regions CoreScope knows and marks the ones this radio has verified on air
@@ -137,6 +137,8 @@ The full walkthrough is in [docs/SETUP.md](docs/SETUP.md).
 
 - [openbot.party](https://openbot.party): the official site and install guide
 - [SETUP.md](docs/SETUP.md): install, configuration, troubleshooting
+- [COMMANDS.md](docs/COMMANDS.md): every built-in command, where it answers, its limits
+- [WEATHER_ALERTS.md](docs/WEATHER_ALERTS.md): NOAA weather alerts and `!alerts`
 - [TEMPLATES.md](docs/TEMPLATES.md): reply template syntax and examples
 - [CONTRACT.md](docs/CONTRACT.md): `config.json`, `runtime.json` and the command mailbox
 - [ATTRIBUTION.md](docs/ATTRIBUTION.md): licenses, data sources and what leaves the repeater
