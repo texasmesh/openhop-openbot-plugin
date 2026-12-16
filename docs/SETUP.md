@@ -1015,7 +1015,9 @@ Changes take effect at once and need no **Save**. The list is kept in
 `jokes.json` in the bot's data folder, next to the settings, so updates keep
 your edits: jokes you added stay, and jokes you deleted stay deleted. When a
 new version comes with new jokes, only those are added. You can edit the file
-by hand too; the bot notices the change.
+by hand too; the bot notices the change. If a hand edit leaves a mistake in
+it, the page says so and changes nothing, and `!joke` stays quiet, until you
+fix it (or remove the file to start again from the built-in jokes).
 
 ## CoreScope map links (optional)
 

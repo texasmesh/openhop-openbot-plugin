@@ -6,7 +6,7 @@
  * (sortable.js in server mode), like Nodes. */
 const JOKE_CMD = { id: 'joke', enabled: true, trigger: '!joke', description: 'A random joke', reply: '{joke}', channels: [], regions: [], dm: null, cooldown_s: 30 };
 const JOKE_MAX = 200;
-const JOKES = { q: '', sort: 'listed', desc: false, offset: 0, data: null, loading: false, err: '' };
+const JOKES = { q: '', sort: 'listed', desc: false, offset: 0, data: null, loading: false, err: '', seq: 0 };
 const hasJokeCmd = () => cfg.commands.some((m) => m.enabled !== false && /\{joke\}/.test(m.reply || ''));
 const jokeBytes = (s) => new TextEncoder().encode(String(s || '').replace(/\s+/g, ' ').trim()).length;
 
@@ -74,8 +74,10 @@ function tabJokes() {
   const topPager = h('div', { class: 'row' });
   let timer = null;
   const load = async () => {
+    const seq = ++JOKES.seq;
     JOKES.loading = true; JOKES.err = ''; paint();
     const r = await runAction('jokes', { q: JOKES.q, sort: JOKES.sort, desc: JOKES.desc, offset: JOKES.offset, limit: 50 }, { readOnly: true, timeout: 15000 });
+    if (seq !== JOKES.seq) return;      // a newer search, sort or page was asked for meanwhile
     JOKES.loading = false;
     const res = r && r.result;
     if (!res) JOKES.err = r ? 'The bot did not answer. Is it running?' : 'Could not ask the bot.';
@@ -127,12 +129,17 @@ function tabJokes() {
           return h('tr', {}, h('td', { class: 'joke-text', text }), h('td', { class: 'joke-act' }, b));
         })));
       main = h('div', { class: 'tablewrap' + (JOKES.loading ? ' busy' : '') }, table);
+    } else if (d && d.error && !JOKES.loading) {
+      main = h('div', { class: 'banner bad', role: 'alert' }, h('b', { text: 'jokes.json can\u2019t be read. ' }),
+        'It looks like it was edited by hand and has a mistake (' + d.error + '). Until it is fixed or removed, !joke tells nothing and nothing here changes it, so your jokes are safe. Removing the file starts again from the built-in jokes.');
     } else if (d && !JOKES.loading) {
       main = JOKES.q
         ? emptyState('No jokes match', 'Nothing in the list contains that.', h('button', { type: 'button', text: 'Clear search', onclick: () => { q.value = ''; search(); } }))
         : emptyState('No jokes', 'Add one above, or put back the jokes OpenBot ships with.', restoreBtn());
     } else main = JOKES.loading ? h('p', { class: 'muted', role: 'status', text: 'Loading jokes…' }) : null;
+    const unused = d && d.unused ? h('p', { class: 'banner warn', text: plural(d.unused, 'entry', 'entries') + ' in jokes.json ' + (d.unused === 1 ? 'is' : 'are') + ' not used: too long, starting with !, or not text. ' + (d.unused === 1 ? 'It stays' : 'They stay') + ' in the file; fix or remove them there.' }) : null;
     body.replaceChildren(...[
+      unused,
       JOKES.err ? h('div', { class: 'banner bad row', role: 'alert' }, h('span', { class: 'grow', text: JOKES.err }), h('button', { type: 'button', class: 'sm', text: 'Retry', onclick: load })) : null,
       main,
       paged && rows.length ? h('div', { class: 'row end' }, ...pagerBtns(d, to)) : null].filter(Boolean));
@@ -155,7 +162,7 @@ function tabJokes() {
 
   return { wide: true, el: h('div', { class: 'stack' },
     card('!joke', { desc: 'Answers with a random joke from the list below. None repeats until every joke has been told.',
-      more: ['Where the jokes are kept', 'In jokes.json in the bot\'s data folder. The first time, it is filled with the jokes OpenBot ships with; updates never change it, so your edits stay. Changes here take effect at once and need no Save.'] },
+      more: ['Where the jokes are kept', 'In jokes.json in the bot\'s data folder, next to the settings. The first time, it is filled with the jokes OpenBot ships with. Updates keep your edits: jokes you added stay, jokes you deleted stay deleted, and only jokes new in that version are added. Changes here take effect at once and need no Save.'] },
       h('div', { class: 'row' }, addCmd, cmdNote),
       h('div', { class: 'row' }, tryBtn, h('span', { class: 'hint', text: 'Shows one here. Sends nothing.' })), tryOut),
     card('Add a joke', { desc: 'One line, at most ' + JOKE_MAX + ' bytes. Shorter jokes take fewer packets: about 60 bytes fit in one.' },

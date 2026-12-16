@@ -13,6 +13,15 @@ edited is never put back. A file without ``offered`` (written by hand) counts
 every shipped joke as offered, so nothing is added to it. "Restore" (the page)
 is the one way to put deleted shipped jokes back.
 
+**The shipped list is append-only.** A joke is known by a hash of its text, so
+rewording a shipped joke would offer it again to every list that deleted it.
+Fix a shipped joke only by removing it and adding a new one.
+
+**An unreadable file is never overwritten.** Until it is fixed or removed,
+``!joke`` tells nothing and the page can't change the list. Entries that
+aren't usable jokes (too long, starting with ``!``, not text) are kept in the
+file as they were on every rewrite, just not told.
+
 Jokes are dealt from a shuffled deck, so none repeats until all have been
 told. Every joke is one line of at most ``JOKE_MAX`` bytes and can't start a
 command (``!``) or mention someone (``@[``).
@@ -28,7 +37,7 @@ import random
 import threading
 import unicodedata
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -67,36 +76,46 @@ def _tag(text: str) -> str:
     return hashlib.sha1(_key(text).encode("utf-8")).hexdigest()[:10]
 
 
-def _offered(path: Path) -> Optional[set]:
-    """The ``offered`` record in ``path``, or None when it has none."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    got = data.get("offered") if isinstance(data, dict) else None
-    if not isinstance(got, list):
-        return None
-    return {x for x in got if isinstance(x, str)}
+class Unreadable(Exception):
+    """jokes.json exists but isn't a list of jokes: left alone until fixed."""
 
 
-def _read(path: Path) -> Optional[List[str]]:
-    """The jokes in ``path``: a list of strings, or {"jokes": [...]}. None if unreadable."""
+def _parse(path: Path) -> Tuple[List[str], List[Any], Optional[set]]:
+    """(jokes, other entries, offered) from ``path``: a list, or {"jokes": [...],
+    "offered": [...]}. Other entries are what isn't a usable joke (too long, a
+    command, not text): they aren't told, but a rewrite keeps them as they
+    were. ``offered`` is None when the file has no record. Duplicates (case and
+    spacing aside) count once. Raises FileNotFoundError, or Unreadable."""
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
+    except FileNotFoundError:
+        raise
+    except (OSError, ValueError) as exc:
+        raise Unreadable(str(exc)[:120]) from None
     items = data.get("jokes") if isinstance(data, dict) else data
     if not isinstance(items, list):
-        return None
-    out, seen = [], set()
+        raise Unreadable('no "jokes" list')
+    got = data.get("offered") if isinstance(data, dict) else None
+    offered = {x for x in got if isinstance(x, str)} if isinstance(got, list) else None
+    jokes: List[str] = []
+    other: List[Any] = []
+    seen: set = set()
     for x in items:
-        if not isinstance(x, str):
-            continue
-        t = clean(x)
-        if problem(t) is None and _key(t) not in seen:
+        t = clean(x) if isinstance(x, str) else ""
+        if not isinstance(x, str) or problem(t) is not None:
+            other.append(x)
+        elif _key(t) not in seen:
             seen.add(_key(t))
-            out.append(t)
-    return out[:JOKES_MAX]
+            jokes.append(t)
+    return jokes, other, offered
+
+
+def _shipped(path: Path) -> List[str]:
+    try:
+        return _parse(path)[0]
+    except (FileNotFoundError, Unreadable):
+        logger.error("the shipped joke list %s is missing or unreadable", path)
+        return []
 
 
 class JokeBook:
@@ -105,37 +124,58 @@ class JokeBook:
         self.shipped = shipped
         self._lock = threading.Lock()
         self._jokes: Optional[List[str]] = None
+        self._other: List[Any] = []     # entries kept in the file but not told
         self._offered: set = set()
-        self._mtime: Optional[float] = None
+        self._sig: Any = None           # (mtime_ns, size) of the file as last read
+        self._broken: Optional[str] = None
         self._deck: List[str] = []
         self._merged = False            # shipped jokes new since the last run: added once
 
     # ------------------------------------------------------------- file --
 
+    def _stat(self) -> Any:
+        """(mtime_ns, size); None when there is no file. Other errors are raised."""
+        try:
+            st = self.path.stat()
+        except FileNotFoundError:
+            return None
+        return (st.st_mtime_ns, st.st_size)
+
     def _load(self) -> List[str]:
         """The jokes, read again when the file changed on disk (an edit by hand).
-        A missing file is created from the shipped list."""
+        Only a file that doesn't exist is created (from the shipped list); one
+        that can't be read is left alone, and nothing is told or changed."""
         try:
-            mtime = self.path.stat().st_mtime
-        except OSError:
-            mtime = None
-        if self._jokes is not None and mtime == self._mtime:
+            sig = self._stat()
+        except OSError as exc:
+            self._fail(str(exc)[:120])
+            return []
+        if self._jokes is not None and sig == self._sig and sig is not None:
             return self._jokes
-        shipped = _read(self.shipped) or []
-        if mtime is None:
-            self._offered = {_tag(j) for j in shipped}
+        if sig is None:
+            shipped = _shipped(self.shipped)
+            self._offered, self._other, self._broken = {_tag(j) for j in shipped}, [], None
             self._write(shipped)
             self._merged = True
             return shipped
-        jokes = _read(self.path)
-        if jokes is None:
-            logger.error("%s is unreadable; !joke has no jokes until it is fixed", self.path)
-            self._jokes, self._mtime, self._deck = [], mtime, []
+        try:
+            jokes, other, offered = _parse(self.path)
+        except FileNotFoundError:           # gone between stat and read: next call creates it
+            self._jokes, self._sig = None, None
             return []
-        offered = _offered(self.path)
-        self._jokes, self._mtime, self._deck = jokes, mtime, []
-        if offered is None:             # by hand: don't pour the shipped list into it
-            # (kept in memory only: the file is left as written until the page changes it)
+        except Unreadable as exc:
+            self._fail(str(exc))
+            self._sig = sig
+            return []
+        self._jokes, self._other, self._sig, self._broken = jokes, other, sig, None
+        self._deck = []
+        if other:
+            logger.warning("%s: %d entries are not used (too long, start with !, or not "
+                           "text); they are kept in the file", self.path, len(other))
+        shipped = _shipped(self.shipped)
+        if offered is None:
+            # written by hand: no shipped jokes are poured into it. Kept in memory
+            # only; the record is saved with the next change made on the page.
             self._offered = {_tag(j) for j in shipped}
             self._merged = True
             return jokes
@@ -146,22 +186,36 @@ class JokeBook:
             new = [j for j in shipped if _tag(j) not in offered and _key(j) not in have]
             if any(_tag(j) not in offered for j in shipped):
                 self._offered = offered | {_tag(j) for j in shipped}
-                self._write((jokes + new)[:JOKES_MAX])
+                self._write(jokes + new)
                 if new:
                     logger.info("!joke: %d new built-in jokes added", len(new))
-        return self._jokes
+        return self._jokes or []
+
+    def _fail(self, why: str) -> None:
+        if self._broken != why:
+            logger.error("%s can't be read (%s): !joke tells nothing and the page changes "
+                         "nothing until it is fixed or removed", self.path, why)
+        self._broken, self._jokes, self._deck = why, [], []
+
+    def _writable(self) -> List[str]:
+        jokes = self._load()
+        if self._broken is not None:
+            raise ValueError("jokes.json can't be read (%s); fix it or remove it first"
+                             % self._broken)
+        return jokes
 
     def _write(self, jokes: List[str]) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps({"jokes": jokes, "offered": sorted(self._offered)},
+        tmp.write_text(json.dumps({"jokes": jokes + self._other,
+                                   "offered": sorted(self._offered)},
                                   ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         os.replace(tmp, self.path)
         self._jokes, self._deck = jokes, []
         try:
-            self._mtime = self.path.stat().st_mtime
+            self._sig = self._stat()
         except OSError:
-            self._mtime = None
+            self._sig = None
 
     # -------------------------------------------------------------- use --
 
@@ -189,6 +243,7 @@ class JokeBook:
         with self._lock:
             jokes = self._load()
             total = len(jokes)
+            error, other = self._broken, len(self._other)
         needle = _key(str(q or ""))
         hits = [j for j in jokes if needle in _key(j)] if needle else list(jokes)
         if sort == "text":
@@ -196,7 +251,7 @@ class JokeBook:
         if desc:
             hits.reverse()
         return {"jokes": hits[offset:offset + limit], "matches": len(hits), "total": total,
-                "offset": offset, "limit": limit}
+                "offset": offset, "limit": limit, "error": error, "unused": other}
 
     def add(self, text: Any) -> str:
         t = clean(text)
@@ -204,7 +259,7 @@ class JokeBook:
         if why:
             raise ValueError(why)
         with self._lock:
-            jokes = self._load()
+            jokes = self._writable()
             if any(_key(j) == _key(t) for j in jokes):
                 raise ValueError("that joke is already in the list")
             if len(jokes) >= JOKES_MAX:
@@ -216,7 +271,7 @@ class JokeBook:
         """Remove the joke whose text is ``text`` (spacing and case aside)."""
         k = _key(clean(text))
         with self._lock:
-            jokes = self._load()
+            jokes = self._writable()
             keep = [j for j in jokes if _key(j) != k]
             if len(keep) == len(jokes):
                 return False
@@ -226,12 +281,11 @@ class JokeBook:
     def restore(self) -> int:
         """Put the shipped jokes back that aren't in the list; returns how many.
         The operator's own jokes stay."""
-        shipped = _read(self.shipped) or []
+        shipped = _shipped(self.shipped)
         with self._lock:
-            jokes = self._load()
+            jokes = self._writable()
             have = {_key(j) for j in jokes}
             new = [j for j in shipped if _key(j) not in have]
             self._offered |= {_tag(j) for j in shipped}
-            if new:
-                self._write((jokes + new)[:JOKES_MAX])
+            self._write(jokes + new)
         return len(new)

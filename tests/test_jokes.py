@@ -1,6 +1,7 @@
 """!joke: the operator's joke list, the shipped list, and the page's actions."""
 
 import json
+import os
 
 import pytest
 
@@ -188,3 +189,55 @@ def test_a_restart_on_the_same_version_writes_nothing(book, shipped):
     before = book.path.stat().st_mtime_ns
     assert JokeBook(book.path.parent, shipped).count() == 3
     assert book.path.stat().st_mtime_ns == before
+
+
+# ------------------------------------------------------------ never lose the list
+
+def test_the_page_cannot_change_an_unreadable_file(book):
+    book.path.parent.mkdir(parents=True)
+    book.path.write_text('{"jokes": ["Mine.", "Also mine.",]}')      # a stray comma
+    before = book.path.read_bytes()
+    assert book.page()["error"] and book.page()["total"] == 0
+    for act in (lambda: book.add("New."), lambda: book.delete("Mine."), book.restore):
+        with pytest.raises(ValueError, match="can't be read"):
+            act()
+    assert book.random() is None
+    assert book.path.read_bytes() == before
+    # fixed by hand: back to normal, and still not merged into
+    book.path.write_text('{"jokes": ["Mine.", "Also mine."]}')
+    assert book.page()["jokes"] == ["Mine.", "Also mine."] and book.page()["error"] is None
+
+
+def test_a_rewrite_keeps_entries_that_are_not_used(book):
+    book.count()
+    data = json.loads(book.path.read_text())
+    long = "x" * (JOKE_MAX + 50)
+    data["jokes"] += [long, "!cmd joke", 7]
+    book.path.write_text(json.dumps(data))
+    assert book.page()["unused"] == 3 and book.count() == 3
+    book.add("Four.")
+    assert stored(book)[-4:] == ["Four.", long, "!cmd joke", 7]
+    assert book.count() == 4
+
+
+def test_a_stat_error_never_recreates_the_file(book, monkeypatch):
+    book.count()
+    before = book.path.read_bytes()
+    from pathlib import Path
+
+    def denied(self, *a, **k):
+        raise PermissionError("denied")
+    monkeypatch.setattr(Path, "stat", denied)
+    assert book.random() is None
+    with pytest.raises(ValueError, match="can't be read"):
+        book.add("New.")
+    monkeypatch.undo()
+    assert book.path.read_bytes() == before
+
+
+def test_an_edit_that_keeps_the_old_mtime_is_noticed(book):
+    book.count()
+    st = book.path.stat()
+    book.path.write_text(json.dumps({"jokes": ["Changed, longer text."], "offered": []}))
+    os.utime(book.path, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert book.page()["jokes"][0] == "Changed, longer text."
