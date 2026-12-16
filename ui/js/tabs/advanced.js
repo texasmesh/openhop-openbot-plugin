@@ -85,7 +85,7 @@ function tabAdvanced() {
         setting('Random extra wait', null, unitIn(L, 'yield_jitter_s', 'seconds', { min: 0, max: 30 }))),
       h('h3', { text: 'Long messages' }),
       h('div', {},
-        setting('Largest packet', 'Longer messages go out as numbered parts (1/3, 2/3, ...). Small packets get through a busy mesh far more often; 99 is a good size.', unitIn(L, 'max_packet_bytes', 'bytes', { min: 64, max: 255, step: 1 })),
+        setting('Largest packet', 'Longer messages go out as numbered parts (1/3, 2/3, ...). 160 (the default) fits most replies in one packet; smaller packets get through a busy mesh more often but split replies into more parts.', unitIn(L, 'max_packet_bytes', 'bytes', { min: 64, max: 255, step: 1 })),
         setting('Most parts per message', 'Anything longer is cut and ends with …. A requester can send "2/3" to get part 2 again.', unitIn(L, 'max_parts', 'parts', { min: 1, max: 8, step: 1 })),
         setting('Gap between parts', 'Plus quiet air. Too short and a part collides with repeaters still relaying the one before.', unitIn(L, 'part_gap_s', 'seconds', { min: 0, max: 60 })))),
     backupsCard(),

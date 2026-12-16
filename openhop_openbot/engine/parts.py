@@ -1,9 +1,9 @@
 """Long texts as numbered, packet-sized parts.
 
-Big packets get lost: on a busy mesh a ~99 B packet arrives far more often
-than one of 130-180 B. So a text is cut into parts whose whole packet (node
-name prefix, scope bytes and AES padding included) stays within
-``limits.max_packet_bytes``. A text that fits goes out as it is. Otherwise:
+A text is cut into parts whose whole packet (node name prefix, scope bytes
+and AES padding included) stays within ``limits.max_packet_bytes`` (160 by
+default: most replies fit one packet; before 2.14.0 it was 99, which split
+most of them into parts). A text that fits goes out as it is. Otherwise:
 
 * each part starts with ``n/N `` (at most 8 parts, so 4 bytes);
 * a leading ``@[name]`` mention stays at the very start of part 1;
@@ -24,7 +24,7 @@ from .templates import MAX_TEXT_BYTES, clamp_bytes
 
 # config key -> (default, lowest, highest)
 LIMITS: Dict[str, Tuple[float, float, float]] = {
-    "max_packet_bytes": (99, 64, 255),
+    "max_packet_bytes": (160, 64, 255),
     "max_parts": (4, 1, 8),
     "part_gap_s": (10.0, 0, 60),
 }

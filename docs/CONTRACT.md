@@ -261,9 +261,15 @@ Every frame goes through one queue, with these limits:
 | `limits.quiet_max_s` | `15` | 0-60 | Longest a frame waits for silence before it goes anyway |
 | `limits.yield_hop_s` | `2` | 0-30 | Extra wait per hop for replies that yield |
 | `limits.yield_jitter_s` | `2` | 0-30 | Random extra wait (0 to this) for replies that yield |
-| `limits.max_packet_bytes` | `99` | 64-255 | Largest packet the bot sends; longer texts go out in parts |
+| `limits.max_packet_bytes` | `160` | 64-255 | Largest packet the bot sends; longer texts go out in parts |
 | `limits.max_parts` | `4` | 1-8 | Most parts per text; anything longer is cut and ends with `…` |
 | `limits.part_gap_s` | `10` | 0-60 | Wait between parts (quiet air comes on top) |
+
+**One-time upgrades.** `upgrades_applied` lists the one-time setting upgrades a
+config has had; each runs once, when the bot or the page loads a config
+without it (the page saves the record with the next change), so a value set
+again afterwards is kept. `max_packet_bytes_160` (2.14.0): a config whose
+`max_packet_bytes` is exactly `99`, the default before 2.14.0, moves to `160`.
 
 **Parts.** Every text the bot sends (replies and their extras, follow-ups,
 unscoped replies, announcements, alerts, notifications) whose whole packet would be

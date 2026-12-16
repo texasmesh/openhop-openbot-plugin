@@ -100,8 +100,8 @@ def test_empty():
 
 
 def test_settings_ignores_bad_values():
-    assert settings({}) == (99, 4, 10.0)
-    assert settings({"max_packet_bytes": 1, "max_parts": "x", "part_gap_s": 5}) == (99, 4, 5.0)
+    assert settings({}) == (160, 4, 10.0)
+    assert settings({"max_packet_bytes": 1, "max_parts": "x", "part_gap_s": 5}) == (160, 4, 5.0)
 
 
 def validate(over):
@@ -114,6 +114,6 @@ def test_config_defaults_and_ranges():
     for key, (default, _, _) in LIMITS.items():
         assert cfg["limits"][key] == default
     cfg, problems = validate({"limits": {"max_packet_bytes": 300, "max_parts": 2.5}})
-    assert cfg["limits"]["max_packet_bytes"] == 99 and cfg["limits"]["max_parts"] == 4
+    assert cfg["limits"]["max_packet_bytes"] == 160 and cfg["limits"]["max_parts"] == 4
     assert any("limits.max_packet_bytes" in p for p in problems)
     assert any("limits.max_parts" in p for p in problems)

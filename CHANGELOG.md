@@ -4,6 +4,21 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.14.0
+
+### Changed
+
+- **Replies go out in packets of up to 160 bytes, not 99.** The 99 bytes
+  counted the whole packet (node name, scope bytes and encryption padding),
+  which left about 66 bytes of text, so a `!path` reply over a long route
+  went out as three parts. At 160 there is room for about 130 bytes of text,
+  so most replies fit in one packet: one flood instead of several.
+  - **Upgrade note:** a bot whose **Largest packet** setting (Advanced tab,
+    `limits.max_packet_bytes`) is exactly 99, the old default, moves to 160
+    once. Any other size you chose is kept. Set it back to 99 afterwards and
+    it stays 99. Smaller packets get through a busy mesh more often, but
+    split replies into more parts.
+
 ## 2.13.1
 
 ### Fixed
