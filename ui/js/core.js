@@ -99,14 +99,20 @@ let authRequired = false;
 let uid = 0;
 
 // ---------------------------------------------------------------- DOM helpers
+// The page's CSP refuses inline style and script, so h() refuses them too: a `style` or
+// `srcdoc` prop, or an on* prop that is not a function (it would become an inline handler).
+// Set styles through the CSSOM (`el.style.width = ...`) or a class.
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
   const late = {};
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
+    const lk = k.toLowerCase();
+    if (lk === 'style' || lk === 'srcdoc') throw new Error('h(): attribute not allowed: ' + k);
+    if (lk.startsWith('on') && typeof v !== 'function') throw new Error('h(): ' + k + ' must be a function');
     if (k === 'class') e.className = v;
     else if (k === 'text') e.textContent = v;
-    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (lk.startsWith('on')) e.addEventListener(k.slice(2), v);
     else if (k === 'value' || k === 'checked' || k === 'disabled') late[k] = v;
     else e.setAttribute(k, v === true ? '' : v);
   }

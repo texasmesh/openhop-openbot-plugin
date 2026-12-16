@@ -160,6 +160,7 @@ ADVERT_RETRY_S = 600.0         # after the radio refused a scheduled advert
 KV_ADVERT_ANY = "advert_last"  # wall time of the last advert sent (either kind)
 KV_ADVERT_FLOOD = "advert_last_flood"
 ZONES_CACHE_CELLS = 2000
+MAILBOX_KEEP = 50   # page-command ids remembered, in memory and in mailbox.json
 ZONE_CELLS_MAX = 25
 
 
@@ -306,7 +307,8 @@ class Hub:
         self.regions_seen: Counter = Counter()
         self.activity: Deque[Dict[str, Any]] = deque(maxlen=ACTIVITY_MAX)
         self.cmd_stats: Dict[str, Dict[str, Any]] = {}
-        self.mailbox_done: Deque[str] = deque(maxlen=50)
+        self.mailbox_path = data_dir / "mailbox.json"
+        self.mailbox_done: Deque[str] = self._load_mailbox()
         self.mailbox_results: Dict[str, Any] = {}
         self._dirty = asyncio.Event()
         self._stop = asyncio.Event()
@@ -2554,6 +2556,13 @@ class Hub:
         if cid in self.mailbox_done:
             return
         self.mailbox_done.append(cid)
+        # On disk before the action runs: a crash part-way must not run it again
+        # (config.json keeps its `_cmd` until the page sends another).
+        if not self._save_mailbox():
+            self.mailbox_results[cid] = {"ok": False, "error": "could not record the command "
+                                         "in mailbox.json, so it was not run"}
+            self._dirty.set()
+            return
         try:
             result = await self.execute(str(cmd.get("action")), cmd.get("args") or {})
             self.mailbox_results[cid] = {"ok": True, **result}
@@ -2563,6 +2572,29 @@ class Hub:
         while len(self.mailbox_results) > 20:
             self.mailbox_results.pop(next(iter(self.mailbox_results)))
         self._dirty.set()
+
+    def _load_mailbox(self) -> Deque[str]:
+        """The `_cmd` ids already run, so a restart does not run one again."""
+        try:
+            data = json.loads(self.mailbox_path.read_text(encoding="utf-8"))
+            ids = data["processed"] if isinstance(data, dict) else None
+        except FileNotFoundError:
+            ids = []
+        except (OSError, ValueError, KeyError) as exc:
+            logger.warning("mailbox.json unreadable, starting with no processed ids: %s", exc)
+            ids = []
+        if not isinstance(ids, list):
+            logger.warning("mailbox.json has no list of processed ids; starting with none")
+            ids = []
+        return deque((i for i in ids if isinstance(i, str) and i), maxlen=MAILBOX_KEEP)
+
+    def _save_mailbox(self) -> bool:
+        try:
+            atomic_write_json(self.mailbox_path, {"processed": list(self.mailbox_done)})
+            return True
+        except Exception as exc:
+            logger.error("mailbox.json write failed: %s", exc)
+            return False
 
     async def execute(self, action: str, args: Dict[str, Any]) -> Dict[str, Any]:
         if action == "test":

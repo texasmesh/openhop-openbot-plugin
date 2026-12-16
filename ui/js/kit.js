@@ -63,7 +63,9 @@ function explain(summary, ...paras) {
 }
 function meter(frac, kind) {
   const pc = Math.max(0, Math.min(100, Math.round((Number(frac) || 0) * 100)));
-  return h('div', { class: 'meter ' + (kind || ''), role: 'img', 'aria-label': pc + '%' }, h('i', { style: 'width:' + pc + '%' }));
+  const fill = h('i');
+  fill.style.width = pc + '%'; // CSSOM, which the CSP allows (a style attribute it refuses)
+  return h('div', { class: 'meter ' + (kind || ''), role: 'img', 'aria-label': pc + '%' }, fill);
 }
 
 async function busyWhile(btn, promise) {

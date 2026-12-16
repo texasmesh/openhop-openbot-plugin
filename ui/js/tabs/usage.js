@@ -42,6 +42,7 @@ function usageChart(d, host, o = {}) {
   const hasOther = !o.keys && ranked.length > 6;
   const keys = hasOther ? [...top, 'other'] : top;
   const colorOf = (k) => 'var(' + (o.colors ? o.colors[k] : k === 'other' ? '--c-other' : '--c' + (top.indexOf(k) + 1)) + ')';
+  const swatch = (k) => { const i = h('i'); i.style.background = colorOf(k); return i; }; // CSSOM: the CSP refuses style attributes
   const nameOf = (k) => (o.names ? o.names[k] || k : k === 'other' ? 'other (' + (ranked.length - 6) + (ranked.length === 7 ? ' command)' : ' commands)') : trig[k] || k);
   const bucketCounts = (b) => {
     const out = {}; let other = 0;
@@ -52,7 +53,7 @@ function usageChart(d, host, o = {}) {
   const sums = series.map((b) => Object.values(b.counts || {}).reduce((a, n) => a + n, 0));
   const peak = Math.max(1, ...sums), tstep = niceStep(peak), ymax = Math.ceil(peak / tstep) * tstep;
   const tip = h('div', { class: 'chart-tip', hidden: true, role: 'presentation' });
-  const legend = h('ul', { class: 'legend', 'aria-label': o.legend || 'Commands' }, keys.map((k) => h('li', {}, h('i', { style: 'background:' + colorOf(k) }), h('span', { class: 'mono', text: nameOf(k) }), h('span', { class: 'muted', text: String(k === 'other' ? ranked.slice(6).reduce((a, x) => a + totalBy[x], 0) : totalBy[k]) }))));
+  const legend = h('ul', { class: 'legend', 'aria-label': o.legend || 'Commands' }, keys.map((k) => h('li', {}, swatch(k), h('span', { class: 'mono', text: nameOf(k) }), h('span', { class: 'muted', text: String(k === 'other' ? ranked.slice(6).reduce((a, x) => a + totalBy[x], 0) : totalBy[k]) }))));
   const box = h('div', { class: 'chart-box' });
   let lastW = 0;
   const draw = () => {
@@ -84,7 +85,7 @@ function usageChart(d, host, o = {}) {
       const desc = b.label + ': ' + (sums[i] ? Object.entries(cnt).map(([k, v]) => nameOf(k) + ' ' + v).join(', ') + ' (total ' + sums[i] + ')' : (o.none || 'No requests').toLowerCase());
       const hit = svg('rect', { x: L + step * i, y: T, width: step, height: ph, class: 'hit' }, svg('title', {}, desc));
       const show = () => {
-        tip.replaceChildren(h('b', { text: b.label }), ...(sums[i] ? Object.entries(cnt).map(([k, v]) => h('div', {}, h('i', { style: 'background:' + colorOf(k) }), h('span', { class: 'mono', text: nameOf(k) }), h('span', { text: String(v) }))) : [h('div', { class: 'muted', text: o.none || 'No requests' })]));
+        tip.replaceChildren(h('b', { text: b.label }), ...(sums[i] ? Object.entries(cnt).map(([k, v]) => h('div', {}, swatch(k), h('span', { class: 'mono', text: nameOf(k) }), h('span', { text: String(v) }))) : [h('div', { class: 'muted', text: o.none || 'No requests' })]));
         tip.hidden = false;
         const tw = tip.offsetWidth;
         tip.style.left = Math.max(0, Math.min(W - tw, cx - tw / 2)) + 'px';
