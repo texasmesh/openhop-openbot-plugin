@@ -8,13 +8,19 @@
 let upd = { state: 'idle', info: null, error: '', at: 0 }; // idle | checking | ok | error
 let run = null; // {phase: installing | restarting | done | failed, target, started, error}
 
-/* Bot mode: openHop does not know the repository (wheel or openCatalog install), so the bot
- * updates itself. Availability then comes from rt.update, which the bot keeps current. */
-const botMode = () => upd.state === 'ok' && !(upd.info || {}).repository;
+/* Bot mode: the bot updates itself, and availability comes from rt.update, which the bot
+ * keeps current. Either openHop does not know the repository (wheel or openCatalog
+ * install), or openHop's answer is wrong: openHop without Python's `packaging` compares
+ * versions as text, so it takes 2.9.0 for newer than 2.12.0 and offers nothing (openHop
+ * 1.1.5). Then the bot's own check, which compares numbers, finds the newer release. */
 const botUpd = () => (rt && rt.update) || {};
 const noV = (v) => String(v || '').replace(/^v/, '');
 const botLatest = () => noV(botUpd().latest) || null;
 const botAvailable = () => !!botUpd().available && !!botLatest();
+const openhopWrong = () => upd.state === 'ok' && !!(upd.info || {}).repository && !updAvailable()
+  && botAvailable() && cmpVer(botLatest(), runningVersion()) > 0
+  && (!(upd.info || {}).latestVersion || cmpVer(botLatest(), upd.info.latestVersion) > 0);
+const botMode = () => upd.state === 'ok' && (!(upd.info || {}).repository || openhopWrong());
 /* The bot's own update in progress for a version newer than the one running: its auto_state, or null. */
 function botBusy() {
   const a = botUpd().auto_state;
@@ -24,10 +30,11 @@ function botBusy() {
 let botChecking = false;
 let botAutoChecked = false;   // once per page load
 const BOT_CHECK_EVERY_S = 6 * 3600;
-/* In bot mode the bot only asks GitHub on its own when automatic updates or update
- * notices are on, so the page asks it once per load when its answer is old or missing. */
+/* The bot only asks GitHub on its own when automatic updates or update notices are on,
+ * so the page asks it once per load when its answer is old or missing: in bot mode, and
+ * whenever openHop offers nothing (openHop may be wrong; see botMode). */
 function botAutoCheck() {
-  if (botAutoChecked || !botMode() || isDirty() || updRunning()) return;
+  if (botAutoChecked || upd.state !== 'ok' || updAvailable() || isDirty() || updRunning()) return;
   const at = Number(botUpd().checked_at) || 0;
   if (at && Date.now() / 1000 - at < BOT_CHECK_EVERY_S) return;
   botAutoChecked = true;
@@ -228,7 +235,9 @@ function updCard(box) {
   const sig = JSON.stringify([upd, run && run.phase, running, ast, bot && botUpd(), botChecking]);
   paint(box, sig, () => {
     const bu = botUpd(), bl = botLatest();
-    const latest = bot ? (bl ? 'v' + bl : null) : i.latestVersion ? (i.releaseTag || 'v' + i.latestVersion) : null;
+    // openHop's latest can be wrong (see botMode): the bot's own, when newer, is the true one
+    const latest = bot || (bl && i.latestVersion && cmpVer(bl, i.latestVersion) > 0) ? (bl ? 'v' + bl : null)
+      : i.latestVersion ? (i.releaseTag || 'v' + i.latestVersion) : null;
     const url = safeUrl(bot ? bu.url : i.releaseUrl);
     const avail = bot ? botAvailable() : updAvailable();
     const checking = bot ? botChecking : upd.state === 'checking';
@@ -245,14 +254,22 @@ function updCard(box) {
             + 'repository looks the same as a missing one: update checks and one-click updates need a public repository.'
           : 'Could not check for updates: ' + upd.error + '.';
     }
-    else if (bot) {
+    else if (bot && openhopWrong()) {
+      hint = 'openHop says ' + (i.latestVersion ? 'v' + i.latestVersion + ' is the latest' : 'there is no update') + ', but GitHub has v' + bl + '. '
+        + 'This openHop compares version numbers as text (so 2.9.0 looks newer than 2.12.0) because Python\'s "packaging" library is missing. '
+        + 'OpenBot updates itself instead: it downloads the release from GitHub, checks its SHA-256 and installs it through openHop.';
+    } else if (bot) {
       hint = 'Installed from a wheel or through openCatalog, so openHop doesn\'t know where OpenBot comes from. OpenBot updates itself instead: '
         + 'it downloads the release from GitHub, checks its SHA-256 and installs it through openHop.'
         + (bu.error ? ' Last check failed: ' + bu.error + '.' : '');
     } else if (updAvailable()) {
       if (i.releaseNotes) notes = h('div', { class: 'stack tight' }, h('h3', { text: 'What\'s new in ' + latest }), h('pre', { class: 'notes', text: i.releaseNotes }));
     } else if (upd.state === 'ok' && i.latestVersion) {
-      if (running && cmpVer(running, i.latestVersion) > 0) hint = 'Running ' + running + ', newer than the latest release ' + latest + '.';
+      if (running && cmpVer(running, i.latestVersion) > 0) {
+        hint = bl && cmpVer(bl, running) <= 0
+          ? 'Up to date: GitHub\'s latest is v' + bl + '. openHop reports v' + i.latestVersion + ' because it compares version numbers as text (Python\'s "packaging" library is missing), so it can\'t offer OpenBot updates; OpenBot offers them here instead.'
+          : 'Running ' + running + ', newer than the latest release ' + latest + '.';
+      }
     } else if (upd.state === 'ok') hint = 'The repository has no published release yet.';
     // the hint follows the switch at once; rebuilding here would move the switch under the pointer
     const autoHint = h('span', { text: cfg.updates.auto === true ? AUTO_ON : AUTO_OFF });

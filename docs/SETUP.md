@@ -1208,6 +1208,17 @@ again**, and every six hours while it stays open.
   repository, over HTTPS. It checks the plugin id, not a checksum.
 - The repository must be public: openHop calls GitHub without signing in.
 
+**openHop says there's no update, or calls an older version the latest.**
+openHop compares versions with Python's `packaging` library, and without it
+(openHop 1.1.5 images ship without it) it compares them as text, so `2.9.0`
+looks newer than `2.12.0`. Its update button then never offers anything past
+2.9.0. OpenBot notices: when openHop offers nothing, the page asks the bot,
+which compares numbers, and if GitHub has a newer release the **Update now**
+button uses OpenBot's own updater instead (the same one as automatic updates:
+it checks the wheel's SHA-256 against the release's, then installs it through
+openHop). The card says when this is happening. Installing `packaging` in the
+repeater's Python fixes openHop itself.
+
 ### Automatic updates (off by default)
 
 Tick **Install new releases automatically** on the Updates card and save.

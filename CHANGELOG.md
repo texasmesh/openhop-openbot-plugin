@@ -4,6 +4,21 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.13.0
+
+### Fixed
+
+- **Updates past 2.9.0 now show up.** openHop 1.1.5 compares version
+  numbers as text when Python's `packaging` library is missing, so it took
+  2.9.0 for newer than 2.12.0 and its update button offered nothing. When
+  openHop offers no update, the Updates card now asks OpenBot, which compares
+  numbers. If GitHub has a newer release, **Update now** uses OpenBot's own
+  updater (SHA-256 checked, installed through openHop), and the card explains
+  why. A bot on 2.9.0 to 2.12.0 on such an openHop needs this one update by
+  another route: switch on **Install new releases automatically** on the
+  Updates card for a few hours (it compares numbers), then switch it off
+  again if you like.
+
 ## 2.12.0
 
 ### Added
