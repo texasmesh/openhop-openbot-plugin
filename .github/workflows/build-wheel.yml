@@ -60,6 +60,8 @@ jobs:
       - name: Resolve release tag
         id: release
         shell: bash
+        env:
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
         run: |
           tag=""
           kind=""
@@ -67,8 +69,12 @@ jobs:
             tag="${GITHUB_REF_NAME}"; kind="version"
           elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
             tag="edge"; kind="edge"
-          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${{ inputs.release_tag }}" ]]; then
-            tag="${{ inputs.release_tag }}"; kind="version"
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${INPUT_RELEASE_TAG}" ]]; then
+            tag="${INPUT_RELEASE_TAG}"; kind="version"
+          fi
+          if [[ "${kind}" == "version" && ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::release tag must look like v1.2.3"
+            exit 1
           fi
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "kind=${kind}" >> "$GITHUB_OUTPUT"
@@ -83,14 +89,19 @@ jobs:
       - name: Build wheel
         run: python -m build --wheel
 
+      - name: Check every ui/ file is in the wheel
+        run: python scripts/check_wheel_ui.py dist/*.whl
+
       - name: Write the SBOM
         run: python scripts/make_sbom.py dist/*.whl --out dist/sbom.cdx.json
 
       - name: Check version matches the tag
         if: steps.release.outputs.kind == 'version'
         shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
-          tag="${{ steps.release.outputs.tag }}"
+          tag="${RELEASE_TAG}"
           want="${tag#v}"
           py_ver=$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml","rb"))["project"]["version"])')
           manifest_ver=$(python -c 'import json; print(json.load(open("openhop-plugin.json"))["version"])')
@@ -104,6 +115,9 @@ jobs:
       - name: Write SHA-256 digest, catalogue entry and release notes
         id: digest
         shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          RELEASE_KIND: ${{ steps.release.outputs.kind }}
         run: |
           wheel=$(ls dist/*.whl)
           name=$(basename "${wheel}")
@@ -111,19 +125,19 @@ jobs:
           sha=$(sha256sum "${wheel}" | awk '{print $1}')
           (cd dist && sha256sum "${name}" > "${name}.sha256")
 
-          tag="${{ steps.release.outputs.tag }}"
+          tag="${RELEASE_TAG}"
           tag_args=()
           [[ -n "${tag}" ]] && tag_args=(--tag "${tag}")
           python scripts/catalogue_entry.py "${wheel}" "${tag_args[@]}" > dist/catalogue-entry.json
 
           url="${{ github.server_url }}/${{ github.repository }}/releases/download/${tag:-v${version}}/${name}"
           {
-            if [[ "${{ steps.release.outputs.kind }}" == "edge" ]]; then
+            if [[ "${RELEASE_KIND}" == "edge" ]]; then
               echo "Rolling build of \`main\` at ${GITHUB_SHA::7}, replaced on every push."
               echo "Edge version: \`${version}\`. For a fixed version, use a \`v*\` release."
               echo
             fi
-            if [[ "${{ steps.release.outputs.kind }}" == "version" ]]; then
+            if [[ "${RELEASE_KIND}" == "version" ]]; then
               # This version's section of CHANGELOG.md, when it has one.
               changes=$(awk -v v="## ${version}" '$0==v{f=1;next} /^## /{f=0} f' CHANGELOG.md)
               if [[ -n "${changes}" ]]; then
@@ -144,7 +158,7 @@ jobs:
             echo "3. On the repeater's **Plugins** page choose **Install** and upload the wheel."
             echo
             echo "Settings and data are kept across installs. See [docs/SETUP.md](${{ github.server_url }}/${{ github.repository }}/blob/${GITHUB_SHA}/docs/SETUP.md) for first-time setup."
-            if [[ "${{ steps.release.outputs.kind }}" == "edge" ]]; then
+            if [[ "${RELEASE_KIND}" == "edge" ]]; then
               echo
               echo "Edge versions sort above the release they are built from, so installing this build replaces that release."
             fi

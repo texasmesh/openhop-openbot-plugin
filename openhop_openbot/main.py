@@ -17,13 +17,57 @@ import asyncio
 import contextlib
 import json
 import logging
+import os
 import signal
+import sys
+import threading
 from pathlib import Path
+from typing import Callable, Optional
 
 from . import __version__
 from .config import data_dir, default_config_path
 
 logger = logging.getLogger("openbot")
+
+# openHop stops a plugin with SIGTERM and SIGKILLs it 5 s later, and asyncio.run()
+# waits for asyncio.to_thread workers (a slow HTTP call) before it returns. Leave
+# by os._exit this long after the stop signal if a clean stop has not finished.
+STOP_GRACE_S = 3.0
+
+
+def _force_exit(code: int) -> None:
+    """Flush the logs and leave now, without waiting for worker threads. Everything
+    that must survive a restart is already on disk by then (the database commits
+    each write; the JSON state files are replaced atomically when they change)."""
+    for handler in logging.getLogger().handlers:
+        with contextlib.suppress(Exception):
+            handler.flush()
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(code)
+
+
+class StopWatchdog:
+    """Started by the stop signal: exits the process ``grace_s`` later unless it
+    has already ended. A daemon thread, so a clean stop is never held up by it."""
+
+    def __init__(self, grace_s: Optional[float] = None,
+                 exit_fn: Callable[[int], None] = _force_exit):
+        self.grace_s = STOP_GRACE_S if grace_s is None else grace_s
+        self.exit_fn = exit_fn
+        self.timer: Optional[threading.Timer] = None
+
+    def arm(self) -> None:
+        if self.timer is not None:          # a second signal keeps the first deadline
+            return
+        self.timer = threading.Timer(self.grace_s, self._expired)
+        self.timer.daemon = True
+        self.timer.start()
+
+    def _expired(self) -> None:
+        logger.warning("shutdown took longer than %gs; exiting now", self.grace_s)
+        self.exit_fn(0)
 
 
 def generate_identity() -> tuple[bytes, bytes]:
@@ -78,15 +122,21 @@ def _cmd_render(args) -> int:
     return 0
 
 
+def _on_stop_signal(hub, watchdog: StopWatchdog) -> None:
+    hub.stop()
+    watchdog.arm()
+
+
 async def _run(config_path: Path) -> int:
     from .hub import Hub
 
     hub = Hub(config_path, data_dir() if config_path == default_config_path()
               else config_path.resolve().parent)
     loop = asyncio.get_running_loop()
+    watchdog = StopWatchdog()
     for sig in (signal.SIGINT, signal.SIGTERM):
         with contextlib.suppress(NotImplementedError):
-            loop.add_signal_handler(sig, hub.stop)
+            loop.add_signal_handler(sig, _on_stop_signal, hub, watchdog)
     await hub.run()
     return 0
 

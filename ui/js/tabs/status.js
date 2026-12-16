@@ -120,8 +120,9 @@ function tabStatus() {
         rows.length
           ? h('div', { class: 'ov-regions' }, rows.map(([k, v]) => {
             const name = REGION_NAMES[k] || k;
-            return h('div', { class: 'bar' }, h('span', { class: 'ov-region', title: name, text: name }),
-              h('i', { style: 'width:' + Math.round(((Number(v) || 0) / max) * 100) + '%', 'aria-hidden': 'true' }), h('span', { text: fmtNum(v) }));
+            const fill = h('i', { 'aria-hidden': 'true' });
+            fill.style.width = Math.round(((Number(v) || 0) / max) * 100) + '%';
+            return h('div', { class: 'bar' }, h('span', { class: 'ov-region', title: name, text: name }), fill, h('span', { text: fmtNum(v) }));
           }))
           : emptyState('No requests yet', 'Each command the bot answers is counted here by the region it came from.'),
         h('div', { class: 'stack tight' },
