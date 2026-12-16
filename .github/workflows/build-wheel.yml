@@ -89,9 +89,6 @@ jobs:
       - name: Build wheel
         run: python -m build --wheel
 
-      - name: Check every ui/ file is in the wheel
-        run: python scripts/check_wheel_ui.py dist/*.whl
-
       - name: Write the SBOM
         run: python scripts/make_sbom.py dist/*.whl --out dist/sbom.cdx.json
 
@@ -112,6 +109,9 @@ jobs:
         run: |
           rm -rf build dist/*.whl
           python -m build --wheel
+
+      - name: Check every ui/ file is in the wheel
+        run: python scripts/check_wheel_ui.py dist/*.whl
 
       - name: Check version matches the tag
         if: steps.release.outputs.kind == 'version'
