@@ -8,16 +8,21 @@ the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
 ### Fixed
 
-- **Updates past 2.9.0 now show up.** openHop 1.1.5 compares version
-  numbers as text when Python's `packaging` library is missing, so it took
-  2.9.0 for newer than 2.12.0 and its update button offered nothing. When
-  openHop offers no update, the Updates card now asks OpenBot, which compares
-  numbers. If GitHub has a newer release, **Update now** uses OpenBot's own
-  updater (SHA-256 checked, installed through openHop), and the card explains
-  why. A bot on 2.9.0 to 2.12.0 on such an openHop needs this one update by
-  another route: switch on **Install new releases automatically** on the
-  Updates card for a few hours (it compares numbers), then switch it off
-  again if you like.
+- **Updates past 2.9.0 show up, and no downgrade is offered.** openHop 1.1.5
+  compares version numbers as text when Python's `packaging` library is
+  missing (its image doesn't have it), so a bot on 2.12.0 was offered 2.9.0
+  as an "update", and a bot on 2.9.0 was never offered anything newer.
+  - The Updates card and the notice above every page now only offer a
+    version that really is newer.
+  - When openHop offers nothing newer, the card asks OpenBot, which compares
+    numbers. If GitHub has a newer release, **Update now** uses OpenBot's own
+    updater (SHA-256 checked, installed through openHop), and the card says
+    why.
+  - **Don't use the update button on openHop's own Plugins page for
+    OpenBot** while this openHop bug lasts: it offers the older 2.9.0.
+  - A bot on 2.9.0 to 2.12.0 needs one update to 2.13.0 by another route:
+    switch on **Install new releases automatically** on the Updates card (it
+    compares numbers), then switch it off again if you like.
 
 ## 2.12.0
 

@@ -17,6 +17,9 @@ const botUpd = () => (rt && rt.update) || {};
 const noV = (v) => String(v || '').replace(/^v/, '');
 const botLatest = () => noV(botUpd().latest) || null;
 const botAvailable = () => !!botUpd().available && !!botLatest();
+/* openHop's answer is behind GitHub's: it compares as text (its latest is older than the
+ * running version), or its cache is out of date. */
+const openhopTextCompare = () => !!(upd.info || {}).latestVersion && cmpVer(upd.info.latestVersion, runningVersion()) < 0;
 const openhopWrong = () => upd.state === 'ok' && !!(upd.info || {}).repository && !updAvailable()
   && botAvailable() && cmpVer(botLatest(), runningVersion()) > 0
   && (!(upd.info || {}).latestVersion || cmpVer(botLatest(), upd.info.latestVersion) > 0);
@@ -38,11 +41,14 @@ function botAutoCheck() {
   const at = Number(botUpd().checked_at) || 0;
   if (at && Date.now() / 1000 - at < BOT_CHECK_EVERY_S) return;
   botAutoChecked = true;
-  botCheck();
+  botCheck(true);
 }
 
 const updRunning = () => !!run && run.phase !== 'failed';
-const updAvailable = () => upd.state === 'ok' && !!upd.info && !!upd.info.updateAvailable && !!upd.info.latestVersion;
+/* openHop's offer, only when it really is newer: openHop 1.1.5 compares versions as text
+ * and offers 2.9.0 to a bot on 2.12.0 (a downgrade) as an update. */
+const updAvailable = () => upd.state === 'ok' && !!upd.info && !!upd.info.updateAvailable && !!upd.info.latestVersion
+  && cmpVer(upd.info.latestVersion, runningVersion()) > 0;
 const safeUrl = (u) => (typeof u === 'string' && /^https:\/\/github\.com\//.test(u) ? u : null);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const runningVersion = () => (rt && rt.version) || (upd.info && upd.info.installedVersion) || null;
@@ -87,6 +93,7 @@ async function startUpdate() {
   if (!updAvailable() || updRunning()) return;
   if (isDirty()) { toast('Save or revert your edits first: the page reloads after the update.', true); return; }
   const target = upd.info.latestVersion;
+  if (cmpVer(target, runningVersion()) <= 0) { toast('Not updating: ' + target + ' is not newer than ' + runningVersion() + '.', true); return; }
   if (!(await confirmDialog({ title: 'Update OpenBot from ' + (runningVersion() || '?') + ' to ' + target + '?', confirm: 'Update now', body: 'openHop downloads the release from GitHub, stops the bot, installs it and starts it again. '
     + 'The bot does not answer commands for about a minute. Settings and data are kept.' }))) return;
   run = { phase: 'installing', target, started: Date.now() / 1000 };
@@ -162,7 +169,7 @@ async function startBotUpdate(version) {
   fail('the bot has not reported version ' + version + ' yet. Check the plugin log on the Plugins page.');
 }
 
-async function botCheck() {
+async function botCheck(quiet) {
   if (botChecking || updRunning()) return;
   botChecking = true;
   updRedraw();
@@ -170,7 +177,7 @@ async function botCheck() {
   botChecking = false;
   const res = r && r.result;
   if (res && res.ok !== false && res.update && rt) rt.update = res.update;
-  else if (r) toast(res ? 'Update check failed: ' + (res.error || 'unknown error') : 'The bot didn\'t answer. Check that it\'s running.', true);
+  else if (r && !quiet) toast(res ? 'Update check failed: ' + (res.error || 'unknown error') : 'The bot didn\'t answer. Check that it\'s running.', true);
   upd = { ...upd, at: Date.now() / 1000 };
   updRedraw();
 }
@@ -223,6 +230,7 @@ function updSummary() {
   return ['Checking', ''];
 }
 
+const OPENHOP_TEXT = 'This openHop compares version numbers as text, so 2.9.0 looks newer than 2.12.0: don\'t use the update button on openHop\'s Plugins page for OpenBot, which would install an older version. ';
 const AUTO_ON = 'The bot checks GitHub every 6 hours. A new release is downloaded, its SHA-256 checked against the checksums GitHub publishes, and only then installed and restarted. Save to apply.';
 const AUTO_OFF = 'Off: you update with the button. On: the bot installs new releases itself, after checking their SHA-256.';
 
@@ -256,7 +264,7 @@ function updCard(box) {
     }
     else if (bot && openhopWrong()) {
       hint = 'openHop says ' + (i.latestVersion ? 'v' + i.latestVersion + ' is the latest' : 'there is no update') + ', but GitHub has v' + bl + '. '
-        + 'This openHop compares version numbers as text (so 2.9.0 looks newer than 2.12.0) because Python\'s "packaging" library is missing. '
+        + (openhopTextCompare() ? OPENHOP_TEXT : 'openHop\'s answer is out of date. ')
         + 'OpenBot updates itself instead: it downloads the release from GitHub, checks its SHA-256 and installs it through openHop.';
     } else if (bot) {
       hint = 'Installed from a wheel or through openCatalog, so openHop doesn\'t know where OpenBot comes from. OpenBot updates itself instead: '
@@ -267,7 +275,7 @@ function updCard(box) {
     } else if (upd.state === 'ok' && i.latestVersion) {
       if (running && cmpVer(running, i.latestVersion) > 0) {
         hint = bl && cmpVer(bl, running) <= 0
-          ? 'Up to date: GitHub\'s latest is v' + bl + '. openHop reports v' + i.latestVersion + ' because it compares version numbers as text (Python\'s "packaging" library is missing), so it can\'t offer OpenBot updates; OpenBot offers them here instead.'
+          ? 'Up to date: GitHub\'s latest is v' + bl + '. openHop reports v' + i.latestVersion + '. ' + OPENHOP_TEXT + 'OpenBot offers its updates here instead.'
           : 'Running ' + running + ', newer than the latest release ' + latest + '.';
       }
     } else if (upd.state === 'ok') hint = 'The repository has no published release yet.';

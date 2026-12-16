@@ -1208,16 +1208,20 @@ again**, and every six hours while it stays open.
   repository, over HTTPS. It checks the plugin id, not a checksum.
 - The repository must be public: openHop calls GitHub without signing in.
 
-**openHop says there's no update, or calls an older version the latest.**
-openHop compares versions with Python's `packaging` library, and without it
-(openHop 1.1.5 images ship without it) it compares them as text, so `2.9.0`
-looks newer than `2.12.0`. Its update button then never offers anything past
-2.9.0. OpenBot notices: when openHop offers nothing, the page asks the bot,
-which compares numbers, and if GitHub has a newer release the **Update now**
-button uses OpenBot's own updater instead (the same one as automatic updates:
-it checks the wheel's SHA-256 against the release's, then installs it through
-openHop). The card says when this is happening. Installing `packaging` in the
-repeater's Python fixes openHop itself.
+**openHop offers an older version, or none.** openHop 1.1.5 compares
+versions with Python's `packaging` library when it's installed and as text
+when it isn't, and its image doesn't have it. As text, `2.9.0` comes after
+`2.12.0`, so on OpenBot 2.12.0 or later openHop calls 2.9.0 the latest release
+and offers it as an update. **Don't use the update button on openHop's
+Plugins page for OpenBot**: it would install that older version. OpenBot's
+page doesn't take openHop's word for it. It only offers versions that really
+are newer. When openHop offers nothing newer, the page asks the bot, which
+compares numbers, and if GitHub has a newer release, **Update now** uses
+OpenBot's own updater (the same one as automatic updates: it checks the
+wheel's SHA-256 against the release's, then installs it through openHop). The
+card says when this is happening. Installing `packaging` is not a fix on its
+own: openHop then fails the check outright on a repository with a release
+whose tag isn't a version, like OpenBot's rolling `edge`.
 
 ### Automatic updates (off by default)
 
