@@ -1,0 +1,29 @@
+{
+  "pages": [
+    {
+      "file": "SETUP.md",
+      "title": "Install and set up",
+      "slug": "setup"
+    },
+    {
+      "file": "COMMANDS.md",
+      "title": "Commands",
+      "slug": "commands"
+    },
+    {
+      "file": "WEATHER_ALERTS.md",
+      "title": "Weather alerts",
+      "slug": "weather-alerts"
+    },
+    {
+      "file": "TEMPLATES.md",
+      "title": "Reply templates",
+      "slug": "templates"
+    },
+    {
+      "file": "ATTRIBUTION.md",
+      "title": "Licenses and data",
+      "slug": "attribution"
+    }
+  ]
+}

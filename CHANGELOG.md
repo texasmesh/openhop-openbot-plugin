@@ -4,6 +4,17 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## Unreleased
+
+### Docs
+
+- New **Commands** page (`docs/COMMANDS.md`): every built-in command, its
+  arguments and cooldown, where commands answer, and the limits on senders.
+- The NOAA weather alerts section moved out of SETUP.md into its own page,
+  `docs/WEATHER_ALERTS.md`. SETUP.md keeps a short pointer.
+- `docs/site.json` lists the pages published on openbot.party, and CI runs
+  `scripts/check_site_docs.py` to check them.
+
 ## 2.15.0
 
 ### Added
