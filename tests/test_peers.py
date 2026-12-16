@@ -480,3 +480,23 @@ async def test_openbots_page_action(hub):
     assert p["name"] == "SaBot" and p["km"] == pytest.approx(11.1, abs=0.1)
     assert p["hops"] == 2 and p["sharing"] and not p["quiet"]
     json.dumps(out)                                              # fits runtime.json
+
+
+def test_dashboard_no_one_shares_when_this_bot_does_not():
+    from openhop_openbot.engine.peers import dashboard
+    now = 1_000_000.0
+    row = dict(pubkey="aa", name="Near", hops=2, last_seen=now - 60, active=True,
+               version="2.11.0")
+    assert dashboard([row], lambda k: None, None, now)[0]["sharing"]
+    assert not dashboard([row], lambda k: None, None, now, sharing_on=False)[0]["sharing"]
+
+
+async def test_openbots_page_with_sharing_off_and_a_zero_position(hub):
+    other = ident()
+    await hub._on_channel_data(4, DATA_TYPE, signed(other), 6.0, 2)
+    hub.cfg["node"] = {"latitude": 0, "longitude": 0}
+    hub.etiquette.mesh_bot_airtime_s_per_hour = 0
+    out = await hub.execute("openbots", {})
+    assert out["self"]["sharing"] is False and out["agreed"] is None
+    assert out["self"]["lat"] is None and out["peers"][0]["km"] is None
+    assert out["peers"][0]["sharing"] is False

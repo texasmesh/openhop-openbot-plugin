@@ -45,9 +45,13 @@ function tabOpenBots() {
   };
   const shareCell = (p, self, d) => {
     const vote = p.mesh_budget_s == null ? '' : p.mesh_budget_s === 0 ? 'not sharing' : p.mesh_budget_s + ' s, floor ' + Math.round((p.floor || 0) * 100) + '%';
-    const yes = self ? p.mesh_budget_s > 0 : p.sharing;
-    return h('td', { 'data-v': yes ? 1 : 0, title: 'Its vote for the shared budget and the busy-mesh floor' },
-      h('span', { text: self ? (yes ? 'Yes' : 'No') : yes ? 'Yes' : p.hops != null && p.hops > d.share_max_hops ? 'No, too far' : 'No' }),
+    const yes = !!p.sharing;
+    const word = self ? (yes ? 'Yes' : 'No, turned off')
+      : !d.self.sharing ? 'No'
+        : yes ? (p.mesh_budget_s === 0 ? 'Counted' : 'Yes')
+          : p.hops != null && p.hops > d.share_max_hops ? 'No, too far' : 'No';
+    return h('td', { 'data-v': yes ? 1 : 0, title: p.mesh_budget_s === 0 && yes ? 'Within reach, so its airtime counts against the shared budget, but it doesn\u2019t share its own' : 'Its vote for the shared budget and the busy-mesh floor' },
+      h('span', { text: word }),
       vote ? h('small', { class: 'hint', text: vote }) : null);
   };
   const row = (p, self, d, running) => h('tr', { class: self ? 'ob-self' : '' },

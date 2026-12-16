@@ -1061,8 +1061,8 @@ class Hub:
                      if str(s.get("name") or "").lower() == openbots.CHANNEL and s.get("ok")),
                     None)
 
-    def _status_fields(self, now: float) -> Dict[str, Any]:
-        """What this bot reports about itself (mesh/beacon.py)."""
+    def _tx_counts(self, now: float) -> Tuple[int, int]:
+        """(replies sent, sends dropped or failed) in the last 24 h."""
         replies = dropped = 0
         with contextlib.suppress(Exception):
             for r in self.store.tx_rows(now - 86400, now + 1):
@@ -1070,6 +1070,13 @@ class Hub:
                     replies += 1
                 elif r["outcome"] in ("dropped", "failed"):
                     dropped += 1
+        return replies, dropped
+
+    def _status_fields(self, now: float, counts: Optional[Tuple[int, int]] = None
+                       ) -> Dict[str, Any]:
+        """What this bot reports about itself (mesh/beacon.py). Reads the event
+        loop's state: call it on the loop (``counts`` may come from a thread)."""
+        replies, dropped = counts if counts is not None else self._tx_counts(now)
         return {"version": __version__, "uptime_s": now - self.started_at,
                 "active": self.active, "airtime_s": self.etiquette.used(now),
                 "budget_s": self.etiquette.tx_airtime_s_per_hour, "replies": replies,
@@ -2618,7 +2625,7 @@ class Hub:
         if action == "alerts_check":
             return await self.alerts_check()
         if action == "openbots":
-            return await asyncio.to_thread(self.openbots_page)
+            return await self.openbots_page()
         if action == "jokes":
             desc = args.get("desc")
             sort = str(args.get("sort") or "listed")
@@ -2647,26 +2654,35 @@ class Hub:
             return {"channels": await self._provision_channels()}
         raise ValueError("unknown action %r" % action)
 
-    def openbots_page(self) -> Dict[str, Any]:
+    async def openbots_page(self) -> Dict[str, Any]:
         """The OpenBots page: this bot, then every OpenBot heard on #openbot in the
-        last 7 days, with distance and whether it shares the airtime budget."""
+        last 7 days, with distance and whether it shares the airtime budget.
+        The loop's own state is read here; only the database work runs in a thread."""
         now = time.time()
+        e = self.etiquette
+        sharing_on = e.mesh_s() > 0
+        agreed = e.agreed
+        slot = self._openbot_slot()
+        pos = _node_pos({"cfg": self.cfg, "self_pos": self.node.get("self_pos")})
+        if pos is not None and abs(pos[0]) < 1e-6 and abs(pos[1]) < 1e-6:
+            pos = None                          # (0, 0) is no position, as in adverts
 
         def node_of(pubkey: str) -> Optional[Dict[str, Any]]:
             rows = self.store.nodes_with_key(pubkey)
             return rows[0] if rows else None
 
-        # the configured position, else the radio's (as !sat)
-        pos = _node_pos({"cfg": self.cfg, "self_pos": self.node.get("self_pos")})
-        me = {**self._status_fields(now), "pubkey": self.node.get("pubkey"),
+        def from_db():
+            return (self._tx_counts(now),
+                    openbots.dashboard(self.peers.rows(), node_of, pos, now,
+                                       sharing_on=sharing_on)[:200])
+
+        counts, peers = await asyncio.to_thread(from_db)
+        me = {**self._status_fields(now, counts), "pubkey": self.node.get("pubkey"),
               "name": self.node.get("name") or (self.cfg.get("node") or {}).get("name") or "",
               "lat": pos[0] if pos else None, "lon": pos[1] if pos else None,
-              "status_at": self.peers.status_at()}
-        e = self.etiquette
-        agreed = e.agreed
-        return {"self": me, "slot": self._openbot_slot(), "now": int(now),
-                "peers": openbots.dashboard(self.peers.rows(), node_of, pos, now)[:200],
-                "agreed": None if agreed is None else
+              "status_at": self.peers.status_at(), "sharing": sharing_on}
+        return {"self": me, "slot": slot, "now": int(now), "peers": peers,
+                "agreed": None if agreed is None or not sharing_on else
                 {"mesh_s": agreed.mesh_s, "floor": agreed.floor, "voters": agreed.voters},
                 "quiet_s": openbots.QUIET_S, "share_max_hops": openbots.SHARE_MAX_HOPS}
 
