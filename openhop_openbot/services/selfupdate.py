@@ -11,8 +11,10 @@ When a newer stable release is out (services/github.py), the bot:
    the same Unix socket openHop's own Plugins page uses
    (``plugin-manager.sock``: newline-delimited JSON, ``{"id", "op", ...}``).
 
-The update button on the plugin page does not come through here: it uses
-openHop's updater, as before.
+The plugin page's **Update now** comes through here too (the ``update_now``
+mailbox action) when openHop's updater can't offer the update: openHop has no
+repository recorded, or offers nothing newer. Otherwise the button uses
+openHop's updater.
 """
 
 from __future__ import annotations

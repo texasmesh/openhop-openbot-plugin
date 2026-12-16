@@ -227,7 +227,8 @@ These apply to any bot on a mesh, not just OpenBot.
 - **Turn on only what your mesh will use.** A few commands, such as `!ping`,
   `!path` and `!help`, are a better start than all of them.
 - **Give it its own channel.** Answer on a channel like `#bot` and keep it off
-  the busy ones. It never replies on Public.
+  the busy ones. It never replies on a protected channel, and Public is
+  protected by default (**Channels** page, **Never answer on**). Keep it there.
 
 ## Scoping
 

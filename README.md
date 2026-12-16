@@ -18,7 +18,8 @@ built to use as little as it can:
 
 - **It waits its turn.** It sends only when the channel has gone quiet, keeps a
   strict hourly airtime budget (1% by default) that survives restarts, sends
-  long replies as small packets, and never replies on Public.
+  long replies as small packets, and never replies on a protected channel
+  (Public is one by default).
 - **OpenBots coordinate with each other.** When several hear the same request,
   the nearest one answers and the others stay quiet. OpenBots within 10 hops
   split one hourly airtime budget, set by a vote among them, so more bots in an
@@ -55,10 +56,14 @@ already share on `#openbot`, and what each radio hears. The details are in
 | `!channel` | Hashtag channels active nearby (`add #name` to suggest one) |
 | `!openbots` | The other OpenBots on #openbot, from their signed status (answers only there) |
 
-Every command starts **off**: switch on the ones you want, and add your own,
-on the plugin's **Commands** page in the openHop web UI. Your choices are kept
-through upgrades and restarts, and a command that is new in an upgrade arrives
-off. The exception is `!openbots`, which is always on, and only on #openbot.
+On a new install every command starts **off**: switch on the ones you want,
+and add your own, on the plugin's **Commands** page in the openHop web UI. Your
+choices are kept through upgrades and restarts, and a built-in command that is
+new in an upgrade arrives off. The exception is `!openbots`, which is always
+on, and only on #openbot. Two kinds of old config keep the pre-2.4.0 rule,
+where built-ins were on except `!wx`, `!alerts`, `!sat` and `!joke`: a
+`config.json` with no `commands` list runs the shipped commands that way, and
+one saved before 2.0 (no `commands_offered`) gets each new built-in that way.
 `!about` links to [openbot.party](https://openbot.party).
 
 ## Features
@@ -72,7 +77,7 @@ off. The exception is `!openbots`, which is always on, and only on #openbot.
 **Answering**
 
 - Custom commands with reply templates ([docs/TEMPLATES.md](docs/TEMPLATES.md)), and aliases; new built-in commands reach existing installs
-- Scope commands by channel, region, DM or hop count. The bot never replies on Public.
+- Scope commands by channel, region, DM or hop count. The bot never replies on a protected channel, and Public is protected by default. You can remove it from the list; please don't: every node in range hears Public.
 - Long replies go out as numbered parts of at most 160 bytes, spaced apart, and anyone who missed one can send `2/3` to get it again
 - Scheduled announcements
 - Scheduled adverts (whole mesh once a day by default, or neighbours only, or off), so people can add the bot as a contact and DM it
@@ -106,7 +111,7 @@ By default OpenBot keeps no message text. It keeps:
 - **Encrypted discovery samples.** [Channel discovery](docs/SETUP.md#channel-discovery-channel) keeps up to 2048 packets of channel traffic the bot couldn't decrypt (at most 8 per channel hash), still encrypted, for up to 7 days, so a channel name suggested later can be checked against them. Once a name decrypts a packet, the decrypted text is discarded. These are encrypted, but a hashtag channel's key comes from its public name, so anyone who guesses the name can read them.
 - **Usage stats:** one row per command request, and traffic and airtime counts, for up to a year. Who asked is kept as long by default; set `privacy.usage_sender_days` (0-366) to remove names sooner and keep the counts.
 
-Set `privacy.message_text_days` (0-30, default 0) on the **Moderation** page (**Message text**) to keep message text for that many days, so `{lastmsg}` works. Lowering it erases older text at once, and the database zeroes the deleted bytes on disk. Upgrading to 2.5.0 deletes all stored message text, because the default is 0. See [docs/CONTRACT.md](docs/CONTRACT.md#privacy).
+Set `privacy.message_text_days` (default 0) on the **Moderation** page (**Message text**) to keep message text, so `{lastmsg}` works. It accepts 0-30, but message rows are deleted after 7 days, so 7 days is the most text is kept. Lowering it erases older text at once, and the database zeroes the deleted bytes on disk. Upgrading to 2.5.0 deletes all stored message text, because the default is 0. See [docs/CONTRACT.md](docs/CONTRACT.md#privacy).
 
 ## Install
 
@@ -141,6 +146,7 @@ The full walkthrough is in [docs/SETUP.md](docs/SETUP.md).
 - [WEATHER_ALERTS.md](docs/WEATHER_ALERTS.md): NOAA weather alerts and `!alerts`
 - [TEMPLATES.md](docs/TEMPLATES.md): reply template syntax and examples
 - [CONTRACT.md](docs/CONTRACT.md): `config.json`, `runtime.json` and the command mailbox
+- [DESIGN.md](docs/DESIGN.md): what OpenBot must never do, its airtime rules and threat model
 - [ATTRIBUTION.md](docs/ATTRIBUTION.md): licenses, data sources and what leaves the repeater
 - [CHANGELOG.md](CHANGELOG.md): what changed in each release
 
