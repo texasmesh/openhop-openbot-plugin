@@ -18,7 +18,12 @@ const NEW_CMDS = [
 const ALWAYS_ON = 'openbots';
 const usesLastmsg = (m) => /\{lastmsg\b/.test(String((m && m.reply) || ''));
 const keepsNoText = () => !(cfg.privacy && cfg.privacy.message_text_days > 0);
-const isOn = (m) => m.id === ALWAYS_ON || m.enabled !== false;   // missing = on, as the bot reads it
+/* As the bot reads them (engine/bot.py commands, on_in_dms, scope_check): enabled is the
+ * channel switch, missing = on. dm: true answers DMs even when off on channels; dm: null
+ * follows the channel switch, then the Scope page's default. */
+const chanOn = (m) => m.id === ALWAYS_ON || m.enabled !== false;
+const dmOn = (m) => m.id !== ALWAYS_ON && (m.dm === true || (m.dm == null && m.enabled !== false && !!cfg.scope.allow_dm));
+const isOn = (m) => chanOn(m) || dmOn(m);
 const missingCmds = () => NEW_CMDS.filter(([re]) => !cfg.commands.some((m) => re.test(m.reply || ''))).map(([, c]) => c);
 function aliasField(m) {
   // Only write m.aliases once the operator adds one, so opening a card is not an edit.
@@ -140,11 +145,12 @@ function tabCommands() {
   }
   // Where "Try it" sends its test: the first channel this command answers on that is not protected.
   function tryWhere(m) {
+    if (!chanOn(m) && dmOn(m)) return { channel: 'dm', region: 'direct' };   // answers DMs only
     const pool = channelNames().filter((n) => !isProtected(n));
     const want = (m.channels || []).length ? m.channels : cfg.scope.channels;
     const ch = (want.length ? pool.find((n) => want.some((w) => chanNorm(w) === chanNorm(n))) : pool[0]) || pool[0] || 'dm';
     const rw = (m.regions || []).length ? m.regions : cfg.scope.regions;
-    return { channel: ch, region: ch === 'dm' ? '' : (rw[0] || regionNames()[0] || '*') };
+    return { channel: ch, region: ch === 'dm' ? 'direct' : (rw[0] || regionNames()[0] || '*') };
   }
 
   // Channels a command can be ticked for: the radio's slots, then the configured list, then joined hashtags.
@@ -162,8 +168,9 @@ function tabCommands() {
   function scopeText(m) {
     if (m.id === ALWAYS_ON) return 'on #openbot only';
     const listed = listOf(m.channels);
+    if (!chanOn(m)) return dmOn(m) ? 'in DMs only' : 'off';
     let t = listed.length ? 'on ' + listed.join(', ') : 'on the bot\'s channels';
-    if (m.dm === true) t += ', DMs'; else if (m.dm === false) t += ', no DMs';
+    if (m.dm === true) t += ', DMs'; else if (!dmOn(m)) t += ', no DMs';
     return t;
   }
 
@@ -172,18 +179,30 @@ function tabCommands() {
     const descEl = h('span', { class: 'cmd-desc' });
     const useEl = h('span', { class: 'cmd-use' });
     const scopeEl = h('span', { class: 'cmd-scope' });
-    const sw = switchIn('', m, 'enabled', { missingOn: true, onchange: () => { upd(); count(); } });
+    const sw = switchIn('Channels', m, 'enabled', { missingOn: true, onchange: () => { upd(); count(); } });
     const swIn = sw.querySelector('input');
+    // In DMs: its own switch, so a command can answer DMs while off on channels.
+    // Flipping it writes dm: true/false; the select in the card can set it back to the default.
+    const dmIn = h('input', { type: 'checkbox', role: 'switch' });
+    const dmSw = h('label', { class: 'switch' }, dmIn, h('span', { text: 'DMs' }));
+    dmIn.addEventListener('change', () => { m.dm = dmIn.checked; dm.value = String(m.dm); changed(() => { upd(); count(); }); });
     // !openbots always answers on #openbot, and nowhere else (the bot enforces it)
     const locked = m.id === ALWAYS_ON;
-    if (locked) { swIn.checked = true; swIn.disabled = true; sw.title = 'Always on in #openbot, where OpenBots find each other'; }
-    const sum = h('summary', {}, sw, trigEl, descEl, scopeEl, useEl);
+    if (locked) {
+      swIn.checked = true; swIn.disabled = true; sw.title = 'Always on in #openbot, where OpenBots find each other';
+      dmIn.disabled = true; dmSw.title = 'Never answers DMs';
+    }
+    const sum = h('summary', {}, h('span', { class: 'cmd-sws' }, sw, dmSw), trigEl, descEl, scopeEl, useEl);
     const d = h('details', { class: 'cmd' }, sum);
     function upd() {
       d.classList.toggle('off', !isOn(m));
       trigEl.textContent = m.trigger || '(no trigger)';
       descEl.textContent = (m.description || '') + (locked ? ' (always on, in #openbot only)' : '');
-      swIn.setAttribute('aria-label', 'Answer ' + (m.trigger || m.id || 'this command'));
+      const name = m.trigger || m.id || 'this command';
+      swIn.setAttribute('aria-label', 'Answer ' + name + ' on channels');
+      dmIn.setAttribute('aria-label', 'Answer ' + name + ' in direct messages');
+      dmIn.checked = dmOn(m);
+      dm.options[0].text = 'Default: ' + (chanOn(m) && cfg.scope.allow_dm ? 'yes' : 'no') + ' (follows the channel switch' + (cfg.scope.allow_dm ? '' : ' and Scope') + ')';
       useEl.textContent = usageText(m);
       scopeEl.textContent = scopeText(m); scopeEl.title = scopeText(m);
     }
@@ -219,13 +238,13 @@ function tabCommands() {
     const updTrig = () => { trigPre.textContent = m.trigger || '!cmd'; };
     updTrig();
 
-    const dm = sel(m, 'dm', [['', 'Inherit (' + (cfg.scope.allow_dm ? 'yes' : 'no') + ')'], ['true', 'Yes, answer DMs'], ['false', 'No, ignore DMs']],
+    const dm = sel(m, 'dm', [['', 'Default'], ['true', 'Yes, answer DMs (even when off on channels)'], ['false', 'No, ignore DMs']],
       { map: (v) => (v === '' ? null : v === 'true') });
     dm.value = m.dm == null ? '' : String(m.dm);
     const yl = sel(m, 'yield', [['', 'Default (' + (OWN_VIEW.has(m.id) ? 'no' : 'yes') + ')'], ['true', 'Yes, stand down'], ['false', 'No, always answer']],
       { map: (v) => (v === '' ? null : v === 'true') });
     yl.value = m.yield == null ? '' : String(m.yield);
-    dm.addEventListener('change', upd);
+    dm.addEventListener('change', () => { upd(); count(); });
 
     // Channels: one checkbox per channel the bot can answer on, ticked the way the bot
     // matches names (engine/bot.py channel_matches). m.channels is written only when a
@@ -266,7 +285,7 @@ function tabCommands() {
         h('div', { class: 'grid two' },
           h('div', { class: 'field' }, h('span', { class: 'lbl', text: 'Regions (* = unscoped)' }), chips(m.regions, { suggest: () => ['*', ...regionNames()], inherit: inheritRegions, aria: 'Add region', ph: '#region or *' })),
           locked ? h('div', { class: 'field' }, h('span', { class: 'lbl', text: 'Direct messages' }), h('p', { class: 'chan-fixed', text: 'Never' }))
-            : field('Direct messages', dm))),
+            : field('Direct messages', dm, 'Same as the DMs switch on the row. Yes answers DMs even with the channel switch off.'))),
       h('div', { class: 'field' }, h('label', { class: 'lbl', for: (ta.id = 'rp' + (++uid)), text: 'Reply' }), ta, needText,
         h('div', { class: 'reply-tools' }, tokenMenu(ta), cnt),
         h('small', { text: 'Counts the template text; the finished reply is capped at ' + MAX_BYTES + ' bytes on air.' })),

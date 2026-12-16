@@ -158,6 +158,15 @@ list (or `null` for `dm`) means "inherit the global value".
 | Direct messages | `scope.allow_dm` | `commands[].dm` | inherit (`null`) |
 | Hop count | `scope.max_hops` | | no limit (`null`) |
 
+`commands[].enabled` is the command's **channel** switch. `commands[].dm` is
+its DM switch: `true` answers DMs even with `enabled: false` (a DM-only
+command), `false` never answers DMs, and `null` follows `enabled`, then
+`scope.allow_dm`. A DM-only command is not a command on channels at all
+(`no command matched`), and `{help}` lists only the commands that answer where
+it was asked. Before 2.16.0, `dm: true` did nothing on a command switched off;
+a command saved that way gets `dm: null` once on upgrade (recorded in
+`upgrades_applied` as `dm_switch_2_16`), so it stays off.
+
 Channel names compare case-insensitively. A name listed with `#` means that
 hashtag channel only (`#openbot` never covers a private channel called
 `openbot`, which has its own key); one listed without `#` covers either
