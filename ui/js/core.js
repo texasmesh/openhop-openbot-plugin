@@ -17,7 +17,7 @@ const API_DELETE_ID = '/api/delete_identity';
 const API_STATS = '/api/stats';
 // Command ids whose answer depends on this bot, so they don't yield by default (mesh/etiquette.py OWN_VIEW).
 const OWN_VIEW = new Set(['path', 'ping', 'mpath', 'me', 'region', 'about', 'stats']);
-const REPO = 'zfouts/openhop-openbot-plugin';
+const REPO = 'texasmesh/openhop-openbot-plugin';
 const REPO_URL = 'https://github.com/' + REPO;
 const RECHECK_S = 6 * 3600;
 

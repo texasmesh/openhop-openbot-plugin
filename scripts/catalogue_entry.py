@@ -23,7 +23,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-REPOSITORY = "zfouts/openhop-openbot-plugin"
+REPOSITORY = "texasmesh/openhop-openbot-plugin"
 CATEGORY = "automation"
 LOGO = f"https://raw.githubusercontent.com/{REPOSITORY}/main/assets/icon.png"
 TAGS = ["bot", "commands", "path", "weather", "meshcore", "companion"]

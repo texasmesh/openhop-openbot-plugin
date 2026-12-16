@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional, Tuple
 
 API = "https://api.github.com"
-DEFAULT_REPO = "zfouts/openhop-openbot-plugin"
+DEFAULT_REPO = "texasmesh/openhop-openbot-plugin"
 TIMEOUT_S = 10.0
 MAX_BYTES = 2 * 1024 * 1024
 

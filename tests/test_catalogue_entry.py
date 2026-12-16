@@ -32,5 +32,5 @@ def test_wheel_url_defaults_to_the_version_tag(tmp_path):
 def test_wheel_url_follows_an_explicit_release_tag(tmp_path):
     w, _ = _wheel(tmp_path)
     e = _entry(str(w), "--revision", REV, "--tag", "edge")
-    assert e["wheel_url"] == ("https://github.com/zfouts/openhop-openbot-plugin"
+    assert e["wheel_url"] == ("https://github.com/texasmesh/openhop-openbot-plugin"
                               f"/releases/download/edge/{w.name}")

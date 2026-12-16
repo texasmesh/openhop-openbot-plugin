@@ -96,9 +96,9 @@ class State:
 
     def updates(self) -> dict:
         out = {"success": True, "installedVersion": self.version,
-               "repository": "zfouts/openhop-openbot-plugin", "latestVersion": self.version,
+               "repository": "texasmesh/openhop-openbot-plugin", "latestVersion": self.version,
                "updateAvailable": False, "releaseTag": "v" + self.version,
-               "releaseUrl": "https://github.com/zfouts/openhop-openbot-plugin/releases"}
+               "releaseUrl": "https://github.com/texasmesh/openhop-openbot-plugin/releases"}
         if self.no_repo:   # installed from a wheel: openHop does not know the repository
             for k in ("repository", "latestVersion", "releaseTag", "releaseUrl"):
                 out.pop(k)
