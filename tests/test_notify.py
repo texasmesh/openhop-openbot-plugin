@@ -56,11 +56,11 @@ def rel(tag, draft=False, pre=False, wheel=True):
 def test_latest_release_is_the_highest_stable_one_with_a_wheel():
     get = FakeGet(data=[rel("edge", pre=True), rel("v1.7.0", draft=True), rel("v1.6.0"),
                         rel("v1.10.0", wheel=False), rel("v1.5.0"), rel("v2.0.0-rc.1", pre=True)])
-    out = latest_release("zfouts/openhop-openbot-plugin", user_agent="ua", get=get)
+    out = latest_release("texasmesh/openhop-openbot-plugin", user_agent="ua", get=get)
     assert {k: out[k] for k in ("version", "tag", "url")} == {
         "version": "1.6.0", "tag": "v1.6.0", "url": "https://github.com/o/r/releases/tag/v1.6.0"}
     url, headers = get.calls[0]
-    assert url.startswith("https://api.github.com/repos/zfouts/openhop-openbot-plugin/releases")
+    assert url.startswith("https://api.github.com/repos/texasmesh/openhop-openbot-plugin/releases")
     assert headers["User-Agent"] == "ua"
 
 
@@ -79,13 +79,13 @@ def test_github_failures_raise(status, data):
 def test_repository_from_openhop_state(tmp_path):
     data = tmp_path / "data"
     data.mkdir()
-    assert repository(data) == "zfouts/openhop-openbot-plugin"            # no state.json
+    assert repository(data) == "texasmesh/openhop-openbot-plugin"            # no state.json
     (tmp_path / "state.json").write_text(json.dumps({"repository": "someone/fork"}))
     assert repository(data) == "someone/fork"
     (tmp_path / "state.json").write_text(json.dumps({"repository": "../../etc"}))
-    assert repository(data) == "zfouts/openhop-openbot-plugin"
+    assert repository(data) == "texasmesh/openhop-openbot-plugin"
     (tmp_path / "state.json").write_text("not json")
-    assert repository(data) == "zfouts/openhop-openbot-plugin"
+    assert repository(data) == "texasmesh/openhop-openbot-plugin"
 
 
 # ----------------------------------------------------------------- notifier

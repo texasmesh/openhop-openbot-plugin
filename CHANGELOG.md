@@ -2,9 +2,13 @@
 
 Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
-the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
+the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
-## Unreleased
+## 2.16.1
+
+The repository moved to github.com/texasmesh; links, the update check's
+default repository and the User-Agents now point there. GitHub redirects the
+old addresses, so nothing breaks either way. No change to how the bot works.
 
 ### Docs
 

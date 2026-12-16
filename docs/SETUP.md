@@ -74,14 +74,14 @@ The dashboard now has **Plugins**.
 
 ### With openCatalog (recommended)
 
-[openCatalog](https://github.com/zfouts/openhop-opencatalog-plugin) is a
+[openCatalog](https://github.com/texasmesh/openhop-opencatalog-plugin) is a
 plugin that installs and updates other openHop plugins from a catalogue on
-GitHub ([zfouts/opencatalog](https://github.com/zfouts/opencatalog) by
+GitHub ([texasmesh/opencatalog](https://github.com/texasmesh/opencatalog) by
 default). Every entry is pinned to an exact version and SHA-256, and it refuses
 a file that doesn't match.
 
 1. Download openCatalog's `.whl` from its [releases
-   page](https://github.com/zfouts/openhop-opencatalog-plugin/releases) (under
+   page](https://github.com/texasmesh/openhop-opencatalog-plugin/releases) (under
    **Assets** on the newest release). Keep it as it is; don't unzip it.
 2. On **Plugins**, press **Install wheel**, then **Browse…**, pick the file and
    press **Install**. It takes a minute or two on a Raspberry Pi, then
@@ -95,7 +95,7 @@ a file that doesn't match.
 ### Without openCatalog
 
 Download `openhop_openbot_plugin-<version>-py3-none-any.whl` from the [latest
-release](https://github.com/zfouts/openhop-openbot-plugin/releases). To check
+release](https://github.com/texasmesh/openhop-openbot-plugin/releases). To check
 the download (optional), compare its SHA-256 with the one published on the
 release (`shasum -a 256 <file>` on Mac or Linux, `Get-FileHash <file>` in
 PowerShell). On **Plugins**, press **Install wheel** and upload it. Creating
@@ -1133,7 +1133,7 @@ python3 - <<'EOF'
 import json, pathlib
 p = pathlib.Path("/var/lib/openhop_repeater/plugins/openhop.openbot/state.json")
 s = json.loads(p.read_text())
-s["repository"] = "zfouts/openhop-openbot-plugin"
+s["repository"] = "texasmesh/openhop-openbot-plugin"
 s["source"] = "local"
 p.write_text(json.dumps(s, indent=2) + "\n")
 EOF

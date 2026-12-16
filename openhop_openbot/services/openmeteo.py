@@ -22,7 +22,7 @@ from typing import Callable, Dict, Optional, Tuple
 log = logging.getLogger("openbot.openmeteo")
 
 API = "https://api.open-meteo.com/v1/forecast"
-DEFAULT_USER_AGENT = "openhop-openbot (https://github.com/zfouts/openhop-openbot-plugin)"
+DEFAULT_USER_AGENT = "openhop-openbot (https://github.com/texasmesh/openhop-openbot-plugin)"
 TIMEOUT_S = 6.0
 CACHE_S = 600.0
 CACHE_MAX = 256

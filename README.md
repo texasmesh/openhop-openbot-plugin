@@ -115,11 +115,11 @@ step-by-step guide, with pictures and setup for Raspberry Pi, Docker and
 Kubernetes, is on **[openbot.party](https://openbot.party)**.
 
 1. Install it. The recommended way is
-   [openCatalog](https://github.com/zfouts/openhop-opencatalog-plugin), a plugin
+   [openCatalog](https://github.com/texasmesh/openhop-opencatalog-plugin), a plugin
    that installs and updates other plugins from a checked catalogue: install
    its wheel on the repeater's **Plugins** page, enable it, and press
    **Install** on OpenBot's row. Or download OpenBot's wheel from
-   [Releases](https://github.com/zfouts/openhop-openbot-plugin/releases),
+   [Releases](https://github.com/texasmesh/openhop-openbot-plugin/releases),
    upload it on **Plugins** and press **Enable**.
 2. Open OpenBot's page. On **Overview** (or the **Companion** card on **Node & companion**), press **Connect**: it
    creates the bot's own companion (a companion accepts only one client at a

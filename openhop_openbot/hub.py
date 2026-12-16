@@ -413,7 +413,7 @@ class Hub:
         """
         w = self.cfg.get("weather") or {}
         contact = str(w.get("contact") or "").strip()
-        ua = "openhop-openbot/%s (https://github.com/zfouts/openhop-openbot-plugin%s)" % (
+        ua = "openhop-openbot/%s (https://github.com/texasmesh/openhop-openbot-plugin%s)" % (
             __version__, "; " + contact if contact else "")
         self.user_agent = ua
         self.engine.weather = OpenMeteo(ua)

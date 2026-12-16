@@ -34,7 +34,7 @@ from typing import Callable, Dict, Optional, Tuple
 log = logging.getLogger("openbot.geocode")
 
 NOMINATIM = "https://nominatim.openstreetmap.org/search"
-DEFAULT_USER_AGENT = "openhop-openbot (https://github.com/zfouts/openhop-openbot-plugin)"
+DEFAULT_USER_AGENT = "openhop-openbot (https://github.com/texasmesh/openhop-openbot-plugin)"
 TIMEOUT_S = 6.0
 MIN_INTERVAL_S = 1.1           # Nominatim policy: max 1 request/second
 CACHE_TTL_S = 30 * 86400.0
