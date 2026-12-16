@@ -11,6 +11,7 @@ import base64
 import hashlib
 import importlib.util
 import json
+import re
 import subprocess
 import sys
 import uuid
@@ -452,3 +453,12 @@ def test_check_ignores_version_and_url_but_not_dependencies(repo, sbom, capsys):
     assert make_about.main(argv) == 0
     assert make_about.main(["--root", str(repo), "--check", str(out)]) == 1
     assert "is out of date" in capsys.readouterr().out
+
+
+def test_about_tab_uses_the_validated_repository_name():
+    """The repository is checked and used as the same (truncated) value, so an
+    over-long name can't add a path to the license link."""
+    src = (ROOT / "ui" / "js" / "tabs" / "about.js").read_text(encoding="utf-8")
+    assert "? d.repository" not in src
+    assert re.search(r"const repoName = txt\(d\.repository, \d+\);", src)
+    assert "test(repoName) ? repoName : ''" in src

@@ -25,7 +25,8 @@ function aboutCards(d) {
   const p = (...kids) => h('p', {}, ...kids);
   const hint = (t) => h('p', { class: 'hint', text: t });
 
-  const repo = /^[\w.-]+\/[\w.-]+$/.test(txt(d.repository, 200)) ? d.repository : '';
+  const repoName = txt(d.repository, 200);
+  const repo = /^[\w.-]+\/[\w.-]+$/.test(repoName) ? repoName : '';
   const lic = isObj(d.license) ? d.license : {};
   const links = list(d.links).filter((l) => safeUrl(l.url));
   const services = list(d.services), egress = list(d.egress), software = list(d.software);
