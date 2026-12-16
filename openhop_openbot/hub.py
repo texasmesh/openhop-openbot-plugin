@@ -1678,12 +1678,14 @@ class Hub:
         """What the announced set depends on: a change starts again from a baseline."""
         return json.dumps([sorted(str(z.get("code")) for z in a.get("zones") or []),
                            sorted(str(s) for s in a.get("severities") or []),
-                           str(a.get("channel") or "")])
+                           str(a.get("channel") or "")]
+                          + ([sorted(str(e) for e in a["events"])] if a.get("events") else []))
 
     @staticmethod
-    def _alerts_observe_args(a: Dict[str, Any]) -> Tuple[Dict[str, str], set]:
+    def _alerts_observe_args(a: Dict[str, Any]) -> Tuple[Dict[str, str], set, set]:
+        """Zones, severities and the event allowlist (empty: severities decide)."""
         zones = {str(z["code"]): str(z.get("name") or z["code"]) for z in a.get("zones") or []}
-        return zones, set(a.get("severities") or ())
+        return zones, set(a.get("severities") or ()), set(a.get("events") or ())
 
     def _load_alert_book(self) -> wx_alerts.AlertBook:
         """The book from the last run. A chain that was waiting to go out then has
@@ -1807,10 +1809,10 @@ class Hub:
                         key="alerts-clock", every_s=PROBLEM_EVERY_S)
         sig = self._alerts_sig(a)
         baseline = self._alerts_baseline(sig)
-        zones, severities = self._alerts_observe_args(a)
+        zones, severities, events = self._alerts_observe_args(a)
         with self._book_lock:
             due = self.alert_book.observe(fetched.alerts, zones, severities, server_now,
-                                          baseline)
+                                          baseline, events)
             self.alert_book.prune(server_now)
             # queued, but ended (no longer listed, or cancelled) or gone from the book
             done = [(k, j) for k, j in self.alerts_queued.items()
@@ -1993,8 +1995,9 @@ class Hub:
             ok_at = self.alerts_ok_at
             with self._book_lock:
                 chains = self.alert_book.active(self._alerts_server_now())
+        _, severities, events = self._alerts_observe_args(a)
         return wx_alerts.summary(chains, ok_at, now, self._alerts_tz(), len(a["zones"]),
-                                 severities=self._alerts_observe_args(a)[1])
+                                 severities=severities, events=events)
 
     def _alerts_refresh_view(self, a: Dict[str, Any]) -> None:
         if not self._alerts_sync_lock.acquire(blocking=False):
@@ -2011,10 +2014,10 @@ class Hub:
                 logger.warning("!alerts refresh failed (%s)", type(exc).__name__)
                 return
             baseline = self._alerts_baseline(self._alerts_sig(a))
-            zones, severities = self._alerts_observe_args(a)
+            zones, severities, events = self._alerts_observe_args(a)
             with self._book_lock:
                 book = wx_alerts.AlertBook.from_json(self.alert_book.to_json())
-            book.observe(fetched.alerts, zones, severities, fetched.server_time, baseline)
+            book.observe(fetched.alerts, zones, severities, fetched.server_time, baseline, events)
             self._alerts_view = (book, fetched.server_time, time.time())
         finally:
             self._alerts_sync_lock.release()
@@ -2061,10 +2064,10 @@ class Hub:
         except Exception as exc:
             raise ValueError("could not reach the National Weather Service (%s)"
                              % type(exc).__name__) from None
-        zones, severities = self._alerts_observe_args(a)
+        zones, severities, events = self._alerts_observe_args(a)
         with self._book_lock:
             book = wx_alerts.AlertBook.from_json(self.alert_book.to_json())
-        due = book.observe(fetched.alerts, zones, severities, fetched.server_time, False)
+        due = book.observe(fetched.alerts, zones, severities, fetched.server_time, False, events)
         return {"active": [self._chain_runtime(c) for c in book.active(fetched.server_time)],
                 "would_announce": [c.code for c in due]}
 

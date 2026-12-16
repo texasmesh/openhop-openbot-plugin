@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "openhop.openbot",
   "name": "OpenBot",
-  "version": "2.9.0",
+  "version": "2.10.0",
   "description": "MeshCore command bot that's kind to the mesh: it shares one airtime budget with nearby OpenBots and backs off when the mesh is busy. !path, !seen, !wx and your own commands, scoped by channel and region.",
   "runtime": {
     "type": "python",
@@ -275,6 +275,7 @@
             "Extreme",
             "Severe"
           ],
+          "events": [],
           "max_per_hour": 4,
           "include_own_position": true
         }

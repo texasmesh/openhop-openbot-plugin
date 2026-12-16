@@ -810,7 +810,9 @@ code in brackets names the alert, and it is how other OpenBots recognise it.
      forecast zone) and press **Add**. The bot looks the code up at
      weather.gov. The page links to alerts.weather.gov to find yours.
    - Tick the areas to announce, up to 30.
-6. Under **Which alerts**, tick the severities to announce.
+6. Under **Which alerts**, tick the severities to announce. Or, for tighter
+   control, tick events under **Only these events**: then only those are
+   announced, whatever their severity.
 7. Set **At most, per hour**.
 8. Save. **Status** at the bottom shows the last check and the alerts now
    active in your areas. **Check now** asks weather.gov at once and tells you
@@ -826,7 +828,8 @@ code in brackets names the alert, and it is how other OpenBots recognise it.
 | **Areas** (`zones`) | none | Up to 30 county and forecast zone codes. |
 | **Include this bot's own position** (`include_own_position`) | on | Whether **Find areas in my mesh** also looks up where this bot is. |
 | **Which alerts** (`severities`) | Extreme, Severe | Extreme is an extraordinary threat to life or property, such as a tornado emergency. Severe is a significant threat: most warnings. Moderate covers many watches and advisories, and Minor covers statements. Moderate and Minor send many more messages. At least one must be ticked. |
-| **At most, per hour** (`max_per_hour`) | 4 | 1 to 12 announcements in any hour. The last one each hour is kept for Severe and Extreme. Extreme goes first, then Severe, then the rest; what is over the cap is dropped, not sent late. |
+| **Only these events** (`events`) | none | Optional. Empty: the severities decide. With events ticked, only those events are announced, whatever their severity, and the severity boxes are not used. Tick a Freeze Warning or Air Quality Alert without taking every Moderate alert, but tick the warnings you still want too, such as Tornado Warning. Changing the list, like changing the areas, doesn't announce what is already active. |
+| **At most, per hour** (`max_per_hour`) | 4 | 1 to 12 announcements in any hour. The last one each hour is kept for Severe and Extreme, so at 1 a Moderate or Minor alert is never sent, even one chosen under **Only these events**. Extreme goes first, then Severe, then the rest; what is over the cap is dropped, not sent late. |
 | `weather.contact` | empty | Optional email or URL added to the User-Agent sent to weather.gov, which asks for one. |
 
 ### Find areas in my mesh
@@ -891,7 +894,8 @@ alerts unavailable since 13:41
 
 It lists the severities ticked under **Which alerts** and names them (left out
 when all four are ticked), so "no Extreme/Severe alerts" doesn't hide an
-advisory you didn't ask for. An alert NWS has cancelled, or that no longer
+advisory you didn't ask for. With **Only these events** set it lists those
+events and says "selected alerts" instead. An alert NWS has cancelled, or that no longer
 covers your areas, leaves the list at the next check. When the last good check
 is more than 10 minutes old it says `alerts unavailable since HH:MM` and never
 "no alerts", because it can't know.
@@ -1251,7 +1255,7 @@ the configuration.
 | `!wx` replies with usage | It needs a place: `!wx 76131`, `!wx Karlsruhe`, `!wx 32.9,-97.3`. |
 | `!wx <place>` says `couldn't find` | Nominatim had no match. Try `City, Country` (`Paris, FR`) or a postal code with a country (`76131 DE`). |
 | `!wx 76131` gives the wrong country | Set `weather.default_country`, or ask with the country: `!wx 76131 DE`. |
-| Alerts are on but nothing is announced | The card needs a channel and at least one area. Also: the alert must match a ticked severity, it may have been active before you turned alerts on (those are never announced), another OpenBot may have announced it first (**Status** says "heard from"), or the hourly limit or airtime budget was reached. **Check now** shows what would be announced. |
+| Alerts are on but nothing is announced | The card needs a channel and at least one area. Also: the alert must match a ticked severity (or, if **Only these events** is set, be one of those events), it may have been active before you turned alerts on (those are never announced), another OpenBot may have announced it first (**Status** says "heard from"), or the hourly limit or airtime budget was reached. **Check now** shows what would be announced. |
 | **Find areas in my mesh** finds nothing | Nodes must have advertised a position in the last 30 days and be in the US. Add an area by code instead. |
 | Status says the last check failed | weather.gov could not be reached or answered badly. The bot tries again in 10 minutes and notifies you after three failures in a row. The repeater needs to reach `api.weather.gov`. |
 | Status says the bot's clock is off | The clock is more than 5 minutes from weather.gov's. Fix the repeater's time (NTP). |

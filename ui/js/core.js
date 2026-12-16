@@ -31,7 +31,7 @@ const DEFAULTS = {
   bans: [], admins: [], auto_ban: { enabled: false, strikes: 5, window_s: 600, ban_h: 24 }, nudges: [],
   commands: [], announcements: [],
   weather: { units: 'auto', default_country: 'us', contact: '',
-    alerts: { enabled: false, channel: '', region: '', zones: [], severities: ['Extreme', 'Severe'], max_per_hour: 4, include_own_position: true } },
+    alerts: { enabled: false, channel: '', region: '', zones: [], severities: ['Extreme', 'Severe'], events: [], max_per_hour: 4, include_own_position: true } },
   satellites: { min_elevation_deg: 10, hours: 48, aliases: {} },
   corescope: { enabled: false, base_url: '', regions: true, shortener: 'v.gd', shortener_url: '', shortener_key: '', mpath_wait_s: 30 },
   discovery: { enabled: true, admins: [], names: [], corescope: true },
@@ -430,6 +430,7 @@ function validate() {
     else if (ach && c.scope.protected_channels.some((p) => chanNorm(p) === chanNorm(ach))) e.push('Weather alerts: ' + ach + ' is protected; the bot never sends there');
     if (al.region === '*') e.push('Weather alerts: the region must be empty or a #region name, not *');
     if (!(al.severities || []).length) e.push('Weather alerts: keep at least one severity ticked');
+    if (!Array.isArray(al.events || [])) e.push('Weather alerts: the event list must be a list of event names');
     if (!Number.isInteger(al.max_per_hour) || al.max_per_hour < 1 || al.max_per_hour > 12) e.push('Weather alerts: "At most, per hour" must be a whole number from 1 to 12');
   }
   if (c.node.latitude != null) num(c.node.latitude, 'Latitude', -90, 90);

@@ -583,7 +583,34 @@ def _validate_weather(cfg: Dict[str, Any], problems: List[str]) -> None:
                         "count; using the defaults")
         good = []
     a["severities"] = good or ["Extreme", "Severe"]
+    a["events"] = _alert_events(a.get("events"), problems)
     _number(a, "max_per_hour", 4, 1, 12, "weather.alerts.max_per_hour", problems, integer=True)
+
+
+def _alert_events(raw: Any, problems: List[str]) -> List[str]:
+    """weather.alerts.events: official NWS event names, matched without regard
+    to case or spacing and stored as NWS writes them, sorted. Empty = the
+    severities decide."""
+    from .services.nws_events import EVENTS
+
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        problems.append("weather.alerts.events must be a list of event names; using none "
+                        "(the severities decide)")
+        return []
+    canon = {" ".join(e.split()).lower(): e for e in EVENTS}
+    out, bad = set(), 0
+    for x in raw:
+        name = canon.get(" ".join(x.split()).lower()) if isinstance(x, str) else None
+        if name is None:
+            bad += 1
+        else:
+            out.add(name)
+    if bad:
+        problems.append(f"weather.alerts.events: {bad} not an NWS event name; skipped"
+                        + ("" if out else " (none left, so the severities decide)"))
+    return sorted(out)
 
 
 SAT_ALIASES_MAX = 50
