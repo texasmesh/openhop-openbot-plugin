@@ -133,3 +133,28 @@ def test_config(adverts, want, bad):
     cfg, problems = validate({"adverts": adverts})
     assert cfg["adverts"] == want
     assert bool([p for p in problems if "adverts" in p]) == bad
+
+
+async def test_an_upgraded_bot_counts_its_last_logged_advert(tmp_path):
+    h = make(tmp_path)
+    h.store.record_tx(kind="advert", channel="", nbytes=110, airtime_ms=None, outcome="sent")
+    import time as _t
+    now = _t.time()
+    assert not await h._scheduled_advert(now + 60)          # sent within the last 24 h
+    assert await h._scheduled_advert(now + 24 * H + 60)
+    assert h.client.adverts == [True]
+
+
+async def test_after_2_15_a_zero_hop_advert_does_not_stand_in_for_a_flood(tmp_path):
+    h = make(tmp_path)
+    h.store.record_tx(kind="advert", channel="", nbytes=110, airtime_ms=None, outcome="sent")
+    await h.execute("advert", {"flood": False})            # writes advert_last only
+    assert await h._scheduled_advert()
+    assert h.client.adverts == [False, True]
+
+
+async def test_a_time_stored_far_in_the_future_is_ignored(tmp_path):
+    h = make(tmp_path)
+    h.store.kv_set("advert_last_flood", "%.0f" % (T0 + 100 * H))
+    h.store.kv_set("advert_last", "%.0f" % (T0 + 100 * H))
+    assert await h._scheduled_advert(T0)

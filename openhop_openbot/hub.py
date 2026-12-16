@@ -26,6 +26,7 @@ import logging
 import math
 import os
 import random
+import sqlite3
 import tempfile
 import threading
 import time
@@ -1168,10 +1169,17 @@ class Hub:
         return sent
 
     def _last_advert(self, flood: bool) -> Optional[float]:
+        """When the last advert of that kind went out. Before 2.15.0 none was
+        stored, so the transmission log stands in (it doesn't say which kind,
+        so any advert counts: an upgrade sends no extra flood)."""
         try:
             v = self.store.kv_get(KV_ADVERT_FLOOD if flood else KV_ADVERT_ANY)
-            return float(v) if v else None
-        except (TypeError, ValueError):
+            if v:
+                return float(v)
+            if self.store.kv_get(KV_ADVERT_ANY):
+                return None                 # stored since 2.15.0: no flood yet
+            return self.store.last_tx("advert")
+        except (TypeError, ValueError, sqlite3.Error):
             return None
 
     async def _scheduled_advert(self, now: Optional[float] = None) -> bool:
@@ -1189,7 +1197,10 @@ class Hub:
             return False
         flood = mode == "flood"
         last = self._last_advert(flood)
-        if last is not None and now - last < float(a.get("interval_h") or 24) * 3600:
+        interval = float(a.get("interval_h") or 24) * 3600
+        if last is not None and last > now + interval:
+            last = None                     # stored while the clock was far ahead
+        if last is not None and now - last < interval:
             return False
         air = airtime.airtime_ms(self._advert_bytes(), self.node.get("radio"), self._preamble())
         need = UNKNOWN_AIRTIME_S if air is None else air / 1000.0

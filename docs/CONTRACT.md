@@ -463,7 +463,10 @@ The bot advertises itself on a schedule so people can add it as a contact.
 `mode` is `off`, `zero_hop` (direct neighbours) or `flood` (the whole mesh);
 `interval_h` is 6-168 hours. Bad values are reported and the defaults used.
 Checked once a minute: an advert goes out when there has been none of that kind
-for `interval_h` (at once if never, so a new bot shows up). The time of the last
+for `interval_h` (at once if never, so a new bot shows up; a bot upgraded
+from before 2.15.0 counts the last advert in `tx_log`, of either kind, so the
+upgrade sends no extra flood; a stored time more than `interval_h` in the
+future, from a clock that was wrong, is ignored). The time of the last
 advert is stored in `openbot.db` (`kv`: `advert_last`, `advert_last_flood`), so
 a restart sends no extra one. A manual advert counts: a flood restarts both
 timers, a zero-hop one only the zero-hop timer. No advert goes out while the bot
@@ -473,7 +476,8 @@ budget (tried again the next minute); one the radio refuses is retried after
 
 Not covered by these settings: the node roster (`nodes`, 60 days; its
 `last_advert_ts` column is the advertiser's own clock, used to count one
-advert once), the traffic table, and the channel discovery samples
+advert once), the per-sender limit records (`hits` and `strikes`, which keep
+the sender for 2 days), the traffic table, and the channel discovery samples
 described under [Channel discovery](#channel-discovery): up to 2048 packets
 (8 per hash byte) of channel traffic the bot could not decrypt, stored
 encrypted, for up to 7 days.

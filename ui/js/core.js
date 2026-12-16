@@ -490,9 +490,9 @@ function dirtyTabs() {
 }
 /* The page a validate() message belongs to, from how the message starts. */
 const ERR_TAB = [[/^Command /, 'commands'], [/^Announcement /, 'announce'], [/^(Channel |Channels: |Also join)/, 'channels'],
-  [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Message text|Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
+  [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Message text|Keep requester|Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
   [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener|!mpath)/, 'corescope'], [/^(Default country|Weather alerts)/, 'weather'], [/^(Satellite|Short name|Lowest peak|Look ahead)/, 'satellites'],
-  [/^(Companion port|path_hash_bytes|Preamble|Latitude|Longitude)/, 'node']];
+  [/^(Companion port|path_hash_bytes|Preamble|Latitude|Longitude|Advert every|Scheduled adverts)/, 'node']];
 const errTab = (msg) => (ERR_TAB.find(([re]) => re.test(msg)) || [0, 'advanced'])[1];
 
 let showProblems = false;

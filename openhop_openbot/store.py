@@ -701,6 +701,12 @@ class Store:
     def drop_nudge(self, row_id: int) -> None:
         self._x("DELETE FROM nudges WHERE id = ?", (row_id,))
 
+    def last_tx(self, kind: str) -> Optional[float]:
+        """When the last transmission of ``kind`` went out, or None."""
+        (v,) = self._q("SELECT max(ts) FROM tx_log WHERE kind = ? AND outcome = 'sent'",
+                       (kind,))[0]
+        return float(v) if v is not None else None
+
     def record_tx(self, *, kind: str, channel: str, nbytes: int, airtime_ms: Optional[float],
                   outcome: str, ts: Optional[float] = None) -> None:
         self._x(

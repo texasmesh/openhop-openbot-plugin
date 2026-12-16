@@ -12,11 +12,15 @@ the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
   The **Adverts** card on the **Node** page sets whole mesh (flood),
   neighbours (zero-hop) or off, and how often: every 6 to 168 hours.
   - **Upgrade note:** this is **on by default**. After updating, the bot sends
-    a flood advert within a minute or so (unless it sent one in the last 24
-    hours), then one every 24 hours. Set it to **Off** to keep advertising by
+    a flood advert within a minute or so, unless it sent an advert in the last
+    24 hours, then one every 24 hours. Set it to **Off** to keep advertising by
     hand only.
   - The time of the last advert is stored, so restarting the bot never sends
-    an extra one. Pressing an advert button restarts the timer.
+    an extra one. Pressing an advert button restarts the timer (a neighbours
+    advert only restarts a neighbours schedule).
+  - Adverts go straight to the radio, as the buttons' do: they don't wait for
+    quiet air. One the radio refuses or doesn't confirm is tried again 10
+    minutes later.
   - Scheduled adverts count against the airtime budget and wait while it is
     used up, and none go out while the bot is turned off.
 - **Keep requester names for** (Moderation page, `privacy.usage_sender_days`,
