@@ -73,7 +73,7 @@ off. The exception is `!openbots`, which is always on, and only on #openbot.
 
 - Custom commands with reply templates ([docs/TEMPLATES.md](docs/TEMPLATES.md)), and aliases; new built-in commands reach existing installs
 - Scope commands by channel, region, DM or hop count. The bot never replies on Public.
-- Small packets: long replies go out as numbered parts of at most 99 bytes, spaced apart, and anyone who missed one can send `2/3` to get it again
+- Long replies go out as numbered parts of at most 160 bytes, spaced apart, and anyone who missed one can send `2/3` to get it again
 - Scheduled announcements
 
 **Good on the air**

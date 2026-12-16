@@ -800,10 +800,35 @@ def offer_new_commands(cfg: Dict[str, Any], dflt: Mapping[str, Any]
     return cfg, added
 
 
+# One-time upgrades of saved settings, recorded in ``upgrades_applied`` so each
+# runs once: a value the operator sets again afterwards is theirs to keep.
+PACKET_UPGRADE = "max_packet_bytes_160"
+OLD_PACKET_DEFAULT = 99
+NEW_PACKET_DEFAULT = 160
+
+
+def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
+    """Before 2.14.0 the largest packet defaulted to 99 bytes, which split
+    most replies into parts. A saved config still at exactly 99 moves to 160,
+    once. The page applies the same rule and saves the record."""
+    done = raw.get("upgrades_applied") if isinstance(raw, dict) else None
+    done = [str(x) for x in done] if isinstance(done, list) else []
+    if PACKET_UPGRADE not in done:
+        limits = cfg.get("limits")
+        v = limits.get("max_packet_bytes") if isinstance(limits, dict) else None
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v == OLD_PACKET_DEFAULT:
+            limits["max_packet_bytes"] = NEW_PACKET_DEFAULT
+            logger.info("largest packet raised from %d to %d bytes (new default)",
+                        OLD_PACKET_DEFAULT, NEW_PACKET_DEFAULT)
+        done.append(PACKET_UPGRADE)
+    cfg["upgrades_applied"] = done
+    return cfg
+
+
 def load(path: Path) -> Tuple[Dict[str, Any], List[str]]:
     raw = read_json(path)
     dflt = defaults()
-    cfg = deep_merge(dflt, raw)
+    cfg = apply_upgrades(deep_merge(dflt, raw), raw)
     if isinstance(raw, dict) and raw and "commands" not in raw:
         # A saved config without a command list has run on the shipped commands
         # as they were: keep them on, so an upgrade doesn't switch them off.

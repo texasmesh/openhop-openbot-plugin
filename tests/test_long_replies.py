@@ -45,7 +45,7 @@ async def test_a_long_reply_goes_out_as_spaced_numbered_parts(hub):
         assert job.part == (i + 1, n) and job.group == parts[0].group is not None
         if i:
             assert job.text.startswith("%d/%d " % (i + 1, n))
-        assert text_packet_bytes(job.text, node_name="openbot", scoped=True) <= 99
+        assert text_packet_bytes(job.text, node_name="openbot", scoped=True) <= 160
         assert job.not_before - t0 == pytest.approx(10 * i, abs=0.5)
         assert job.yield_to == (1, "bob")
     assert parts[0].group_rest == tuple(j.text for j in parts[1:])

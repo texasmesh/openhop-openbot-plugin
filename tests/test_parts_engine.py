@@ -8,13 +8,13 @@ from .test_engine import make, req
 
 def test_text_budget_follows_the_limits():
     eng, _ = make()
-    room = text_room(99, node_name="openbot", scoped=True)
+    room = text_room(160, node_name="openbot", scoped=True)
     assert eng.text_budget(req()) == budget(room, 4)
     eng, _ = make({"limits": {**eng.cfg["limits"], "max_parts": 1}})
     assert eng.text_budget(req()) == room
     dm = req(channel="dm", channel_idx=None, sender_prefix=b"\x01" * 6)
     eng, _ = make()
-    assert eng.text_budget(dm) == budget(text_room(99, node_name="openbot", dm=True), 4)
+    assert eng.text_budget(dm) == budget(text_room(160, node_name="openbot", dm=True), 4)
 
 
 def test_help_lists_every_command():
@@ -41,7 +41,7 @@ def test_builtins_without_a_budget_keep_one_frame():
 
 def test_part_bytes_in_the_context():
     eng, _ = make()
-    room = text_room(99, node_name="openbot", scoped=True)
+    room = text_room(160, node_name="openbot", scoped=True)
     assert eng.part_bytes(req()) == room - 4
     eng, _ = make({"limits": {**eng.cfg["limits"], "max_parts": 1}})
     assert eng.part_bytes(req()) == room

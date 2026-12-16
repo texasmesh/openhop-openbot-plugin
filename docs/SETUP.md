@@ -505,7 +505,7 @@ of these are on the **Advanced** page (**Sending limits**).
 | `limits.quiet_s` | 2 | Wait until nothing has been heard for this long. |
 | `limits.quiet_max_s` | 15 | ...but never longer than this, so a busy mesh can't silence the bot. |
 | `limits.yield_hop_s`, `yield_jitter_s` | 2, 2 | How long a yielding reply waits per hop, plus a random extra. |
-| `limits.max_packet_bytes` | 99 | Largest packet. Longer text goes out as numbered parts. |
+| `limits.max_packet_bytes` | 160 | Largest packet. Longer text goes out as numbered parts. |
 | `limits.max_parts` | 4 | Most parts per message; past that it is cut and ends with `…`. |
 | `limits.part_gap_s` | 10 | Gap between parts (quiet air comes on top). |
 

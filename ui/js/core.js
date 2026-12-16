@@ -27,7 +27,7 @@ const DEFAULTS = {
   node: { name: '', latitude: null, longitude: null, timezone: 'America/Chicago', units: 'imperial', path_hash_bytes: 2, preamble_symbols: 16 },
   channels: [], join: ['#openbot'], regions: [],
   scope: { channels: [], regions: [], allow_dm: true, protected_channels: ['Public'], max_hops: null },
-  limits: { tx_gap_s: 2.5, tx_max_per_min: 8, user_cooldown_s: 5, user_max_requests: 8, user_window_s: 600, reply_in_request_region: true, quiet_s: 2, quiet_max_s: 15, yield_hop_s: 2, yield_jitter_s: 2, tx_airtime_s_per_hour: 36, mesh_bot_airtime_s_per_hour: 120, congestion_floor: 0, max_packet_bytes: 99, max_parts: 4, part_gap_s: 10 },
+  limits: { tx_gap_s: 2.5, tx_max_per_min: 8, user_cooldown_s: 5, user_max_requests: 8, user_window_s: 600, reply_in_request_region: true, quiet_s: 2, quiet_max_s: 15, yield_hop_s: 2, yield_jitter_s: 2, tx_airtime_s_per_hour: 36, mesh_bot_airtime_s_per_hour: 120, congestion_floor: 0, max_packet_bytes: 160, max_parts: 4, part_gap_s: 10 },
   bans: [], admins: [], auto_ban: { enabled: false, strikes: 5, window_s: 600, ban_h: 24 }, nudges: [],
   commands: [], announcements: [],
   weather: { units: 'auto', default_country: 'us', contact: '',
@@ -269,7 +269,22 @@ async function fetchConfig() {
   const out = deepMerge(DEFAULTS, withCommands(c, r.defaults));
   delete out._cmd; delete out._runtime;
   newCommands = offerNewCommands(out, saved, r.defaults);
+  applyUpgrades(out, saved);
   return out;
+}
+/* One-time upgrades of saved settings, recorded in upgrades_applied so each
+ * runs once (a value set again afterwards is kept). The bot applies the same
+ * rule (config.apply_upgrades). Before 2.14.0 the largest packet defaulted to
+ * 99 bytes; a config still at exactly 99 moves to 160. */
+const PACKET_UPGRADE = 'max_packet_bytes_160';
+function applyUpgrades(out, saved) {
+  const prev = isObj(saved) && Array.isArray(saved.upgrades_applied) ? saved.upgrades_applied.map(String) : [];
+  const done = [...prev];
+  if (!done.includes(PACKET_UPGRADE)) {
+    if (isObj(out.limits) && out.limits.max_packet_bytes === 99) out.limits.max_packet_bytes = 160;
+    done.push(PACKET_UPGRADE);
+  }
+  out.upgrades_applied = done;
 }
 async function fetchRuntime() {
   try {
