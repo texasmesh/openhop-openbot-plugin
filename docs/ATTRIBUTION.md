@@ -3,7 +3,8 @@
 OpenBot is free software under the [MIT License](../LICENSE).
 Copyright (c) 2026 openhop-openbot-plugin contributors.
 
-The plugin page shows the same information on its **About** tab.
+The plugin page shows the same information on its **About** tab, generated from
+`about/about.toml` and the release's SBOM (see [ABOUT.md](ABOUT.md)).
 
 ## Data and services
 
