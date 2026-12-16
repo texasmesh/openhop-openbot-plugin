@@ -20,6 +20,7 @@ function backupsCard() {
     if (!c) return;
     const keep = { companion: clone(cfg.companion), setup: clone(cfg.setup || {}) };
     cfg = deepMerge(DEFAULTS, withCommands(c));
+    applyUpgrades(cfg, c);   // a backup from before 2.14.0 gets the same one-time upgrades
     Object.assign(cfg, keep);
     draw();
     toast('Loaded the backup from ' + when(b.saved_at) + '. Review the tabs, then Save to apply it.');
@@ -97,7 +98,7 @@ function tabAdvanced() {
         h('div', { class: 'raw stack' }, raw,
           h('div', { class: 'row' },
             h('button', { type: 'button', text: 'Apply to the form', onclick: () => {
-              try { cfg = deepMerge(DEFAULTS, withCommands(parse())); draw(); toast('Applied. Review the other pages, then Save.'); }
+              try { const c = parse(); cfg = deepMerge(DEFAULTS, withCommands(c)); applyUpgrades(cfg, c); draw(); toast('Applied. Review the other pages, then Save.'); }
               catch (e) { toast('Not applied: ' + e.message, true); }
             } }),
             h('button', { type: 'button', text: 'Reset', onclick: load }), status))))) };
