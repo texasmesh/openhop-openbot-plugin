@@ -231,7 +231,7 @@ function updSummary() {
   return ['Checking', ''];
 }
 
-const OPENHOP_TEXT = 'This openHop compares version numbers as text, so 2.9.0 looks newer than 2.12.0: don\'t use the update button on openHop\'s Plugins page for OpenBot, which would install an older version. ';
+const OPENHOP_TEXT = 'This openHop compares version numbers as text, so 2.9.0 looks newer than 2.12.0 and it offers an older version as an update. This page ignores that offer. ';
 const AUTO_ON = 'The bot checks GitHub every 6 hours. A new release is downloaded, its SHA-256 checked against the checksums GitHub publishes, and only then installed and restarted. Save to apply.';
 const AUTO_OFF = 'Off: you update with the button. On: the bot installs new releases itself, after checking their SHA-256.';
 
