@@ -683,3 +683,15 @@ def test_summary_names_an_event_allowlist():
         == "no selected alerts in 2 areas as of 14:02"
     assert summary([], NOW, NOW, TZ, 2, severities={"Extreme"}, events=set()) \
         == "no Extreme alerts in 2 areas as of 14:02"
+
+
+def test_summary_with_an_allowlist_leaves_out_chains_kept_from_an_earlier_filter():
+    book = AlertBook()
+    observe(book, Alert(oid(1), event="Tornado Warning", severity="Extreme"))
+    text = summary(book.active(NOW), NOW, NOW, TZ, 1, events={"Freeze Warning"})
+    assert text == "no selected alerts in 1 area as of 14:02"
+
+
+def test_the_reserved_slot_goes_by_severity_also_for_allowlisted_events():
+    assert not cap_allows("Moderate", 0, 1)     # documented: at 1/hour Moderate never goes
+    assert cap_allows("Moderate", 0, 2) and cap_allows("Severe", 0, 1)

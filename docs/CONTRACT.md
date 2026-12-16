@@ -478,7 +478,7 @@ to the defaults and are reported in `config_problems`.
 | `weather.alerts.zones` | `[]` | up to 30 | `{"code": "TXC491", "name": "Williamson, TX"}`. `code` is upper-cased, matches `^[A-Z]{2}[CZ][0-9]{3}$` and is unique; others are dropped with a config problem. `name` is cleaned and capped at 60 characters, and is the code when empty. A bare string `"TXC491"` is accepted. |
 | `weather.alerts.severities` | `["Extreme", "Severe"]` | a subset of `Extreme`, `Severe`, `Moderate`, `Minor` | Empty or invalid falls back to the default. |
 | `weather.alerts.events` | `[]` | official NWS event names | Empty: `severities` decides what is announced. Not empty: only alerts whose event is in the list are announced, whatever their severity, and `severities` is not used. Names match without regard to case or spacing and are stored as NWS writes them, sorted; anything not in the NWS event list is dropped with a config problem. |
-| `weather.alerts.max_per_hour` | `4` | 1-12 | Announcements in any hour. The last slot is kept for Extreme and Severe. |
+| `weather.alerts.max_per_hour` | `4` | 1-12 | Announcements in any hour. The last slot is kept for Extreme and Severe, by the alert's own severity, also when `events` is set. |
 | `weather.alerts.include_own_position` | `true` | bool | Whether `alert_zones` also looks up the bot's own position. |
 
 **Schedule.** While `enabled` with a channel and zones, the bot asks

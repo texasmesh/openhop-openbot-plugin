@@ -608,7 +608,8 @@ def _alert_events(raw: Any, problems: List[str]) -> List[str]:
         else:
             out.add(name)
     if bad:
-        problems.append(f"weather.alerts.events: {bad} not an NWS event name; skipped")
+        problems.append(f"weather.alerts.events: {bad} not an NWS event name; skipped"
+                        + ("" if out else " (none left, so the severities decide)"))
     return sorted(out)
 
 

@@ -528,6 +528,10 @@ async def test_changing_the_event_allowlist_takes_a_new_baseline(tmp_path):
     sig = h.store.kv_get("nws_alert_sig")
     h.cfg["weather"]["alerts"]["events"] = []           # empty: no change, no baseline
     assert h._alerts_sig(h.cfg["weather"]["alerts"]) == sig
+    # the 2.9.0 signature, written before the key existed: upgrading keeps it
+    old = {k: v for k, v in h.cfg["weather"]["alerts"].items() if k != "events"}
+    assert sig == json.dumps([sorted(z["code"] for z in old["zones"]),
+                              sorted(old["severities"]), old["channel"]])
     h.cfg["weather"]["alerts"]["events"] = ["Freeze Warning"]
     h.nws.alerts = [alert(event="Freeze Warning", severity="Moderate")]
     h.alerts_polled = None

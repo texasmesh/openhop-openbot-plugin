@@ -160,12 +160,15 @@ def test_events_allowlist():
 @pytest.mark.parametrize("bad,want", [
     (["Freeze Warning", "Zombie Warning"], ["Freeze Warning"]),
     (["Freeze Warning", 7, None], ["Freeze Warning"]),
+    (["Freez Warning"], []),
     ("Freeze Warning", []),
     ({"Freeze Warning": True}, []),
 ])
 def test_events_allowlist_rejects_what_is_not_an_nws_event(bad, want):
     a, problems = alerts(events=bad)
     assert a["events"] == want and problems
+    if isinstance(bad, list) and not want:
+        assert "severities decide" in problems[-1]
 
 
 def test_ui_event_list_matches_the_nws_list():

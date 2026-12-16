@@ -284,7 +284,7 @@ function alertsCard() {
         h('span', { text: 'Leave empty and the severities above decide. Choose events and only those are announced, whatever their severity, so also tick the warnings you still want, such as Tornado Warning.' })),
       h('div', { class: 'row' }, evFilter, evClear, evCount),
       evList, evChosen),
-    setting('At most, per hour', 'The last one each hour is kept for Severe and Extreme alerts.', unitIn(a, 'max_per_hour', 'alerts', { min: 1, max: 12, step: 1, aria: 'At most alerts per hour' })));
+    setting('At most, per hour', 'The last one each hour is kept for Severe and Extreme alerts, so at 1 per hour Moderate and Minor alerts (such as a Freeze Warning) are never sent, even when chosen by event.', unitIn(a, 'max_per_hour', 'alerts', { min: 1, max: 12, step: 1, aria: 'At most alerts per hour' })));
   const onoff = () => { fs.disabled = !a.enabled; fs.querySelector('.off-hint').hidden = !!a.enabled; paintJob(); };
   const el = card('NOAA weather alerts (US only)', { desc: 'The bot can announce National Weather Service alerts for the areas you pick, on one mesh channel.',
     more: ['How alerts work', 'Every few minutes the bot asks weather.gov which alerts are active in your areas. Each new one is sent once as a short line like "WX: Flood Warning, Williamson, TX, until Tue 9:30 AM [A1B2]". If another OpenBot on the mesh sends the same alert first, this one stays quiet. Alerts already active when you turn this on are not announced.'] },

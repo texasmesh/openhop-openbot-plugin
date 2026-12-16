@@ -829,7 +829,7 @@ code in brackets names the alert, and it is how other OpenBots recognise it.
 | **Include this bot's own position** (`include_own_position`) | on | Whether **Find areas in my mesh** also looks up where this bot is. |
 | **Which alerts** (`severities`) | Extreme, Severe | Extreme is an extraordinary threat to life or property, such as a tornado emergency. Severe is a significant threat: most warnings. Moderate covers many watches and advisories, and Minor covers statements. Moderate and Minor send many more messages. At least one must be ticked. |
 | **Only these events** (`events`) | none | Optional. Empty: the severities decide. With events ticked, only those events are announced, whatever their severity, and the severity boxes are not used. Tick a Freeze Warning or Air Quality Alert without taking every Moderate alert, but tick the warnings you still want too, such as Tornado Warning. Changing the list, like changing the areas, doesn't announce what is already active. |
-| **At most, per hour** (`max_per_hour`) | 4 | 1 to 12 announcements in any hour. The last one each hour is kept for Severe and Extreme. Extreme goes first, then Severe, then the rest; what is over the cap is dropped, not sent late. |
+| **At most, per hour** (`max_per_hour`) | 4 | 1 to 12 announcements in any hour. The last one each hour is kept for Severe and Extreme, so at 1 a Moderate or Minor alert is never sent, even one chosen under **Only these events**. Extreme goes first, then Severe, then the rest; what is over the cap is dropped, not sent late. |
 | `weather.contact` | empty | Optional email or URL added to the User-Agent sent to weather.gov, which asks for one. |
 
 ### Find areas in my mesh

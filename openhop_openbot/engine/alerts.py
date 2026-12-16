@@ -507,6 +507,9 @@ def summary(chains: Iterable[Chain], ok_at: Optional[float], now: float, tz: str
         named = ""
     if events:
         named = "selected"
+        # chains kept from an earlier filter are not "selected"
+        allow = set(events)
+        chains = [c for c in chains if c.event in allow]
     if chains:
         items = []
         for c in chains:
