@@ -550,6 +550,26 @@ remembered for 24 hours too. The cache, up to 100 satellites, is kept in the
 store (`kv` key `satellites.cache`). Only the catalogue number and the
 User-Agent are sent.
 
+### Jokes
+
+For `{joke}` (`!joke`, shipped off). Not in config.json: the list is
+`<data>/jokes.json`, `{"jokes": ["...", ...], "offered": ["<hash>", ...]}` (a
+bare list is read too). When the file is missing it is created from the list
+shipped in the package (`openhop_openbot/data/jokes.json`).
+
+**Upgrades.** The operator's list is never replaced. `offered` holds a
+10-hex SHA-1 tag of every shipped joke the list has been given (case and
+spacing aside). When a version ships jokes not yet offered, they are added
+once at start and recorded, so a joke the operator deleted or edited is not
+put back. A file without `offered` (written by hand) counts every shipped joke
+as offered and is left as written. `jokes_restore` is the only way back for
+deleted shipped jokes. It is re-read when its modification time changes, and written
+atomically. Every joke is one line (whitespace collapsed, control characters
+removed), at most 200 bytes, doesn't start with `!` and holds no `@[`; on
+reading, others and duplicates (case and spacing aside) are skipped. At most
+5000. Jokes are dealt from a shuffled deck: none repeats until all have been
+told. An unreadable file is left as it is and `{joke}` answers `no jokes yet`.
+
 ### Operator notifications
 
 ```json
@@ -726,6 +746,11 @@ result.
 | `alert_zones` | | `{"started": true}`. Looks up the counties and forecast zones for the bot's own position (when `include_own_position`) and up to 25 0.1 degree cells (about 11 km) where nodes advertised a position in the last 30 days, in the background (one run at a time), and caches them in `data/nws_zones.json` for 30 days. Progress and the result are `runtime.alerts.suggest_job` and `runtime.alerts.suggestions`. Sends the rounded positions to weather.gov. |
 | `alert_zone` | `code` | `{"zone": {"code": "TXC491", "name": "Williamson, TX", "state": "TX", "kind": "county"}}`. Looks up one code at weather.gov. Error when the code doesn't match `^[A-Z]{2}[CZ][0-9]{3}$` or isn't found. |
 | `alerts_check` | | `{"active": [...], "would_announce": ["A3F9", ...]}`. Fetches the active alerts now and returns them with the codes that would be announced. Sends nothing on the mesh. At most once every 30 seconds. |
+| `jokes` | `q`, `sort` (`listed`, the file's order, or `text`), `desc`, `offset`, `limit` (1-100, default 50) | `{"jokes": [...], "matches": 12, "total": 1000, "offset": 0, "limit": 50}`: the jokes containing `q` (any case). |
+| `joke_add` | `text` | `{"added": "...", "total": 1001}`; refused when empty, over 200 bytes, starting with `!`, holding `@[`, or already listed. |
+| `joke_delete` | `text` | `{"deleted": true, "total": 999}`; an error when no joke has that text. |
+| `jokes_restore` | none | `{"restored": 3, "total": 1000}`: puts back the shipped jokes missing from the list; the operator's own stay. |
+| `joke_test` | none | `{"reply": "..."}`: the next joke, as `!joke` would tell it. Sends nothing. |
 | `sat_test` | `text` (what follows `!sat`, at most 80 characters) | `{"reply": "ISS for openbot: ...", "bytes": 61}`: what `!sat <text>` would answer, for this node's position or the place in the text, with the saved settings, whether or not the command is on. May fetch the satellite's elements from CelesTrak. Sends nothing on the mesh. |
 | `usage` | `{"range": "24h"\|"7d"\|"30d"\|"90d"\|"1y"}` or `{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD"}` | The usage report below. Dates are in `node.timezone`. |
 | `advert` | `{"flood": true\|false}` (default `true`) | `{"sent": bool, "flood": bool}`. Error if the companion is not connected. |

@@ -4,6 +4,20 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/zfouts/openhop-openbot-plugin/releases).
 
+## 2.11.0
+
+### Added
+
+- **Jokes: `!joke`.** Answers with a random joke from a list of about 1000
+  clean ones, a few of them about MeshCore and radio. None repeats until
+  every joke has been told. Off by default, like every command.
+  - The new **Jokes** page (under Replies) lists and searches them, adds your
+    own, deletes ones you don't like, and can restore the built-in ones.
+    Changes take effect at once, with no Save.
+  - The list is kept in `jokes.json` in the bot's data folder, so updates
+    never overwrite your edits: what you add stays, and what you delete
+    stays deleted. Jokes added in later versions are merged in once.
+
 ## 2.10.0
 
 ### Added

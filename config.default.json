@@ -244,6 +244,17 @@
       "regions": [],
       "dm": null,
       "cooldown_s": 60
+    },
+    {
+      "id": "joke",
+      "enabled": false,
+      "trigger": "!joke",
+      "description": "A random joke",
+      "reply": "{joke}",
+      "channels": [],
+      "regions": [],
+      "dm": null,
+      "cooldown_s": 30
     }
   ],
   "announcements": [],

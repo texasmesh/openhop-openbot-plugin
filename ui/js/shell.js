@@ -1,6 +1,6 @@
 'use strict';
 // ---------------------------------------------------------------- shell
-const BUILDERS = { about: tabAbout, node: tabNode, channels: tabChannels, status: tabStatus, commands: tabCommands, scope: tabScope, moderation: tabModeration, announce: tabAnnounce, notify: tabNotify, weather: tabWeather, satellites: tabSatellites, send: tabSend, activity: tabActivity, usage: tabUsage, nodes: tabNodes, corescope: tabCoreScope, advanced: tabAdvanced };
+const BUILDERS = { about: tabAbout, node: tabNode, channels: tabChannels, status: tabStatus, commands: tabCommands, scope: tabScope, moderation: tabModeration, announce: tabAnnounce, notify: tabNotify, weather: tabWeather, satellites: tabSatellites, jokes: tabJokes, send: tabSend, activity: tabActivity, usage: tabUsage, nodes: tabNodes, corescope: tabCoreScope, advanced: tabAdvanced };
 
 /* The sidebar: a drawer on narrow screens. */
 function renderTabs() {

@@ -42,6 +42,7 @@ from .engine import parts
 from .engine import peers as openbots
 from .engine.bot import DM, Engine, FollowUp, Request, chan_norm, channel_matches
 from .engine.builtins import BUILTINS, builtin_help, sat_reply
+from .engine.jokes import SORTS as JOKE_SORTS, JokeBook
 from .engine.pathresolve import split_chain
 from .engine.schedule import Schedule
 from .engine.templates import clamp_bytes, render
@@ -219,6 +220,9 @@ class Hub:
         # !sat: one catalog for the bot's life, so a config save keeps its cache
         self.satellites = SatelliteCatalog(self.user_agent, store=self.store)
         self.engine.satellites = self.satellites
+        # !joke: the operator's list in <data>/jokes.json, created from the shipped one
+        self.jokes = JokeBook(data_dir)
+        self.engine.jokes = self.jokes
         self._book_lock = threading.Lock()          # the engine thread reads the book
         self._alert_book_lost = False                 # no readable book at the start
         self.alert_book = self._load_alert_book()
@@ -2613,6 +2617,26 @@ class Hub:
             return await self.alert_zone(args.get("code"))
         if action == "alerts_check":
             return await self.alerts_check()
+        if action == "jokes":
+            desc = args.get("desc")
+            sort = str(args.get("sort") or "listed")
+            return await asyncio.to_thread(
+                self.jokes.page, str(args.get("q") or ""), int(args.get("offset") or 0),
+                int(args.get("limit") or 50), sort if sort in JOKE_SORTS else "listed",
+                desc is True)
+        if action == "joke_add":
+            text = await asyncio.to_thread(self.jokes.add, args.get("text"))
+            return {"added": text, "total": await asyncio.to_thread(self.jokes.count)}
+        if action == "joke_delete":
+            ok = await asyncio.to_thread(self.jokes.delete, args.get("text"))
+            if not ok:
+                raise ValueError("that joke is not in the list")
+            return {"deleted": True, "total": await asyncio.to_thread(self.jokes.count)}
+        if action == "jokes_restore":
+            n = await asyncio.to_thread(self.jokes.restore)
+            return {"restored": n, "total": await asyncio.to_thread(self.jokes.count)}
+        if action == "joke_test":
+            return {"reply": await asyncio.to_thread(self.jokes.random) or "no jokes yet"}
         if action == "sat_test":
             return await asyncio.to_thread(self.sat_test, args.get("text"))
         if action == "provision_channels":

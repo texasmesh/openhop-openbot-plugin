@@ -994,6 +994,29 @@ goes to CelesTrak, never anyone's position. The cache (up to 100 satellites)
 is kept in the bot's database. See
 [ATTRIBUTION.md](ATTRIBUTION.md#what-leaves-the-repeater).
 
+## Jokes (`!joke`)
+
+`!joke` answers with a random joke. It ships off: turn it on with **Turn on
+!joke** on the **Jokes** page (under Replies) or on the **Commands** page.
+OpenBot comes with about 1000 clean jokes, a few of them about MeshCore and
+radio. None repeats until every joke has been told.
+
+The **Jokes** page lists them, 50 at a time, with a search box. Click **Joke**
+to sort them alphabetically.
+- **Add a joke:** type it and press **Add joke** (or Enter). One line, at
+  most 200 bytes. About 60 bytes fit in one packet, so short jokes cost less
+  airtime. A joke can't start with `!` or mention anyone.
+- **Delete:** the button on each row, after a confirmation.
+- **Restore the built-in jokes** puts back any shipped joke missing from the
+  list, including ones you deleted. Jokes you added stay.
+- **Tell me one** shows a joke on the page and sends nothing.
+
+Changes take effect at once and need no **Save**. The list is kept in
+`jokes.json` in the bot's data folder, next to the settings, so updates keep
+your edits: jokes you added stay, and jokes you deleted stay deleted. When a
+new version comes with new jokes, only those are added. You can edit the file
+by hand too; the bot notices the change.
+
 ## CoreScope map links (optional)
 
 If you run or use a [CoreScope](https://github.com/Kpa-clawbot/CoreScope)

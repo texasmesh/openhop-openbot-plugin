@@ -106,6 +106,7 @@ class Engine:
         self.corescope = corescope
         self.shortener = shortener
         self.satellites = satellites    # services/satellites.SatelliteCatalog (!sat)
+        self.jokes = None               # engine/jokes.JokeBook (!joke), set by the hub
         self.discovery = None           # mesh/discovery.py, set by the hub
         self.peers = None               # engine/peers.py, set by the hub
         # () -> the !alerts answer (hub.alerts_text), set by the hub
@@ -312,6 +313,7 @@ class Engine:
             "corescope": self.corescope,
             "shortener": self.shortener,
             "satellites": self.satellites,
+            "jokes": self.jokes,
             "discovery": self.discovery,
             "peers": self.peers,
             "alerts_text": self.alerts_text,

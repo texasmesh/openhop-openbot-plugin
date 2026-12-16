@@ -64,6 +64,7 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{roll 2d6}` / `{roll 100}` | Dice, up to 20 dice | `2d6: 3+4 = 7` |
 | `{pick a, b, c}` | One of the options | `b` |
 | `{8ball}` | Magic 8-ball | `outlook good` |
+| `{joke}` | A random joke from the list on the **Jokes** page; none repeats until all have been told | `Why do repeaters sit on hills? For the view.` |
 | `{help}` | Triggers of enabled commands (commands using `{mpath}` only when CoreScope is on) | `cmds: !path !ping !seen` |
 | `{uptime}` | Bot uptime | `up 3d04h` |
 | `{version}` | Plugin version | `openbot 1.0.0` |
