@@ -1194,8 +1194,8 @@ GitHub. **Update now** on OpenBot's page works too (below).
 
 The check and the update are openHop's plugin updater, not code in the bot.
 The page asks openHop (`GET /api/plugins/updates`), which asks GitHub for the
-latest full release of the plugin's repository and compares versions the way
-pip does. Clicking update (`POST /api/plugins/update`) has openHop download
+latest full release of the plugin's repository and compares versions (as text
+on openHop images without Python's `packaging`: see below). Clicking update (`POST /api/plugins/update`) has openHop download
 that release's wheel, stop the bot, install it and start it again. Settings
 and data are kept. The bot is silent for about a minute, then the page reloads
 on the new version. The page checks when it opens, when you click **Check
@@ -1211,17 +1211,17 @@ again**, and every six hours while it stays open.
 **openHop offers an older version, or none.** openHop 1.1.5 compares
 versions with Python's `packaging` library when it's installed and as text
 when it isn't, and its image doesn't have it. As text, `2.9.0` comes after
-`2.12.0`, so on OpenBot 2.12.0 or later openHop calls 2.9.0 the latest release
-and offers it as an update. **Don't use the update button on openHop's
-Plugins page for OpenBot**: it would install that older version. OpenBot's
-page doesn't take openHop's word for it. It only offers versions that really
-are newer. When openHop offers nothing newer, the page asks the bot, which
-compares numbers, and if GitHub has a newer release, **Update now** uses
-OpenBot's own updater (the same one as automatic updates: it checks the
-wheel's SHA-256 against the release's, then installs it through openHop). The
-card says when this is happening. Installing `packaging` is not a fix on its
-own: openHop then fails the check outright on a repository with a release
-whose tag isn't a version, like OpenBot's rolling `edge`.
+`2.12.0`, so on OpenBot 2.12.0 or later openHop's update check calls 2.9.0 the
+latest release and says it's an update. OpenBot 2.13.0 and later don't take
+its word for it: the Updates card only offers versions that really are newer.
+When openHop offers nothing newer, the page asks the bot, which compares
+numbers, and if GitHub has a newer release, **Update now** uses OpenBot's own
+updater (the same one as automatic updates: it checks the wheel's SHA-256
+against the release's, then installs it through openHop). The card says when
+this is happening. OpenBot 2.10.0 to 2.12.0 don't have this check: on those,
+don't accept an update to an older version. Installing `packaging` is not a
+fix on its own: openHop then fails the check outright on a repository with a
+release whose tag isn't a version, like OpenBot's rolling `edge`.
 
 ### Automatic updates (off by default)
 
