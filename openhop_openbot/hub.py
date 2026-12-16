@@ -895,7 +895,7 @@ class Hub:
                 self._alert_heard(req)
             except Exception as exc:
                 logger.error("weather alert line check failed: %s", exc, exc_info=True)
-        cmd = self.engine.find_command(req.text)
+        cmd = self.engine.find_command(req.text, req.is_dm)
         if not req.is_dm and not self._is_me(req.sender):
             for name in mentions(req.text):
                 self.etiquette.answered(req.channel_idx, name, req.sender, asked_at)

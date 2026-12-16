@@ -176,7 +176,7 @@ Open the plugin's page on the Plugins screen. Set:
 | Path hash bytes | `2` by default. Applied to the radio on every connect. |
 | Channels | Slots the bot joins. `#name` channels need no secret; others need `secret` in hex. |
 | Also join | Hashtag channels joined in any free slot, `#openbot` by default (where OpenBot operators meet). Never overwrites a slot; empty the list to stay out. |
-| Commands | **Every command starts off**, so the bot answers nothing yet. On the **Commands** page, switch on the ones your mesh will use, for example `!ping`, `!path` and `!help`. Each command costs airtime when it's answered, so only turn on what people will use. Your choices are kept through upgrades and restarts; a built-in command that is new in an upgrade arrives off. `!openbots` is always on, and answers only on #openbot. |
+| Commands | **Every command starts off**, so the bot answers nothing yet. On the **Commands** page, switch on the ones your mesh will use, for example `!ping`, `!path` and `!help`. Each command has two switches, **Channels** and **DMs**, so a command can answer direct messages only. Each command costs airtime when it's answered, so only turn on what people will use. Your choices are kept through upgrades and restarts; a built-in command that is new in an upgrade arrives off. `!openbots` is always on, and answers only on #openbot. |
 
 Changes are saved to `config.json` and picked up within about 2 seconds. No
 restart.

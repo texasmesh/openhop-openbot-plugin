@@ -278,12 +278,19 @@ async function fetchConfig() {
  * rule (config.apply_upgrades). Before 2.14.0 the largest packet defaulted to
  * 99 bytes; a config still at exactly 99 moves to 160. */
 const PACKET_UPGRADE = 'max_packet_bytes_160';
+/* Before 2.16.0 dm: true did nothing on a command switched off; now it answers
+ * DMs, so such a command gets dm: null once and stays off. */
+const DM_SWITCH_UPGRADE = 'dm_switch_2_16';
 function applyUpgrades(out, saved) {
   const prev = isObj(saved) && Array.isArray(saved.upgrades_applied) ? saved.upgrades_applied.map(String) : [];
   const done = [...prev];
   if (!done.includes(PACKET_UPGRADE)) {
     if (isObj(out.limits) && out.limits.max_packet_bytes === 99) out.limits.max_packet_bytes = 160;
     done.push(PACKET_UPGRADE);
+  }
+  if (!done.includes(DM_SWITCH_UPGRADE)) {
+    (Array.isArray(out.commands) ? out.commands : []).forEach((c) => { if (isObj(c) && c.enabled === false && c.dm === true) c.dm = null; });
+    done.push(DM_SWITCH_UPGRADE);
   }
   out.upgrades_applied = done;
 }

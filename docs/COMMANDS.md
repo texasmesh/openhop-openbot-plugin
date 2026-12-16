@@ -55,7 +55,9 @@ replaces the global one when set.
   is `#bot` only.
 - **Regions:** which regions a request may carry, and whether unscoped
   requests count.
-- **DMs:** whether it answers direct messages.
+- **DMs:** whether it answers direct messages. Each command's row has its own
+  **DMs** switch next to **Channels**, so a command can answer DMs while it is
+  off on channels. To silence a command completely, switch off both.
 - **Max hops:** the farthest a request may have travelled.
 
 The bot never replies on Public, and never on any channel listed in
