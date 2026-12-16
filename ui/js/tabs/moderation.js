@@ -83,6 +83,33 @@ function messageTextCard() {
   return c;
 }
 
+function senderNamesCard() {
+  const pv = cfg.privacy;
+  const state = h('p', { class: 'hint', role: 'status' });
+  const warn = h('p', { class: 'form-err', role: 'status', hidden: true });
+  const savedDays = () => { try { const d = JSON.parse(savedStr).privacy; return d && Number.isInteger(d.usage_sender_days) ? d.usage_sender_days : 366; } catch (e) { return 366; } };
+  const upd = () => {
+    const v = pv.usage_sender_days, ok = typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 366;
+    inp.setAttribute('aria-invalid', ok ? 'false' : 'true');
+    state.textContent = !ok ? '' : v === 0 ? 'OpenBot does not keep who asked. Usage charts still count every request; Top requesters stays empty.'
+      : v === 366 ? 'OpenBot keeps who asked as long as the usage record itself (a year).'
+        : 'OpenBot keeps who asked for ' + plural(v, 'day') + ', then removes the name and keeps the count.';
+    const was = savedDays();
+    warn.hidden = !(ok && v < was);
+    if (!warn.hidden) warn.textContent = (v === 0 ? 'Saving removes every stored requester name right away.' : 'Saving removes names older than ' + plural(v, 'day') + ' right away.')
+      + ' Removed names cannot be brought back.';
+  };
+  const ctl = unitIn(pv, 'usage_sender_days', 'days', { min: 0, max: 366, step: 1, onchange: upd });
+  const inp = ctl.querySelector('input');
+  upd();
+  const c = card('Requester names', { desc: 'How long OpenBot remembers who used each command.',
+    more: ['What is and is not kept', 'Every command request is recorded for the Usage page: when, which command, the channel and region, and who asked. After this many days the name is removed and the rest stays, so the charts keep their counts. Scope nudges keep a name as long as your longest nudge window needs it to cap repeats. Lowering this number removes older names as soon as you save.'] },
+    setting('Keep requester names for', '366 keeps them for the whole year of usage history. 0 keeps none.', ctl),
+    state, warn);
+  c.id = 'requester-names';
+  return c;
+}
+
 function tabModeration() {
   const ab = cfg.auto_ban, lim = cfg.limits;
   const list = h('div', { class: 'stack tight' });
@@ -162,6 +189,7 @@ function tabModeration() {
         setting('Ban for', banHelp, unitIn(ab, 'ban_h', 'hours', { min: 0.1, max: 8760 }))),
       h('h3', { text: 'Banned right now' }), active),
     messageTextCard(),
+    senderNamesCard(),
     card('Bans', { desc: 'The bot ignores a banned sender: no command replies and no unscoped replies.', actions: addBan(),
       more: ['How bans match', 'Their messages still count in the roster and traffic, since that is what the radio heard. Each pattern is a regular expression (Python syntax) searched anywhere in the sender\'s name, so anchor it to match a whole name: ^bob$. A channel sender is only a name, so anyone can use any name; on a DM the name is the contact name, or the first 8 hex digits of its key. Names are cut to 64 characters before matching. Avoid nested repeats such as (a+)+.'] },
       list,

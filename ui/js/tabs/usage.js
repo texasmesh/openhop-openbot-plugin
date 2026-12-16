@@ -184,7 +184,7 @@ function tabUsage() {
       h('div', { class: 'grid wide' },
         usageTable('Commands', [['Command'], ['Answered', true], ['Skipped', true]], (d.commands || []).map((c) => [c.trigger || c.id, c.answered, c.skipped]), 'No commands.'),
         usageTable('Skipped by reason', [['Reason'], ['Count', true]], (d.skipped || []).map((s) => [s.reason, s.count]), 'Nothing was skipped.'),
-        usageTable('Top requesters', [['Name'], ['Requests', true]], (d.requesters || []).map((x) => [x.name, x.requests]), 'No requesters.'),
+        usageTable('Top requesters', [['Name'], ['Requests', true]], (d.requesters || []).map((x) => [x.name, x.requests]), cfg.privacy && cfg.privacy.usage_sender_days === 0 ? 'Names are not kept: see Requester names on the Moderation tab.' : 'No requesters.'),
         usageTable('Channels', [['Channel'], ['Requests', true]], (d.channels || []).map((x) => [x.name, x.requests]), 'No channels.'),
         usageTable('Regions', [['Region'], ['Requests', true]], (d.regions || []).map((x) => [x.name, x.requests]), 'No regions.'))];
   };

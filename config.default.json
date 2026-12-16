@@ -300,7 +300,12 @@
     "auto": false
   },
   "privacy": {
-    "message_text_days": 0
+    "message_text_days": 0,
+    "usage_sender_days": 366
+  },
+  "adverts": {
+    "mode": "flood",
+    "interval_h": 24
   },
   "notify": {
     "targets": [],

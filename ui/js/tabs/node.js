@@ -26,8 +26,29 @@ function tabNode() {
       h('div', { class: 'grid' },
         field('Latitude', numIn(node, 'latitude', { nullable: true, min: -90, max: 90, ph: 'e.g. 32.9' })),
         field('Longitude', numIn(node, 'longitude', { nullable: true, min: -180, max: 180, ph: 'e.g. -97.3' })))),
+    advertCard(),
     compBox,
     updBox,
     card(null, { cls: 'node-manual' }, manual)),
   refresh };
+}
+
+/* Scheduled adverts: so people can add the bot as a contact and DM it. */
+function advertCard() {
+  const ad = cfg.adverts;
+  const state = h('p', { class: 'hint', role: 'status' });
+  const upd = () => {
+    const n = ad.interval_h;
+    const every = typeof n === 'number' && n >= 6 && n <= 168 ? (n === 24 ? 'day' : n % 24 === 0 ? (n / 24) + ' days' : plural(n, 'hour')) : null;
+    state.textContent = ad.mode === 'off' ? 'The bot only advertises when you press an advert button on the Overview page.'
+      : !every ? '' : 'The bot advertises to ' + (ad.mode === 'flood' ? 'the whole mesh' : 'its neighbours') + ' when it starts, unless it did in the last ' + every + ', then every ' + every + '.';
+    ivl.hidden = ad.mode === 'off';
+  };
+  const ivl = setting('Advertise every', '6 to 168 hours. Restarting the bot does not send an extra one.', unitIn(ad, 'interval_h', 'hours', { min: 6, max: 168, step: 1, onchange: upd }));
+  const c = card('Adverts', { desc: 'An advert lets people add the bot as a contact, so they can DM it.',
+    more: ['Cost on the air', 'Every repeater forwards a whole-mesh (flood) advert, so it uses airtime everywhere; once a day is plenty. A neighbours (zero-hop) advert only reaches radios in direct range. Scheduled adverts count against the airtime budget, wait when it is used up, and stop while the bot is turned off.'] },
+    setting('Scheduled adverts', null, sel(ad, 'mode', [['flood', 'Whole mesh (flood)'], ['zero_hop', 'Neighbours (zero-hop)'], ['off', 'Off']], { onchange: upd })),
+    ivl, state);
+  upd();
+  return c;
 }

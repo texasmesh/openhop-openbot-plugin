@@ -135,7 +135,8 @@ def summarize(rows: Sequence[Mapping[str, Any]], window: Mapping[str, Any], tz: 
         answered += ok
         if not ok:
             skipped[r.get("reason") or "other"] += 1
-        requesters[r["sender"]] += 1
+        if r["sender"]:                 # '' once privacy.usage_sender_days cleared it
+            requesters[r["sender"]] += 1
         channels[r["channel"]] += 1
         regions[r.get("region") or "?"] += 1
         i = bisect_right(starts, r["ts"]) - 1

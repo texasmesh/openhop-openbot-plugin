@@ -229,6 +229,10 @@ class Store:
         # Days a message's text is kept; 0 keeps none. The hub sets it from the
         # config; until then the old 7 days apply so a bare Store behaves as before.
         self._text_days = MSG_RETENTION_S // 86400
+        # Days a requester's name is kept on usage and nudge rows (the counts stay);
+        # nudge names also stay as long as the longest nudge window needs them.
+        self._sender_days = USAGE_RETENTION_S // 86400
+        self._nudge_keep_s = 0.0
         self._db = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         with self._lock:
@@ -481,6 +485,25 @@ class Store:
             self._x("UPDATE msgs SET text = '' WHERE text <> '' AND ts < ?",
                     (int(time.time()) - days * 86400,))
 
+    @property
+    def sender_retention_days(self) -> int:
+        return self._sender_days
+
+    def set_sender_retention(self, days: int, nudge_keep_s: float = 0.0) -> None:
+        """Days a requester's name is kept on usage and nudge rows (0 = none),
+        and scrub what is older now. The rows stay, with '' as the sender, so
+        the usage charts keep their counts. Nudge names are kept at least
+        ``nudge_keep_s`` (the longest nudge window), which their caps need."""
+        self._sender_days = max(0, int(days))
+        self._nudge_keep_s = max(0.0, float(nudge_keep_s))
+        self._scrub_senders(time.time())
+
+    def _scrub_senders(self, now: float) -> None:
+        cut = now - self._sender_days * 86400
+        self._x("UPDATE usage SET sender = '' WHERE sender <> '' AND ts < ?", (cut,))
+        self._x("UPDATE nudges SET sender = '' WHERE sender <> '' AND ts < ?",
+                (min(cut, now - self._nudge_keep_s),))
+
     def record_usage(
         self,
         *,
@@ -495,7 +518,8 @@ class Store:
         self._x(
             """INSERT INTO usage (ts, cmd_id, outcome, reason, channel, region, sender)
                VALUES (?,?,?,?,?,?,?)""",
-            (ts, cmd_id, outcome, reason, channel, region, sender),
+            (ts, cmd_id, outcome, reason, channel, region,
+             sender if self._sender_days > 0 else ""),
         )
 
     def usage_rows(self, since: float, until: float) -> List[Dict[str, Any]]:
@@ -874,6 +898,7 @@ class Store:
         self._x("DELETE FROM nodes WHERE last_heard < ?", (now - NODE_RETENTION_S,))
         self._x("DELETE FROM fires WHERE last_fired < ?", (now - 7 * 86400,))
         self._x("DELETE FROM usage WHERE ts < ?", (now - USAGE_RETENTION_S,))
+        self._scrub_senders(now)
         self._x("DELETE FROM traffic WHERE hour < ?", ((now - TRAFFIC_RETENTION_S) // 3600,))
         self._x("DELETE FROM nudges WHERE ts < ?", (now - TRAFFIC_RETENTION_S,))
         self._x("DELETE FROM tx_log WHERE ts < ?", (now - TRAFFIC_RETENTION_S,))
