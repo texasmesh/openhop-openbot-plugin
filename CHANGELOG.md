@@ -16,9 +16,11 @@ Fixes for seven bugs found by new tests. Nothing to set up.
 - **The bot reconnects quickly after a repeater restart.** The wait between
   reconnects grew with every restart, so after a few it was 30 seconds each
   time. A connection that stayed up for 30 seconds now resets it.
-- **A send can't take another command's late reply as its answer.** A reply
-  that arrived after an earlier command gave up could be read as the result of
-  the next channel message or DM.
+- **A send no longer takes most late replies as its answer.** A reply of
+  another kind (such as channel details) that arrived after an earlier command
+  gave up could be read as the result of the next channel message or DM. A late
+  OK or error from an earlier command still can't be told apart from the send's
+  own.
 - **Channel names with accents or emoji aren't cut mid-character** when they
   are longer than the companion's 32 bytes.
 - **A config with a section of the wrong type still loads.** An announcement

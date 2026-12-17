@@ -793,12 +793,12 @@ a config problem. See
 ## Weather (`!wx`)
 
 `!wx <place>` answers for the place asked about, anywhere: a postal code
-(`!wx 80538`), a city (`!wx Karlsruhe`, `!wx Fort Collins, CO`) or coordinates
+(`!wx 80538`), a city (`!wx Karlsruhe`, `!wx Loveland, CO`) or coordinates
 (`!wx 39.9,-105.3`). The lookup is OpenStreetMap Nominatim and the forecast is
 Open-Meteo: current conditions plus three days, in the place's own time zone.
 
 ```
-Fort Collins, CO: 64F Cloudy, wind 3mph | Today 69/53F Cloudy 12% | Tue 74/58F Cloudy 19%
+Loveland, CO: 64F Cloudy, wind 3mph | Today 69/53F Cloudy 12% | Tue 74/58F Cloudy 19%
 ```
 
 | Setting | Default | Meaning |

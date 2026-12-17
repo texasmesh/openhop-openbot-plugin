@@ -126,7 +126,8 @@ def test_every_old_config_loads_cleanly(tmp_path, make):
     # Everything 2.0 needs is there, from the defaults.
     for key in defaults():
         assert key in cfg, key
-    # Saved at the old 99-byte default, so the 2.14.0 upgrade moves it to 160 once.
+    # 1.x never saved max_packet_bytes (it arrived in 2.0.0), so these get the
+    # current default; the 99 -> 160 upgrade itself is in test_packet_upgrade.py.
     assert cfg["limits"]["max_packet_bytes"] == 160 and cfg["limits"]["max_parts"] == 4
     assert "max_packet_bytes_160" in cfg["upgrades_applied"]
     assert cfg["limits"]["tx_airtime_s_per_hour"] == 36
