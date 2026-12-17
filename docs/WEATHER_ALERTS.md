@@ -35,7 +35,11 @@ code in brackets names the alert, and it is how other OpenBots recognise it.
      the page shows its progress.
    - Or type a code under **Add by code** (`COC491` is a county, `COZ192` a
      forecast zone) and press **Add**. The bot looks the code up at
-     weather.gov. The page links to alerts.weather.gov to find yours.
+     weather.gov. To find yours, the page links to weather.gov's lists of
+     [county codes](https://www.weather.gov/pimar/FIPSCodes) and
+     [forecast zone codes](https://www.weather.gov/pimar/PubZone). A county's
+     code is its state, `C`, and the last three digits of its FIPS code:
+     FIPS 08013 in Colorado is `COC013`.
    - Tick the areas to announce, up to 30.
 6. Under **Which alerts**, tick the severities to announce. Or, for tighter
    control, tick events under **Only these events**: then only those are
