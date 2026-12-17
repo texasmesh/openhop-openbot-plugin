@@ -77,10 +77,29 @@ def read_json(path: Path) -> Dict[str, Any]:
     return raw
 
 
+# Sections read without their own type check: one of the wrong type is
+# reported and replaced by the shipped default instead of failing the load.
+_SECTION_SHAPES = {"node": dict, "scope": dict, "corescope": dict,
+                   "channels": list, "commands": list, "announcements": list}
+
+
+def _check_shapes(cfg: Dict[str, Any], problems: List[str]) -> None:
+    shipped = None
+    for key, shape in _SECTION_SHAPES.items():
+        if key not in cfg or cfg[key] is None or isinstance(cfg[key], shape):
+            continue
+        if shipped is None:
+            shipped = defaults()
+        what = "an object" if shape is dict else "a list"
+        problems.append(f"{key} must be {what}; using the defaults")
+        cfg[key] = copy.deepcopy(shipped.get(key, shape()))
+
+
 def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
     """Normalise ``cfg`` in place-ish; return (cfg, problems)."""
     problems: List[str] = []
     cfg = copy.deepcopy(cfg)
+    _check_shapes(cfg, problems)
 
     chans = []
     seen_idx = set()
@@ -169,6 +188,9 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
 
     anns = []
     for i, a in enumerate(cfg.get("announcements") or []):
+        if not isinstance(a, dict):
+            problems.append(f"announcement #{i + 1}: must be an object; skipped")
+            continue
         aid = str(a.get("id") or f"ann{i + 1}")
         try:
             Schedule.parse(str(a.get("schedule") or ""))
@@ -874,7 +896,8 @@ def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
                         OLD_PACKET_DEFAULT, NEW_PACKET_DEFAULT)
         done.append(PACKET_UPGRADE)
     if DM_SWITCH_UPGRADE not in done:
-        for c in cfg.get("commands") or []:
+        cmds = cfg.get("commands")
+        for c in cmds if isinstance(cmds, list) else []:
             if isinstance(c, dict) and c.get("enabled") is False and c.get("dm") is True:
                 c["dm"] = None
                 logger.info("command %s stays off in DMs too (it was off)", c.get("id"))
@@ -887,6 +910,9 @@ def load(path: Path) -> Tuple[Dict[str, Any], List[str]]:
     raw = read_json(path)
     dflt = defaults()
     cfg = deep_merge(dflt, raw)
+    # Before the command offer and the upgrades, which read these sections.
+    shape_problems: List[str] = []
+    _check_shapes(cfg, shape_problems)
     if isinstance(raw, dict) and raw and "commands" not in raw:
         # A saved config without a command list has run on the shipped commands
         # as they were: keep them on, so an upgrade doesn't switch them off.
@@ -900,4 +926,5 @@ def load(path: Path) -> Tuple[Dict[str, Any], List[str]]:
                         ", ".join(added))
     # last, after the command list is settled, in the same order as the page (core.js)
     cfg = apply_upgrades(cfg, raw)
-    return validate(cfg)
+    cfg, problems = validate(cfg)
+    return cfg, shape_problems + problems

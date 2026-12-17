@@ -192,9 +192,6 @@ def test_errors_are_not_cached():
     assert len(f.calls) == 3
 
 
-@pytest.mark.xfail(strict=True, reason="openmeteo.py forecast_text(): daily arrays shorter "
-                   "than daily.time raise IndexError, though the docstring promises it never "
-                   "raises (a short or partial response takes the reply down)")
 def test_daily_arrays_shorter_than_the_days_never_raise():
     data = {"daily": {"time": ["2026-12-11", "2026-12-12"], "temperature_2m_max": [10],
                       "temperature_2m_min": [2], "weather_code": [0]}}
@@ -202,9 +199,6 @@ def test_daily_arrays_shorter_than_the_days_never_raise():
     assert out.startswith("Today 10/2C Clear")
 
 
-@pytest.mark.xfail(strict=True, reason="openmeteo.py forecast_text(): a 'current' or 'daily' "
-                   "that is not an object raises AttributeError outside the try, though the "
-                   "docstring promises it never raises")
 @pytest.mark.parametrize("data", [{"current": "n/a", "daily": DAILY},
                                   {"current": RESPONSE["current"], "daily": ["x"]}])
 def test_sections_of_the_wrong_type_never_raise(data):
@@ -324,3 +318,20 @@ def test_default_fetch_garbage_body_is_an_apology(monkeypatch):
 ])
 def test_pick_units(setting, country, fallback, want):
     assert pick_units(setting, country, fallback) == want
+
+
+@pytest.mark.parametrize("bad", [True, float("nan"), float("inf"), [1], {"x": 1}, "8"])
+def test_odd_values_are_left_out_not_raised(bad):
+    data = {"current": {"temperature_2m": bad, "weather_code": [2], "wind_speed_10m": bad},
+            "daily": {"time": ["2026-12-11"], "temperature_2m_max": [bad],
+                      "temperature_2m_min": [1], "weather_code": [[0]],
+                      "precipitation_probability_max": [bad]}}
+    assert OpenMeteo(fetch=Fetch(data)).forecast_text(0, 0) == "Today"
+
+
+def test_an_integer_too_large_for_a_float_is_left_out():
+    huge = 10 ** 400
+    data = {"current": {"temperature_2m": huge, "weather_code": 0},
+            "daily": {"time": ["2026-12-11"], "temperature_2m_max": [huge],
+                      "temperature_2m_min": [1], "weather_code": [0]}}
+    assert OpenMeteo(fetch=Fetch(data)).forecast_text(0, 0) == "Today Clear"

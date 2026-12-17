@@ -534,21 +534,34 @@ def test_validate_does_not_modify_its_input():
     assert raw == before
 
 
-# ------------------------------------------------------------ known bugs ----
+# ------------------------------------------------- sections of the wrong type --
 
-@pytest.mark.xfail(strict=True, reason="config.py validate(): an announcement that is not an "
-                   "object raises AttributeError (a.get) instead of being reported and "
-                   "skipped, so the whole config is rejected")
 def test_an_announcement_that_is_not_an_object_is_skipped():
     cfg, problems = validate(deep_merge(defaults(), {"announcements": [
         "every 1h", {"schedule": "every 1h", "channel": "#bot", "text": "hi"}]}))
     assert [a["id"] for a in cfg["announcements"]] == ["ann2"] and len(problems) == 1
 
 
-@pytest.mark.xfail(strict=True, reason="config.py validate(): a top-level node, scope or "
-                   "corescope that is not an object raises AttributeError ((x or {}).get) "
-                   "instead of being reported and defaulted")
 @pytest.mark.parametrize("key", ["node", "scope", "corescope"])
 def test_a_section_that_is_not_an_object_is_reported_not_fatal(key):
     cfg, problems = validate(deep_merge(defaults(), {key: "oops"}))
     assert problems
+
+
+@pytest.mark.parametrize("key", ["channels", "commands", "announcements"])
+@pytest.mark.parametrize("bad", ["oops", 5, True, {"a": 1}])
+def test_a_list_section_of_the_wrong_type_is_reported_and_defaulted(key, bad):
+    cfg, problems = validate(deep_merge(defaults(), {key: bad}))
+    assert f"{key} must be a list; using the defaults" in problems
+    assert isinstance(cfg[key], list)
+
+
+@pytest.mark.parametrize("key, bad", [("commands", 5), ("commands", True), ("commands", "x"),
+                                      ("node", "oops"), ("scope", 7), ("announcements", 3)])
+def test_load_reports_a_section_of_the_wrong_type_before_upgrading(tmp_path, key, bad):
+    """load() runs the one-time upgrades and the command offer before
+    validate(); a saved section of the wrong type must not crash them."""
+    cfg, problems = load(write(tmp_path, {key: bad}))      # no upgrades_applied yet
+    assert any(p.startswith(key + " must be") for p in problems)
+    assert isinstance(cfg[key], type(defaults()[key]))
+    assert "dm_switch_2_16" in cfg["upgrades_applied"]

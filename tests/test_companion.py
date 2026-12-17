@@ -247,8 +247,6 @@ async def test_set_channel_clamps_a_long_name_to_the_field(fake, session):
     assert len(sent) == 2 + 32 + 16 and sent[2:34] == ("#" + "x" * 31).encode()
 
 
-@pytest.mark.xfail(strict=True, reason="set_channel slices the name at byte 32 and can cut "
-                   "a UTF-8 codepoint in half; utf8_truncate exists for exactly this")
 async def test_set_channel_never_tears_a_codepoint(fake, session):
     await session.client.set_channel(1, "#" + "é" * 20, bytes(16))
     name = fake.conn.cmds()[-1][2:34].rstrip(b"\x00")
@@ -449,8 +447,6 @@ async def test_command_times_out_when_the_companion_is_silent(fake, session):
             await session.client._command(bytes([GET_CHANNEL, 1]), timeout=0.05)
 
 
-@pytest.mark.xfail(strict=True, reason="sends call _command without `expected`, so a late "
-                   "reply to an earlier command is taken as the send's result")
 async def test_send_does_not_take_a_stale_reply_for_its_own(fake, session):
     # a CHANNEL_INFO that arrived after its get_channel gave up is still queued
     fake.script[SEND_TXT] = lambda p: [ERR]
@@ -654,13 +650,10 @@ async def test_backoff_doubles_to_a_30s_cap(fast):
         await s.stop()
 
 
-@pytest.mark.xfail(strict=True, reason="run() resets `attempt` only when _session returns, "
-                   "which it never does while running: every drop of a session that had "
-                   "connected still grows the backoff, so after a few repeater restarts "
-                   "each reconnect waits 30 s")
-async def test_a_session_that_connected_resets_the_backoff(fake, fast):
+async def test_a_session_that_stayed_up_resets_the_backoff(fake, fast):
     s = Session(fake.port)
     backoffs = fast(s.client)
+    s.client.STABLE_S = 0.0                                 # every session counts as stable
     await s.start()
     try:
         for n in range(2, 5):
@@ -736,3 +729,17 @@ async def test_commands_without_a_session_fail_cleanly():
     c = CompanionClient("127.0.0.1", 1)
     with pytest.raises(ConnectionError):
         await c.set_channel(1, "#bot", bytes(16))
+
+
+async def test_a_session_that_drops_right_after_connecting_still_backs_off(fake, fast):
+    s = Session(fake.port)
+    backoffs = fast(s.client)
+    s.client.STABLE_S = 3600.0                              # no session lasts that long here
+    await s.start()
+    try:
+        for n in range(2, 5):
+            fake.conn.writer.close()
+            await until(lambda: len(fake.conns) == n and s.client.is_connected())
+        assert backoffs == [2, 4, 8]
+    finally:
+        await s.stop()
