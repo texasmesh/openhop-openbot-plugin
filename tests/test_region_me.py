@@ -18,15 +18,15 @@ KEY = "a1b2c3d4e5f6" + "0" * 52
 # -------------------------------------------------------------- !region ----
 
 @pytest.mark.parametrize("scope,want", [
-    ("#tx-dfw", "@[bob] heard with region #tx-dfw: only repeaters that carry it pass it on"),
+    ("#co-den", "@[bob] heard with region #co-den: only repeaters that carry it pass it on"),
     ("*", "@[bob] heard with no region: every repeater passes it on, across the whole mesh. "
           "Set a region in your app to keep it local"),
     ("direct", "@[bob] heard on a direct route: no region applies"),
     ("?", "@[bob] couldn't tell: your message wasn't matched to the packet the radio heard"),
-    ("other", "@[bob] heard with a region this bot doesn't know (it knows #tx-dfw, #tx-aus)"),
+    ("other", "@[bob] heard with a region this bot doesn't know (it knows #co-den, #co-arv)"),
 ])
 def test_region_answers_by_how_the_request_was_scoped(scope, want):
-    eng, _ = make({"regions": ["#tx-dfw", "#tx-aus"]})
+    eng, _ = make({"regions": ["#co-den", "#co-arv"]})
     res = eng.handle(req("!region", scope=scope))
     assert res.matched == "region" and res.reply == want
 
@@ -53,9 +53,9 @@ def test_me_without_an_advert():
 
 
 def test_me_with_adverts_and_distance():
-    eng, store = make(self_pos=(32.8, -97.2))
+    eng, store = make(self_pos=(39.8, -105.2))
     now = int(time.time())
-    store.upsert_node(KEY, name="Bob", type="chat", lat=32.9, lon=-97.3,
+    store.upsert_node(KEY, name="Bob", type="chat", lat=39.9, lon=-105.3,
                       heard=now - 12 * 86400, advert=True)
     store.upsert_node(KEY, name="Bob", heard=now - 3 * 3600, advert=True)
     out = eng.handle(req("!me", hops_n=0, snr=9)).reply
@@ -67,7 +67,7 @@ def test_me_flags_a_shared_name():
     eng, store = make()
     now = int(time.time())
     store.upsert_node(KEY, name="bob", heard=now - 600, advert=True)
-    store.upsert_node("ff" * 32, name="BOB", lat=33.0, lon=-97.0, heard=now - 60, advert=True)
+    store.upsert_node("ff" * 32, name="BOB", lat=40.0, lon=-105.0, heard=now - 60, advert=True)
     out = eng.handle(req("!me")).reply
     assert "2 nodes use this name, advert heard 60s ago, position on file" in out
 
@@ -82,9 +82,9 @@ def test_me_finds_a_dm_sender_by_key_not_name():
 
 
 def test_me_drops_detail_to_fit():
-    eng, store = make(self_pos=(32.8, -97.2))
+    eng, store = make(self_pos=(39.8, -105.2))
     for i in range(3):
-        store.upsert_node("%02x" % i * 32, name="x" * 31, lat=33.0, lon=-97.0, advert=True)
+        store.upsert_node("%02x" % i * 32, name="x" * 31, lat=40.0, lon=-105.0, advert=True)
     out = eng.handle(req("!me", sender="x" * 31, snr=-12.25)).reply
     assert len(out.encode()) <= 160 and out.startswith("@[" + "x" * 31 + "] this msg 2 hops")
 
@@ -128,11 +128,11 @@ async def test_region_over_the_air_answers_instead_of_a_nudge(hub):
 
 
 async def test_region_in_a_region_over_the_air(hub):
-    hub.engine.cfg["regions"] = ["#tx-dfw"]
+    hub.engine.cfg["regions"] = ["#co-den"]
     hub._rebuild_regions()
-    await say(hub, "bob: !region", region="#tx-dfw")
+    await say(hub, "bob: !region", region="#co-den")
     assert [j.text for j in hub.tx._jobs] == [
-        "@[bob] heard with region #tx-dfw: only repeaters that carry it pass it on"]
+        "@[bob] heard with region #co-den: only repeaters that carry it pass it on"]
 
 
 async def test_dry_run_uses_the_chosen_region(hub):

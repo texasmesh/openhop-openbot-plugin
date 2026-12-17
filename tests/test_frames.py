@@ -11,7 +11,7 @@ from openhop_openbot.mesh.frames import (
 
 from .helpers import chan_hash, channel_msg, grp_frame
 
-KEYS = {"#tx-dfw": region_key("#tx-dfw"), "#tx-austin": region_key("tx-austin")}
+KEYS = {"#co-den": region_key("#co-den"), "#co-aurora": region_key("co-aurora")}
 
 
 class _Pkt:
@@ -26,7 +26,7 @@ class _Pkt:
 
 
 def test_region_key_and_code_match_openhop_core():
-    for name in ("#tx-dfw", "usa", "#a"):
+    for name in ("#co-den", "usa", "#a"):
         assert region_key(name) == get_auto_key_for(name)
     for payload in (b"", b"x", bytes(range(200))):
         assert transport_code(region_key("#tx"), 5, payload) == \
@@ -34,23 +34,23 @@ def test_region_key_and_code_match_openhop_core():
 
 
 def test_canonical_region():
-    assert canonical_region("tx-dfw") == "#tx-dfw"
-    assert canonical_region("#tx-dfw") == "#tx-dfw"
+    assert canonical_region("co-den") == "#co-den"
+    assert canonical_region("#co-den") == "#co-den"
     assert canonical_region("*") == "*"
 
 
 def test_header_carries_transport_codes():
-    raw, _ = grp_frame("bob: hi", region="#tx-dfw", path=b"\x01\x02\x03\x04")
+    raw, _ = grp_frame("bob: hi", region="#co-den", path=b"\x01\x02\x03\x04")
     hdr = decode_frame_header(raw)
     assert hdr["route"] == 0 and hdr["transport_codes"] is not None
     assert hdr["hop_count"] == 2 and hdr["path"] == b"\x01\x02\x03\x04"
 
 
 def test_frame_region_variants():
-    assert frame_region(decode_frame_header(grp_frame("a: b", region="#tx-dfw")[0]),
-                        KEYS) == "#tx-dfw"
-    assert frame_region(decode_frame_header(grp_frame("a: b", region="#tx-austin")[0]),
-                        KEYS) == "#tx-austin"
+    assert frame_region(decode_frame_header(grp_frame("a: b", region="#co-den")[0]),
+                        KEYS) == "#co-den"
+    assert frame_region(decode_frame_header(grp_frame("a: b", region="#co-aurora")[0]),
+                        KEYS) == "#co-aurora"
     assert frame_region(decode_frame_header(grp_frame("a: b")[0]), KEYS) == "*"
     # scoped to a region we don't know
     assert frame_region(decode_frame_header(grp_frame("a: b", region="#elsewhere")[0]),
@@ -63,12 +63,12 @@ def test_correlator_claims_matching_frame_once():
     c = FrameCorrelator()
     c.channel_hashes[1] = chan_hash("#bot")
     text = "bob: !path"
-    raw, pl = grp_frame(text, path=b"\xa1\xb2\xc3\xd4", region="#tx-dfw")
+    raw, pl = grp_frame(text, path=b"\xa1\xb2\xc3\xd4", region="#co-den")
     c.remember(raw, 5.0)
     msg = channel_msg(text, pl)
     frame = c.claim(msg)
     assert frame is not None and frame.path == b"\xa1\xb2\xc3\xd4"
-    assert region_of(frame, KEYS) == "#tx-dfw"
+    assert region_of(frame, KEYS) == "#co-den"
     assert c.claim(msg) is None
 
 

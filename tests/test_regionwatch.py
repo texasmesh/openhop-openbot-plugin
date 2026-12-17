@@ -24,27 +24,27 @@ def hdr(text="bob: hi", **kw):
 @pytest.fixture
 def watch():
     w = RegionWatch(Store(":memory:"))
-    w.set_enabled({"#tx-dfw": region_key("#tx-dfw")})
-    w.set_candidates(["#tx-fw", "#tx-austin"])
+    w.set_enabled({"#co-den": region_key("#co-den")})
+    w.set_candidates(["#co-fc", "#co-aurora"])
     return w
 
 
 def test_enabled_region_is_counted(watch):
-    assert watch.observe(hdr(region="#tx-dfw"), ts=NOW) == "#tx-dfw"
+    assert watch.observe(hdr(region="#co-den"), ts=NOW) == "#co-den"
     s = watch.summary(now=NOW)
     assert s["scoped_packets"] == 1
-    assert s["heard"] == [{"name": "#tx-dfw", "packets": 1, "last_heard": NOW, "verified": False}]
+    assert s["heard"] == [{"name": "#co-den", "packets": 1, "last_heard": NOW, "verified": False}]
 
 
 def test_region_you_have_not_ticked_is_still_counted(watch):
-    assert watch.observe(hdr(region="#tx-fw"), ts=NOW) == "#tx-fw"
-    assert [h["name"] for h in watch.summary(now=NOW)["heard"]] == ["#tx-fw"]
+    assert watch.observe(hdr(region="#co-fc"), ts=NOW) == "#co-fc"
+    assert [h["name"] for h in watch.summary(now=NOW)["heard"]] == ["#co-fc"]
 
 
 def test_relay_copies_count_once(watch):
-    a = hdr("bob: hi", region="#tx-dfw", path=bytes.fromhex("a1b2"))
+    a = hdr("bob: hi", region="#co-den", path=bytes.fromhex("a1b2"))
     b = dict(a, path=bytes.fromhex("a1b2c3d4"), path_len=a["path_len"] + 1)
-    assert watch.observe(a, ts=NOW) == "#tx-dfw"
+    assert watch.observe(a, ts=NOW) == "#co-den"
     assert watch.observe(b, ts=NOW) is None
     assert watch.summary(now=NOW)["scoped_packets"] == 1
 
@@ -53,7 +53,7 @@ def test_plain_floods_and_direct_packets_are_not_scoped(watch):
     assert watch.observe(hdr(), ts=NOW) is None                          # plain flood
     assert watch.observe(hdr("bob: x", route=2), ts=NOW) is None         # direct
     assert watch.summary(now=NOW) == {"window_days": 7, "scoped_packets": 0,
-                                      "watching": ["#tx-austin", "#tx-dfw", "#tx-fw"],
+                                      "watching": ["#co-aurora", "#co-den", "#co-fc"],
                                       "heard": []}
 
 
@@ -65,8 +65,8 @@ def test_unknown_region_counts_toward_the_total_only(watch):
 
 def test_enabled_region_wins_a_code_collision(watch, monkeypatch):
     monkeypatch.setattr(rw, "transport_code", lambda key, pt, payload: 0x1234)
-    h = dict(hdr(region="#tx-dfw"), transport_codes=(0x1234, 0))
-    assert watch.observe(h, ts=NOW) == "#tx-dfw"
+    h = dict(hdr(region="#co-den"), transport_codes=(0x1234, 0))
+    assert watch.observe(h, ts=NOW) == "#co-den"
 
 
 def test_two_unticked_regions_matching_one_packet_count_for_neither(monkeypatch):
@@ -79,21 +79,21 @@ def test_two_unticked_regions_matching_one_packet_count_for_neither(monkeypatch)
 
 def test_candidates_skip_enabled_invalid_and_duplicates_and_are_capped():
     w = RegionWatch(Store(":memory:"))
-    w.set_enabled({"#tx-dfw": region_key("#tx-dfw")})
-    w.set_candidates(["#tx-dfw", "$priv", "*", "", "tx-fw", "#tx-fw"]
+    w.set_enabled({"#co-den": region_key("#co-den")})
+    w.set_candidates(["#co-den", "$priv", "*", "", "co-fc", "#co-fc"]
                      + ["#r%d" % i for i in range(100)])
-    assert "#tx-dfw" not in w.candidates and "#tx-fw" in w.candidates
+    assert "#co-den" not in w.candidates and "#co-fc" in w.candidates
     assert len(w.candidates) == rw.MAX_CANDIDATES
     assert "#r0" in w.candidates and "#r99" not in w.candidates
 
 
 def test_ticking_a_candidate_moves_it_to_enabled_and_back():
     w = RegionWatch(Store(":memory:"))
-    w.set_candidates(["#tx-fw"])
-    w.set_enabled({"#tx-fw": region_key("#tx-fw")})
-    assert "#tx-fw" not in w.candidates
+    w.set_candidates(["#co-fc"])
+    w.set_enabled({"#co-fc": region_key("#co-fc")})
+    assert "#co-fc" not in w.candidates
     w.set_enabled({})
-    assert "#tx-fw" in w.candidates
+    assert "#co-fc" in w.candidates
 
 
 # -------------------------------------------------------------- verification
@@ -135,20 +135,20 @@ def test_noise_never_verifies_a_region():
 
 def test_a_real_region_verifies_among_the_noise():
     w = RegionWatch(Store(":memory:"))
-    w.set_candidates(["#tx-fw"])
+    w.set_candidates(["#co-fc"])
     for i in range(5):
-        w.observe(hdr("bob: %d" % i, region="#tx-fw"), ts=NOW)
+        w.observe(hdr("bob: %d" % i, region="#co-fc"), ts=NOW)
     (row,) = w.summary(now=NOW)["heard"]
-    assert row["name"] == "#tx-fw" and row["packets"] == 5 and row["verified"]
+    assert row["name"] == "#co-fc" and row["packets"] == 5 and row["verified"]
 
 
 def test_only_the_last_week_counts_but_last_heard_is_kept():
     w = RegionWatch(Store(":memory:"))
-    w.set_candidates(["#tx-fw"])
+    w.set_candidates(["#co-fc"])
     for i in range(5):
-        w.observe(hdr("bob: %d" % i, region="#tx-fw"), ts=NOW - 10 * DAY)
+        w.observe(hdr("bob: %d" % i, region="#co-fc"), ts=NOW - 10 * DAY)
     (row,) = w.summary(now=NOW)["heard"]
-    assert row == {"name": "#tx-fw", "packets": 0, "last_heard": NOW - 10 * DAY,
+    assert row == {"name": "#co-fc", "packets": 0, "last_heard": NOW - 10 * DAY,
                    "verified": False}
 
 
@@ -180,9 +180,9 @@ def test_counts_are_written_in_batches():
             super().add_region_counts(rows)
 
     w = RegionWatch(CountingStore(":memory:"))
-    w.set_candidates(["#tx-fw"])
+    w.set_candidates(["#co-fc"])
     for i in range(20):
-        w.observe(hdr("bob: %d" % i, region="#tx-fw"), ts=NOW)
+        w.observe(hdr("bob: %d" % i, region="#co-fc"), ts=NOW)
     assert CountingStore.batches == 0
     (row,) = w.summary(now=NOW)["heard"]
     assert row["packets"] == 20 and CountingStore.batches == 1
@@ -199,9 +199,9 @@ def test_a_failed_flush_keeps_the_counts():
             super().add_region_counts(rows)
 
     w = RegionWatch(FlakyStore(":memory:"))
-    w.set_candidates(["#tx-fw"])
+    w.set_candidates(["#co-fc"])
     for i in range(3):
-        w.observe(hdr("bob: %d" % i, region="#tx-fw"), ts=NOW)
+        w.observe(hdr("bob: %d" % i, region="#co-fc"), ts=NOW)
     with pytest.raises(OSError):
         w.flush()
     (row,) = w.summary(now=NOW)["heard"]
@@ -214,8 +214,8 @@ def test_summary_survives_a_failed_flush():
             raise OSError("disk full")
 
     w = RegionWatch(BrokenStore(":memory:"))
-    w.set_candidates(["#tx-fw"])
-    w.observe(hdr(region="#tx-fw"), ts=NOW)
+    w.set_candidates(["#co-fc"])
+    w.observe(hdr(region="#co-fc"), ts=NOW)
     assert w.summary(now=NOW)["heard"] == []          # nothing stored yet, no exception
     assert w._pending                                  # kept for the next try
 

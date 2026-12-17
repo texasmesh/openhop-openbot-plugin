@@ -17,8 +17,8 @@ from openhop_openbot.services.shortener import (
 )
 from openhop_openbot.store import Store
 
-PKT = "956db1890eba6b1d"
-LONG = "https://cs.example/#/map?packet=956DB1890EBA6B1D&hops=90e2,fe27"
+PKT = "5eed1234abcd0f0f"
+LONG = "https://cs.example/#/map?packet=5EED1234ABCD0F0F&hops=3c4d,b7a1"
 
 
 class FakeGet:
@@ -257,7 +257,7 @@ def ctx(**kw):
     lookups = LookupGet()
     base = {"store": Store(":memory:"), "corescope": CoreScope("https://cs.example/", get=lookups),
             "shortener": FakeShortener(), "packet_hash": PKT, "sender": "bob", "hops_n": 2,
-            "hops": ["90e2", "fe27"], "hash_size": 2, "self_pos": (32.8, -97.2),
+            "hops": ["3c4d", "b7a1"], "hash_size": 2, "self_pos": (39.8, -105.2),
             "units": "imperial", "extra": []}
     base.update(kw)
     return base, lookups
@@ -265,14 +265,14 @@ def ctx(**kw):
 
 def test_path_shows_hashes_and_a_short_corescope_link():
     c, lookups = ctx()
-    assert fn_path(c, None) == "@[bob] [2h] 90e2,fe27 https://v.gd/AbC123"
+    assert fn_path(c, None) == "@[bob] [2h] 3c4d,b7a1 https://v.gd/AbC123"
     assert c["shortener"].calls == [LONG]
     assert not lookups.calls                                   # no hop-name lookup any more
 
 
 def test_path_uses_the_long_link_when_shortening_fails_and_it_fits():
     c, _ = ctx(shortener=FakeShortener(fail=True))
-    assert fn_path(c, None) == "@[bob] [2h] 90e2,fe27 " + LONG
+    assert fn_path(c, None) == "@[bob] [2h] 3c4d,b7a1 " + LONG
 
 
 def test_path_drops_the_link_when_shortening_fails_and_it_does_not_fit():
@@ -286,22 +286,22 @@ def test_path_drops_the_link_when_shortening_fails_and_it_does_not_fit():
 def test_path_without_packet_hash_or_corescope_is_hashes_only():
     for kw in ({"packet_hash": None}, {"corescope": None}):
         c, _ = ctx(**kw)
-        assert fn_path(c, None) == "@[bob] [2h] 90e2,fe27"
+        assert fn_path(c, None) == "@[bob] [2h] 3c4d,b7a1"
         assert not c["shortener"].calls
 
 
 def test_long_chain_keeps_both_ends_and_the_link_within_one_frame():
     hops = ["%04x" % (0xa000 + i) for i in range(40)]
-    c, _ = ctx(hops=hops, hops_n=40, sender="Roger \U0001f5a5️ - cmch.cc")
+    c, _ = ctx(hops=hops, hops_n=40, sender="Roger \U0001f5a5️ - node.ex")
     out = fn_path(c, None)
     assert len(out.encode()) <= 160
     assert out.endswith(" https://v.gd/AbC123")
-    assert out.startswith("@[Roger \U0001f5a5️ - cmch.cc] [40h] a000,")
+    assert out.startswith("@[Roger \U0001f5a5️ - node.ex] [40h] a000,")
     assert ",a027 https://v.gd/" in out and "…" in out
 
 
 def test_link_carries_uppercase_packet_hash_and_lowercase_hops():
-    c, _ = ctx(hops=["90E2", "FE27"])
+    c, _ = ctx(hops=["3C4D", "B7A1"])
     fn_path(c, None)
     assert c["shortener"].calls == [LONG]
 
@@ -316,7 +316,7 @@ def test_direct_and_unmatched_replies_are_unchanged():
 
 def test_no_shortener_selected_uses_the_long_link_when_it_fits(caplog):
     c, _ = ctx(shortener=None)
-    assert fn_path(c, None) == "@[bob] [2h] 90e2,fe27 " + LONG
+    assert fn_path(c, None) == "@[bob] [2h] 3c4d,b7a1 " + LONG
     assert "failed" not in caplog.text
 
 

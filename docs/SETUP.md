@@ -171,7 +171,7 @@ Open the plugin's page on the Plugins screen. Set:
 |---|---|
 | Companion host/port | Set by **Connect** (step 2), or by hand. |
 | Node name | Renames the radio. If set and different from the companion's current name, the bot renames the companion when it connects and whenever you change it. openHop saves the new name into the companion's `node_name` in `config.yaml`, so it survives restarts. Empty leaves the radio's name alone. Max 31 bytes (UTF-8); a longer name is reported as a config problem and not applied. Other nodes see it after the next advert (see [Advertising](#advertising)). |
-| Latitude, longitude | Position is used for `!path` distances. If left empty, the bot uses a position advertised on the companion. `!wx` does not use it: users ask for a place (`!wx 76131`, `!wx Karlsruhe`). |
+| Latitude, longitude | Position is used for `!path` distances. If left empty, the bot uses a position advertised on the companion. `!wx` does not use it: users ask for a place (`!wx 80538`, `!wx Karlsruhe`). |
 | Timezone, units | `America/Chicago` and `imperial` by default. `metric` gives km. |
 | Path hash bytes | `2` by default. Applied to the radio on every connect. |
 | Channels | Slots the bot joins. `#name` channels need no secret; others need `secret` in hex. |
@@ -270,7 +270,7 @@ Other rules:
 ## Regions
 
 MeshCore regions are transport-code scopes: a flood packet carries a code
-derived from a region name such as `#tx-dfw`. These are the same names your
+derived from a region name such as `#co-den`. These are the same names your
 repeater's regions use.
 
 List the regions you care about in the top-level `regions`. The bot checks each
@@ -292,7 +292,7 @@ unscoped floods. Rules once a region list is non-empty:
 - `direct` always matches.
 
 With `limits.reply_in_request_region` on (default), the reply goes out in the
-region the request used: a `#tx-dfw` question gets a `#tx-dfw` answer, and an
+region the request used: a `#co-den` question gets a `#co-den` answer, and an
 unscoped one gets an unscoped answer. DMs are not region-scoped. Announcements
 take an explicit `region`: empty for the companion's default scope,
 `*` for unscoped, or `#name`.
@@ -334,7 +334,7 @@ fetched, while CoreScope or its region list (`corescope.regions`) is off.
 ## `!path`
 
 ```
-@[bob] [3h] 03b9,4216,d924 https://v.gd/AbC123
+@[bob] [3h] 1a2b,6e7f,c8d9 https://v.gd/AbC123
 ```
 
 `[3h]` is the hop count, followed by the hop hashes in travel order (the
@@ -412,7 +412,7 @@ enabled command uses `{help}`. `!version` answers with just the version
 `!region` tells you how your message arrived, as the bot heard it:
 
 ```
-@[bob] heard with region #tx-dfw: only repeaters that carry it pass it on
+@[bob] heard with region #co-den: only repeaters that carry it pass it on
 @[bob] heard with no region: every repeater passes it on, across the whole mesh. Set a region in your app to keep it local
 ```
 
@@ -777,7 +777,7 @@ The **Test a message** card on the Commands page shows the reply when you test w
 ```json
 "announcements": [
   {"id": "morning", "enabled": true, "channel": "#bot", "region": "",
-   "schedule": "0 8 * * *", "text": "Good morning, {date}. {forecast 76131}"}
+   "schedule": "0 8 * * *", "text": "Good morning, {date}. {forecast 80538}"}
 ]
 ```
 
@@ -793,18 +793,18 @@ a config problem. See
 ## Weather (`!wx`)
 
 `!wx <place>` answers for the place asked about, anywhere: a postal code
-(`!wx 76131`), a city (`!wx Karlsruhe`, `!wx Fort Worth, TX`) or coordinates
-(`!wx 32.9,-97.3`). The lookup is OpenStreetMap Nominatim and the forecast is
+(`!wx 80538`), a city (`!wx Karlsruhe`, `!wx Fort Collins, CO`) or coordinates
+(`!wx 39.9,-105.3`). The lookup is OpenStreetMap Nominatim and the forecast is
 Open-Meteo: current conditions plus three days, in the place's own time zone.
 
 ```
-Fort Worth, TX: 64F Cloudy, wind 3mph | Today 69/53F Cloudy 12% | Tue 74/58F Cloudy 19%
+Fort Collins, CO: 64F Cloudy, wind 3mph | Today 69/53F Cloudy 12% | Tue 74/58F Cloudy 19%
 ```
 
 | Setting | Default | Meaning |
 |---|---|---|
 | `weather.units` | `auto` | `auto` picks F/mph for the US (and the few other Fahrenheit countries) and C/km/h elsewhere, by the place asked about. Or force `imperial` / `metric`. |
-| `weather.default_country` | `us` | A bare postal code is ambiguous (76131 is Fort Worth and Karlsruhe). It is searched in this country first, then worldwide. Users can add a country: `!wx 76131 DE`. Empty = worldwide. |
+| `weather.default_country` | `us` | A bare postal code is ambiguous (80538 is Loveland, Colorado and Munich). It is searched in this country first, then worldwide. Users can add a country: `!wx 80538 DE`. Empty = worldwide. |
 | `weather.contact` | empty | Optional email or URL added to the User-Agent, as the Nominatim, Open-Meteo and weather.gov usage policies ask. Up to 100 characters, no line breaks. |
 
 Lookups are cached (places 30 days, forecasts 10 minutes) and Nominatim is
@@ -830,7 +830,7 @@ satellite, in one packet:
 ```
 !sat iss                  ISS for you: Wed 04:06 SSW>NE 35° 11m
 !sat so-50 Karlsruhe      SO-50 for Karlsruhe, DE: Tue 16:49 NW>SSE 71° 14m
-!sat 25544 32.9,-97.3     ISS (ZARYA) for 32.90,-97.30: Wed 04:06 SSW>NE 35° 11m
+!sat 25544 39.9,-105.3     ISS (ZARYA) for 39.90,-105.30: Wed 04:06 SSW>NE 35° 11m
 !sat 51850                GOES 18 is geostationary; from Hilltop: az 237° el 33°
 ```
 
@@ -913,7 +913,7 @@ instance (a MeshCore analyzer), tick **Use CoreScope** on the CoreScope page
 then links to the route on CoreScope's map:
 
 ```
-<base_url>/#/map?packet=956DB1890EBA6B1D&hops=03b9,4216,d924
+<base_url>/#/map?packet=5EED1234ABCD0F0F&hops=1a2b,6e7f,c8d9
 ```
 
 `packet` is the request's packet hash (the same one the firmware and
@@ -974,7 +974,7 @@ the shortener gets the packet page link.
 
 `{pathnames}` (names and distance, see [`!path`](#path)) also uses CoreScope
 when it is on: it asks which nodes match each hop hash
-(`GET /api/resolve-hops?hops=90e2,fe27`), sending only the hashes, and picks
+(`GET /api/resolve-hops?hops=3c4d,b7a1`), sending only the hashes, and picks
 among them by geography along the chain to this node, so a same-prefix
 repeater far away is not chosen just because CoreScope lists it first. If
 CoreScope is unreachable or slow (5 s), it answers from the local roster.
@@ -1183,9 +1183,9 @@ the configuration.
 | `!mpath` says `can't trace that copy: no packet hash` | The raw frame could not be matched to the message. Retry. |
 | `{pathnames}` shows only hashes or no distance | The roster is young: wait for adverts or turn on CoreScope. Distances need `node.latitude`/`longitude` and relays that advertise positions. |
 | `hop hashes unavailable for that copy` | The raw frame could not be matched to the message. Retry. |
-| `!wx` replies with usage | It needs a place: `!wx 76131`, `!wx Karlsruhe`, `!wx 32.9,-97.3`. |
-| `!wx <place>` says `couldn't find` | Nominatim had no match. Try `City, Country` (`Paris, FR`) or a postal code with a country (`76131 DE`). |
-| `!wx 76131` gives the wrong country | Set `weather.default_country`, or ask with the country: `!wx 76131 DE`. |
+| `!wx` replies with usage | It needs a place: `!wx 80538`, `!wx Karlsruhe`, `!wx 39.9,-105.3`. |
+| `!wx <place>` says `couldn't find` | Nominatim had no match. Try `City, Country` (`Paris, FR`) or a postal code with a country (`80538 DE`). |
+| `!wx 80538` gives the wrong country | Set `weather.default_country`, or ask with the country: `!wx 80538 DE`. |
 | Alerts are on but nothing is announced | The card needs a channel and at least one area. Also: the alert must match a ticked severity (or, if **Only these events** is set, be one of those events), it may have been active before you turned alerts on (those are never announced), another OpenBot may have announced it first (**Status** says "heard from"), or the hourly limit or airtime budget was reached. **Check now** shows what would be announced. |
 | **Find areas in my mesh** finds nothing | Nodes must have advertised a position in the last 30 days and be in the US. Add an area by code instead. |
 | Status says the last check failed | weather.gov could not be reached or answered badly. The bot tries again in 10 minutes and notifies you after three failures in a row. The repeater needs to reach `api.weather.gov`. |

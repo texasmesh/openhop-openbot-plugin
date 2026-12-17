@@ -142,14 +142,14 @@ def test_dst_day():
 
 @pytest.fixture
 def hub(tmp_path):
-    cfg = {"regions": ["#tx-dfw"], "node": {"latitude": 32.8, "longitude": -97.2},
+    cfg = {"regions": ["#co-den"], "node": {"latitude": 39.8, "longitude": -105.2},
            "limits": {"user_cooldown_s": 3600}}
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     h = Hub(tmp_path / "config.json", tmp_path)
     h.client = FakeClient()
     h.slots = {1: {"name": "#bot", "ok": True}}
     h.correlator.channel_hashes[1] = chan_hash("#bot")
-    h.node.update(name="openbot", self_pos=(32.8, -97.2))
+    h.node.update(name="openbot", self_pos=(39.8, -105.2))
     return h
 
 

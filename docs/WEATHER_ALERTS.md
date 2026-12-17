@@ -12,7 +12,7 @@ nothing is sent until a channel and at least one area are set.
 Each alert goes out as one short line that fits one packet, never in parts:
 
 ```
-WX: Flood Warning, Williamson, TX, until Tue 9:30 AM [A3F9]
+WX: Flood Warning, Broomfield, CO, until Tue 9:30 AM [A3F9]
 ```
 
 The text always starts with `WX: `, so it can't be taken for a command. The
@@ -33,7 +33,7 @@ code in brackets names the alert, and it is how other OpenBots recognise it.
    - Press **Find areas in my mesh** to get suggestions. Each shows its name,
      code and how many nodes are in it. The lookup runs in the background and
      the page shows its progress.
-   - Or type a code under **Add by code** (`TXC491` is a county, `TXZ192` a
+   - Or type a code under **Add by code** (`COC491` is a county, `COZ192` a
      forecast zone) and press **Add**. The bot looks the code up at
      weather.gov. The page links to alerts.weather.gov to find yours.
    - Tick the areas to announce, up to 30.
@@ -114,7 +114,7 @@ refreshes it first when that is older than 5 minutes. It works with
 announcements off, as long as areas are set.
 
 ```
-Extreme/Severe alerts as of 14:02: Flood Warning (Williamson, TX) til 9:30 AM; High Wind Warning (Travis, TX) til 6:00 PM
+Extreme/Severe alerts as of 14:02: Flood Warning (Broomfield, CO) til 9:30 AM; High Wind Warning (Gilpin, CO) til 6:00 PM
 no Extreme/Severe alerts in 3 areas as of 14:02
 alerts unavailable since 13:41
 ```

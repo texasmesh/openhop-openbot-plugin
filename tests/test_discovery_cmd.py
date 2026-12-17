@@ -73,33 +73,33 @@ def test_only_the_top_five_go_on_air():
 
 def test_anyone_can_add():
     eng, d = setup()
-    hear(d, "#houston", 2)
-    assert ask(eng, "!channel add #houston") == "#houston: listed, 2 heard"
-    assert ask(eng, "!channel add #houston") == "#houston: already listed"
+    hear(d, "#greeley", 2)
+    assert ask(eng, "!channel add #greeley") == "#greeley: listed, 2 heard"
+    assert ask(eng, "!channel add #greeley") == "#greeley: already listed"
     assert ask(eng, "!channel add #later") == "#later: not heard yet, will list it when I do"
-    assert ask(eng, "!channel add houston") == "houston: not a channel name"
-    assert d.take_new()[0][:3] == ("#houston", "onair", "bob")
+    assert ask(eng, "!channel add greeley") == "greeley: not a channel name"
+    assert d.take_new()[0][:3] == ("#greeley", "onair", "bob")
 
 
 def test_del_needs_an_admin_dm():
     eng, d = setup()
-    hear(d, "#houston")
-    d.suggest("#houston", "onair")
-    assert ask(eng, "!channel del #houston") == "admins only, by DM"
-    assert ask(eng, "!channel del #houston", dm="cd" * 32) == "admins only, by DM"
-    assert ask(eng, "!channel del #houston", dm=ADMIN) == "#houston: hidden"
-    assert "#houston" not in ask(eng, "!channel")
-    assert ask(eng, "!channel add #houston") == "#houston: already listed"
-    assert ask(eng, "!channel add #houston", dm=ADMIN) == "#houston: shown"
+    hear(d, "#greeley")
+    d.suggest("#greeley", "onair")
+    assert ask(eng, "!channel del #greeley") == "admins only, by DM"
+    assert ask(eng, "!channel del #greeley", dm="cd" * 32) == "admins only, by DM"
+    assert ask(eng, "!channel del #greeley", dm=ADMIN) == "#greeley: hidden"
+    assert "#greeley" not in ask(eng, "!channel")
+    assert ask(eng, "!channel add #greeley") == "#greeley: already listed"
+    assert ask(eng, "!channel add #greeley", dm=ADMIN) == "#greeley: shown"
     assert ask(eng, "!channel del #nope", dm=ADMIN) == "#nope: not listed"
 
 
 def test_dry_run_changes_nothing():
     eng, d = setup()
-    hear(d, "#houston")
-    r = Request(sender="bob", text="!channel add #houston", channel="#bot", channel_idx=1,
+    hear(d, "#greeley")
+    r = Request(sender="bob", text="!channel add #greeley", channel="#bot", channel_idx=1,
                 region="*")
-    assert eng.handle(r, dry_run=True).reply == "#houston: would list it, 1 heard"
+    assert eng.handle(r, dry_run=True).reply == "#greeley: would list it, 1 heard"
     assert d.listing()[0] == []
 
 
@@ -129,14 +129,14 @@ def test_corescope_channel_names():
     data = {"channels": [{"name": "#wardriving", "messageCount": 9,
                           "lastActivity": "2026-12-11T22:18:40Z"},
                          {"name": "Public"}, {"name": "#a b"},
-                         {"hash": "x"}, {"name": "#Houston", "messageCount": "x"}]}
+                         {"hash": "x"}, {"name": "#Greeley", "messageCount": "x"}]}
     get = Get(200, data)
     cs = CoreScope("https://cs.example", get=get)
-    assert cs.channel_names() == ["#wardriving", "#Houston"]
+    assert cs.channel_names() == ["#wardriving", "#Greeley"]
     assert get.url == "https://cs.example/api/channels"
     rows = cs.channels()
     assert rows[0] == {"name": "#wardriving", "count": 9, "last": 1797027520.0}
-    assert rows[1] == {"name": "#Houston", "count": 0, "last": None}
+    assert rows[1] == {"name": "#Greeley", "count": 0, "last": None}
 
 
 @pytest.mark.parametrize("status,data", [(200, {"channels": []}), (500, {}), (200, [])])

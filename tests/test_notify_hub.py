@@ -17,8 +17,8 @@ ADMIN = "ab" * 32
 def make_hub(tmp_path, events=("update", "ignored", "started", "problems"), **extra):
     cfg = {"channels": [{"idx": 1, "name": "#bot"}, {"idx": 2, "name": "#ops"}],
            "limits": {"user_cooldown_s": 0, "tx_max_per_min": 100, "max_packet_bytes": 255},
-           "notify": {"targets": [{"kind": "channel", "channel": "#ops", "region": "#tx-dfw"},
-                                  {"kind": "dm", "pubkey": ADMIN, "name": "zach"}],
+           "notify": {"targets": [{"kind": "channel", "channel": "#ops", "region": "#co-den"},
+                                  {"kind": "dm", "pubkey": ADMIN, "name": "zane"}],
                       "events": {e: True for e in events}, "max_per_hour": 20},
            **extra}
     (tmp_path / "config.json").write_text(json.dumps(cfg))
@@ -26,7 +26,7 @@ def make_hub(tmp_path, events=("update", "ignored", "started", "problems"), **ex
     h.client = FakeClient()
     h.slots = {1: {"name": "#bot", "ok": True}, 2: {"name": "#ops", "ok": True}}
     h.correlator.channel_hashes[1] = chan_hash("#bot")
-    h._contacts = {bytes.fromhex(ADMIN)[:6]: "zach"}
+    h._contacts = {bytes.fromhex(ADMIN)[:6]: "zane"}
     h.node.update(name="openbot")
     return h
 
@@ -45,7 +45,7 @@ def test_channel_and_dm_targets(tmp_path):
     h = make_hub(tmp_path)
     h.notify("started", "hello")
     ch, dm = notes(h)
-    assert ch.channel_idx == 2 and ch.scope == region_key("#tx-dfw") and ch.text == "hello"
+    assert ch.channel_idx == 2 and ch.scope == region_key("#co-den") and ch.text == "hello"
     assert dm.dm_prefix == bytes.fromhex(ADMIN)[:6] and dm.text == "hello"
 
 
@@ -54,7 +54,7 @@ def test_an_admin_who_is_not_a_contact_is_reported(tmp_path):
     h._contacts = {}
     out = h.notify("started", "hello")
     assert out["sent"] == 1 and "not a contact" in out["failed"][0]
-    assert any(a["kind"] == "error" and "zach" in a.get("detail", "") for a in h.activity)
+    assert any(a["kind"] == "error" and "zane" in a.get("detail", "") for a in h.activity)
 
 
 def test_started_is_sent_once_per_run(tmp_path):
@@ -188,10 +188,10 @@ async def test_test_action_and_runtime(tmp_path):
     h = make_hub(tmp_path, events=())
     res = await h.execute("notify_test", {})
     assert res["sent"] == 2 and len(notes(h)) == 2
-    h._contacts_list = [{"name": "zach", "pubkey": ADMIN}]
+    h._contacts_list = [{"name": "zane", "pubkey": ADMIN}]
     h._write_runtime()
     rt = json.loads((tmp_path / "runtime.json").read_text())
-    assert rt["contacts"] == [{"name": "zach", "pubkey": ADMIN}]
+    assert rt["contacts"] == [{"name": "zane", "pubkey": ADMIN}]
     assert rt["notify"]["sent"] == 1 and "update" in rt
 
 

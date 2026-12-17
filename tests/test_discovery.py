@@ -38,53 +38,53 @@ def names(d, now=NOW):
 
 
 def test_valid_names():
-    assert valid_name("#Houston") == "#Houston"
-    assert valid_name(" #lhtx-wx ") == "#lhtx-wx"
-    for bad in ("houston", "#", "#a b", "#" + "x" * 32, "#ü", "##x", "#a,b"):
+    assert valid_name("#Greeley") == "#Greeley"
+    assert valid_name(" #lkwd-wx ") == "#lkwd-wx"
+    for bad in ("greeley", "#", "#a b", "#" + "x" * 32, "#ü", "##x", "#a,b"):
         assert valid_name(bad) is None
 
 
 def test_tags_in_text():
-    assert tags("come to #lhtx-wx or #Houston, not #") == ["#lhtx-wx", "#Houston"]
+    assert tags("come to #lkwd-wx or #Greeley, not #") == ["#lkwd-wx", "#Greeley"]
     assert tags("email a#b") == []
 
 
 def test_a_packet_then_its_name():
     d = make()
-    hear(d, "#houston")
-    hear(d, "#houston")
+    hear(d, "#greeley")
+    hear(d, "#greeley")
     assert names(d) == []
     rows, private = d.listing(NOW)
     assert private == 1
-    status, name, n = d.suggest("#houston", "onair", by="bob", now=NOW)
-    assert (status, name, n) == ("listed", "#houston", 2)
+    status, name, n = d.suggest("#greeley", "onair", by="bob", now=NOW)
+    assert (status, name, n) == ("listed", "#greeley", 2)
     rows, private = d.listing(NOW)
-    assert rows[0]["name"] == "#houston" and rows[0]["day"] == 2 and private == 0
-    assert d.take_new() == [("#houston", "onair", "bob")]
+    assert rows[0]["name"] == "#greeley" and rows[0]["day"] == 2 and private == 0
+    assert d.take_new() == [("#greeley", "onair", "bob")]
     assert d.take_new() == []
 
 
 def test_a_name_then_its_packet():
     d = make()
-    assert d.suggest("#houston", "onair", by="bob", now=NOW)[0] == "pending"
-    hear(d, "#houston")
-    assert names(d) == ["#houston"]
-    assert d.take_new() == [("#houston", "onair", "bob")]
-    hear(d, "#houston")
+    assert d.suggest("#greeley", "onair", by="bob", now=NOW)[0] == "pending"
+    hear(d, "#greeley")
+    assert names(d) == ["#greeley"]
+    assert d.take_new() == [("#greeley", "onair", "bob")]
+    hear(d, "#greeley")
     assert d.listing(NOW)[0][0]["day"] == 2
 
 
 def test_the_name_is_tried_lowercased_too():
     d = make()
-    hear(d, "#houston")
-    assert d.suggest("#Houston", "onair", now=NOW)[:2] == ("listed", "#houston")
+    hear(d, "#greeley")
+    assert d.suggest("#Greeley", "onair", now=NOW)[:2] == ("listed", "#greeley")
 
 
 def test_builtin_and_region_names_are_candidates():
-    d = make(regions=["#tx-dfw"])
+    d = make(regions=["#co-den"])
     hear(d, "#test")
-    hear(d, "#tx-dfw")
-    assert set(names(d)) == {"#test", "#tx-dfw"}
+    hear(d, "#co-den")
+    assert set(names(d)) == {"#test", "#co-den"}
     assert "#test" in BUILTIN_NAMES
 
 
@@ -96,20 +96,20 @@ def test_operator_names():
 
 
 def test_a_hash_byte_collision_needs_the_right_key():
-    target = chan_hash("#houston")
+    target = chan_hash("#greeley")
     other = next("#c%d" % i for i in range(5000) if chan_hash("#c%d" % i) == target)
     d = make()
     d.suggest(other, "onair", now=NOW)
-    hear(d, "#houston")
+    hear(d, "#greeley")
     assert names(d) == []                       # same byte, wrong key
-    assert d.suggest("#houston", "onair", now=NOW)[0] == "listed"
+    assert d.suggest("#greeley", "onair", now=NOW)[0] == "listed"
     hear(d, other)
-    assert set(names(d)) == {"#houston", other}
+    assert set(names(d)) == {"#greeley", other}
 
 
 def test_each_packet_counts_once():
-    d = make(names=["#houston"])
-    payload = grp_payload("hi", "#houston")
+    d = make(names=["#greeley"])
+    payload = grp_payload("hi", "#greeley")
     for _ in range(3):
         d.heard("abcd", payload, NOW)               # relays of one packet
     assert d.listing(NOW)[0][0]["day"] == 1
@@ -129,40 +129,40 @@ def test_slot_channels_are_counted_and_listed():
 
 def test_hidden_channels_are_not_listed_or_announced():
     d = make()
-    hear(d, "#houston")
-    d.suggest("#houston", "onair", now=NOW)
-    assert d.hide("#houston") and names(d) == []
-    assert d.suggest("#houston", "onair", now=NOW)[0] == "already"
-    assert d.suggest("#houston", "onair", now=NOW, admin=True)[0] == "shown"
-    assert names(d) == ["#houston"]
+    hear(d, "#greeley")
+    d.suggest("#greeley", "onair", now=NOW)
+    assert d.hide("#greeley") and names(d) == []
+    assert d.suggest("#greeley", "onair", now=NOW)[0] == "already"
+    assert d.suggest("#greeley", "onair", now=NOW, admin=True)[0] == "shown"
+    assert names(d) == ["#greeley"]
     assert not d.hide("#nope")
 
 
 def test_hidden_before_notice_is_not_announced():
     d = make()
-    d.suggest("#houston", "onair", now=NOW)
-    hear(d, "#houston")
-    d.hide("#houston")
+    d.suggest("#greeley", "onair", now=NOW)
+    hear(d, "#greeley")
+    d.hide("#greeley")
     assert d.take_new() == []
 
 
 def test_dry_run_changes_nothing():
     d = make()
-    hear(d, "#houston")
-    assert d.suggest("#houston", "onair", now=NOW, dry=True)[0] == "listed"
+    hear(d, "#greeley")
+    assert d.suggest("#greeley", "onair", now=NOW, dry=True)[0] == "listed"
     assert names(d) == [] and d.take_new() == []
 
 
 def test_invalid_suggestion():
-    assert make().suggest("houston", "onair", now=NOW)[0] == "invalid"
+    assert make().suggest("greeley", "onair", now=NOW)[0] == "invalid"
 
 
 def test_samples_are_capped_per_hash():
     d = make()
     for i in range(MAX_SAMPLES_PER_HASH + 5):
-        hear(d, "#houston", text="m%d" % i)
+        hear(d, "#greeley", text="m%d" % i)
     assert d.summary(NOW)["samples"] == MAX_SAMPLES_PER_HASH
-    assert d.suggest("#houston", "onair", now=NOW)[2] == MAX_SAMPLES_PER_HASH
+    assert d.suggest("#greeley", "onair", now=NOW)[2] == MAX_SAMPLES_PER_HASH
 
 
 def test_listing_order_and_windows():
@@ -181,15 +181,15 @@ def test_state_survives_a_restart():
     store = Store(":memory:")
     d = Discovery(store)
     d.configure(enabled=True, names=[], regions=[])
-    hear(d, "#houston")
-    d.suggest("#houston", "onair", by="bob", now=NOW)
+    hear(d, "#greeley")
+    d.suggest("#greeley", "onair", by="bob", now=NOW)
     d.suggest("#later", "onair", now=NOW)
-    d.hide("#houston")
+    d.hide("#greeley")
     d2 = Discovery(store)
     d2.configure(enabled=True, names=[], regions=[])
-    assert d2.listing(NOW)[0] == [] and d2.hide("#houston") is True
-    d2.show("#houston")
-    assert names(d2) == ["#houston"]
+    assert d2.listing(NOW)[0] == [] and d2.hide("#greeley") is True
+    d2.show("#greeley")
+    assert names(d2) == ["#greeley"]
     hear(d2, "#later")
     assert "#later" in names(d2)
 
@@ -203,9 +203,9 @@ def test_chat_candidates_expire():
 
 
 def test_disabled_ignores_packets():
-    d = make(names=["#houston"])
-    d.configure(enabled=False, names=["#houston"], regions=[])
-    hear(d, "#houston")
+    d = make(names=["#greeley"])
+    d.configure(enabled=False, names=["#greeley"], regions=[])
+    hear(d, "#greeley")
     assert names(d) == []
 
 
@@ -229,11 +229,11 @@ def test_summary_includes_slots_and_hidden():
     d = make()
     d.set_known({"#bot": hashtag_secret("#bot")})
     hear(d, "#bot")
-    hear(d, "#houston")
-    d.suggest("#houston", "onair", now=NOW)
-    d.hide("#houston")
+    hear(d, "#greeley")
+    d.suggest("#greeley", "onair", now=NOW)
+    d.hide("#greeley")
     got = {(c["name"], c["source"], c["hidden"]) for c in d.summary(NOW)["channels"]}
-    assert got == {("#bot", "slot", False), ("#houston", "onair", True)}
+    assert got == {("#bot", "slot", False), ("#greeley", "onair", True)}
 
 
 def test_hiding_a_name_only_corescope_knows():

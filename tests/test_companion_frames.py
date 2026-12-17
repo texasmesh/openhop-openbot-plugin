@@ -28,13 +28,13 @@ def wire(payload: bytes) -> bytes:
     return b"\x3e" + struct.pack("<H", len(payload)) + payload
 
 
-def self_info(name=b"wirebot", key=KEY, lat=32.8, lon=-97.2, freq=910525, bw=250000,
+def self_info(name=b"wirebot", key=KEY, lat=39.8, lon=-105.2, freq=910525, bw=250000,
               sf=11, cr=5) -> bytes:
     return (bytes([5, 1, 22, 22]) + key + struct.pack("<ii", round(lat * 1e6), round(lon * 1e6))
             + bytes(4) + struct.pack("<II", freq, bw) + bytes([sf, cr]) + name)
 
 
-def contact(name=b"RptNorth", key=KEY, ctype=2, last_advert=TS, lat=33.0, lon=-97.5) -> bytes:
+def contact(name=b"RptNorth", key=KEY, ctype=2, last_advert=TS, lat=40.0, lon=-105.5) -> bytes:
     body = (key + bytes([ctype, 0, 0]) + bytes(64) + name.ljust(32, b"\x00")
             + struct.pack("<Iii", last_advert, round(lat * 1e6), round(lon * 1e6))
             + struct.pack("<I", TS + 5))
@@ -92,7 +92,7 @@ def test_utf8_truncate_keeps_short_text_whole():
 def test_self_info_layout():
     info = parse_self_info(self_info(name=b"wirebot\x00\x00junk"))
     assert info.public_key == KEY and info.name == "wirebot"
-    assert info.latitude == pytest.approx(32.8) and info.longitude == pytest.approx(-97.2)
+    assert info.latitude == pytest.approx(39.8) and info.longitude == pytest.approx(-105.2)
     assert (info.radio_freq_khz, info.radio_bw_hz, info.radio_sf, info.radio_cr) == \
         (910525, 250000, 11, 5)
 
@@ -160,7 +160,7 @@ def test_contact_layout():
     c = CompanionClient("127.0.0.1", 0)._parse_contact(contact())
     assert c.public_key == KEY and c.name == "RptNorth" and c.type == 2
     assert c.last_advert == TS
-    assert c.latitude == pytest.approx(33.0) and c.longitude == pytest.approx(-97.5)
+    assert c.latitude == pytest.approx(40.0) and c.longitude == pytest.approx(-105.5)
 
 
 def test_contact_name_fills_the_field():

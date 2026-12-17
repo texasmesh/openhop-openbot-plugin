@@ -20,7 +20,7 @@ from openhop_openbot.services.shortener import (
     make_shortener,
 )
 
-LONG = "https://cs.example/#/map?packet=AB12&hops=90e2,fe27"
+LONG = "https://cs.example/#/map?packet=AB12&hops=3c4d,b7a1"
 
 
 class FakeGet:
@@ -72,7 +72,7 @@ def test_only_the_long_url_is_sent():
     Shortener("v.gd", get=get).shorten(LONG)
     url = get.calls[0][0]
     assert url == "https://v.gd/create.php?format=simple&url=" + \
-        "https%3A%2F%2Fcs.example%2F%23%2Fmap%3Fpacket%3DAB12%26hops%3D90e2%2Cfe27"
+        "https%3A%2F%2Fcs.example%2F%23%2Fmap%3Fpacket%3DAB12%26hops%3D3c4d%2Cb7a1"
 
 
 def test_a_custom_key_with_reserved_characters_is_encoded():

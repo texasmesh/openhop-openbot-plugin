@@ -13,8 +13,9 @@ def hit(lat, lon, cc, city, iso=None, **addr):
     return [{"lat": str(lat), "lon": str(lon), "name": city, "address": a}]
 
 
-FORT_WORTH = hit(32.88, -97.35, "us", "Fort Worth", "US-TX")
+FORT_COLLINS = hit(39.88, -105.35, "us", "Fort Collins", "US-CO")
 KARLSRUHE = hit(49.01, 8.40, "de", "Karlsruhe", "DE-BW")
+MUNICH = hit(48.14, 11.58, "de", "Munich", "DE-BY")
 
 
 class FakeNominatim:
@@ -36,11 +37,11 @@ class FakeNominatim:
 
 def geo(**kw):
     table = {
-        (("postalcode", "76131"), ("countrycodes", "us")): FORT_WORTH,
-        (("postalcode", "76131"),): KARLSRUHE,
+        (("postalcode", "80538"), ("countrycodes", "us")): FORT_COLLINS,
+        (("postalcode", "80538"),): MUNICH,
         (("q", "Karlsruhe"),): KARLSRUHE,
-        (("q", "76131 DE"),): KARLSRUHE,
-        (("q", "Fort Worth, TX"),): FORT_WORTH,
+        (("q", "80538 DE"),): MUNICH,
+        (("q", "Fort Collins, CO"),): FORT_COLLINS,
     }
     fake = FakeNominatim(table)
     return Geocoder("t", fetch=fake, **kw), fake
@@ -48,30 +49,30 @@ def geo(**kw):
 
 def test_postal_code_prefers_default_country():
     g, fake = geo(default_country="US")
-    p = g.lookup("76131")
-    assert p.label == "Fort Worth, TX" and p.country == "us"
+    p = g.lookup("80538")
+    assert p.label == "Fort Collins, CO" and p.country == "us"
     assert fake.calls[0][1]["countrycodes"] == "us"
-    assert g.lookup("76131-4321") == p                  # ZIP+4, same cached search
+    assert g.lookup("80538-4321") == p                  # ZIP+4, same cached search
 
 
 def test_postal_code_worldwide_without_default_or_on_miss():
     g, _ = geo()
-    assert g.lookup("76131").label == "Karlsruhe, DE"
-    g, fake = geo(default_country="fr")                 # no 76131 in France here
-    assert g.lookup("76131").label == "Karlsruhe, DE"
+    assert g.lookup("80538").label == "Munich, DE"
+    g, fake = geo(default_country="fr")                 # no 80538 in France here
+    assert g.lookup("80538").label == "Munich, DE"
     assert [c[1].get("countrycodes") for c in fake.calls] == ["fr", None]
 
 
 def test_free_text_and_country_hint():
     g, _ = geo(default_country="us")
     assert g.lookup("Karlsruhe").label == "Karlsruhe, DE"
-    assert g.lookup("76131 DE").label == "Karlsruhe, DE"
-    assert g.lookup("Fort  Worth,   TX").label == "Fort Worth, TX"
+    assert g.lookup("80538 DE").label == "Munich, DE"
+    assert g.lookup("Fort  Collins,   CO").label == "Fort Collins, CO"
 
 
 def test_latlon_passthrough_needs_no_network():
     g, fake = geo()
-    assert g.lookup("32.9, -97.3") == Place(32.9, -97.3, "32.90,-97.30")
+    assert g.lookup("39.9, -105.3") == Place(39.9, -105.3, "39.90,-105.30")
     assert g.lookup("95, 10") is None
     assert not fake.calls
 
@@ -112,12 +113,12 @@ def test_forecast_text_format_and_units_in_request():
         return OM
 
     om = OpenMeteo(fetch=fetch)
-    out = om.forecast_text(32.88, -97.35, units="imperial")
+    out = om.forecast_text(39.88, -105.35, units="imperial")
     assert out == ("64F Cloudy, wind 3mph | Today 69/53F Lt rain 40% | Tue 74/58F Clear"
                    " | Wed 80/55F T-storms 80%")
     q = parse_qs(urlparse(urls[0]).query)
     assert q["temperature_unit"] == ["fahrenheit"] and q["timezone"] == ["auto"]
-    om.forecast_text(32.88, -97.35, units="imperial")
+    om.forecast_text(39.88, -105.35, units="imperial")
     assert len(urls) == 1                               # cached
     assert "C " in OpenMeteo(fetch=fetch).forecast_text(1, 2, units="metric")
 
@@ -154,7 +155,7 @@ def ctx(args, **kw):
 
 
 def test_wx_answers_for_the_requested_place():
-    assert fn_forecast(ctx("76131"), None).startswith("Fort Worth, TX: 64F Cloudy")
+    assert fn_forecast(ctx("80538"), None).startswith("Fort Collins, CO: 64F Cloudy")
     out = fn_forecast(ctx("Karlsruhe"), None)
     assert out.startswith("Karlsruhe, DE: ") and len(out.encode()) <= 160
 

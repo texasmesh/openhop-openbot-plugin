@@ -154,12 +154,12 @@ def test_no_location_anywhere():
 
 
 def test_node_position_and_name():
-    out = sat("iss", self_pos=(32.9, -97.3), gateway="Hilltop")
-    assert out == "ISS for Hilltop: Tue 19:03 NW>SE 57° 11m"       # the next pass only
+    out = sat("iss", self_pos=(39.9, -105.3), gateway="Hilltop")
+    assert out == "ISS for Hilltop: Tue 19:01 WNW>SE 52° 11m"       # the next pass only
 
 
 def test_sender_advert_beats_node():
-    c, store = ctx(self_pos=(32.9, -97.3))
+    c, store = ctx(self_pos=(39.9, -105.3))
     store.upsert_node(KEY, name="bob", lat=49.0, lon=8.4, heard=START - 60, advert=True)
     out = BUILTINS["satpass"](c, "iss")
     assert out.startswith("ISS for you: Wed 04:00 ")
@@ -174,7 +174,7 @@ def test_dm_sender_found_by_key():
 
 def test_place_beats_sender():
     geo = FakeGeo(KA)
-    c, store = ctx(geo=geo, self_pos=(32.9, -97.3))
+    c, store = ctx(geo=geo, self_pos=(39.9, -105.3))
     store.upsert_node(KEY, name="bob", lat=-33.9, lon=151.2, advert=True)
     out = BUILTINS["satpass"](c, "SO-50 Karlsruhe")
     assert geo.asked == ["Karlsruhe"]
@@ -191,11 +191,11 @@ def test_two_word_short_name():
 
 
 def test_norad_number_uses_object_name():
-    assert sat("25544", self_pos=(32.9, -97.3)).startswith("ISS (ZARYA) for openbot: ")
+    assert sat("25544", self_pos=(39.9, -105.3)).startswith("ISS (ZARYA) for openbot: ")
 
 
 def test_sysop_alias():
-    c, _ = ctx(self_pos=(32.9, -97.3))
+    c, _ = ctx(self_pos=(39.9, -105.3))
     c["cfg"] = dict(c["cfg"], satellites={"aliases": {"club": 25544}, "hours": 48,
                                           "min_elevation_deg": 10})
     assert BUILTINS["satpass"](c, "Club").startswith("CLUB for openbot: ")
@@ -214,7 +214,7 @@ def test_catalog_errors():
 
 
 def test_geo():
-    out = sat("51850", self_pos=(32.9, -97.3), cat=FakeCatalog(GOES))
+    out = sat("51850", self_pos=(39.9, -105.3), cat=FakeCatalog(GOES))
     assert out.startswith("GOES 18 is geostationary; from openbot: az ")
 
 
@@ -228,7 +228,7 @@ def test_documented():
 
 
 def test_sat_reply_helper():
-    c, _ = ctx(self_pos=(32.9, -97.3))
+    c, _ = ctx(self_pos=(39.9, -105.3))
     assert sat_reply(c, "iss").startswith("ISS for openbot: ")
 
 
@@ -236,7 +236,7 @@ def test_through_the_engine(monkeypatch):
     cmds = [c for c in defaults()["commands"]]
     for c in cmds:
         c["enabled"] = c["id"] == "sat"
-    eng, _ = make({"commands": cmds}, self_pos=(32.9, -97.3))
+    eng, _ = make({"commands": cmds}, self_pos=(39.9, -105.3))
     eng.satellites = FakeCatalog(ISS)
     monkeypatch.setattr(S.time, "time", lambda: START)
     res = eng.handle(req("!sat iss"))
@@ -255,7 +255,7 @@ def hub(tmp_path):
     (tmp_path / "config.json").write_text(json.dumps({"node": {"timezone": "UTC"}}))
     h = Hub(tmp_path / "config.json", tmp_path)
     h.client = FakeClient()
-    h.node.update(name="openbot", self_pos=(32.9, -97.3))
+    h.node.update(name="openbot", self_pos=(39.9, -105.3))
     return h
 
 
@@ -283,7 +283,7 @@ async def test_sat_test_answers_for_the_node(hub, monkeypatch):
     hub.engine.satellites = FakeCatalog(ISS)
     monkeypatch.setattr(S.time, "time", lambda: START)
     out = await hub.execute("sat_test", {"text": "iss"})
-    assert out["reply"].startswith("ISS for openbot: Tue 19:03 ")
+    assert out["reply"].startswith("ISS for openbot: Tue 19:01 ")
     assert out["bytes"] == len(out["reply"].encode())
     assert hub.client.sent == [] and len(hub.tx) == 0
 
@@ -306,19 +306,19 @@ def test_configured_position_beats_radio_and_needs_no_connect():
     c, _ = ctx(self_pos=None)
     c["cfg"] = dict(c["cfg"], node=dict(c["cfg"]["node"], latitude=49.0, longitude=8.4))
     assert BUILTINS["satpass"](c, "iss").startswith("ISS for openbot: Wed 04:00 ")
-    c["self_pos"] = (32.9, -97.3)
+    c["self_pos"] = (39.9, -105.3)
     assert BUILTINS["satpass"](c, "iss").startswith("ISS for openbot: Wed 04:00 ")
 
 
 def test_ambiguous_channel_sender_name_falls_back_to_node():
-    c, store = ctx(self_pos=(32.9, -97.3))
+    c, store = ctx(self_pos=(39.9, -105.3))
     store.upsert_node(KEY, name="bob", lat=49.0, lon=8.4, advert=True)
     store.upsert_node("ff" * 32, name="BOB", lat=-33.9, lon=151.2, advert=True)
     assert BUILTINS["satpass"](c, "iss").startswith("ISS for openbot: ")
 
 
 def test_long_node_name_never_cuts_the_time():
-    c, _ = ctx(self_pos=(32.9, -97.3), gateway="KC1ABC Fort Worth Gateway", part_bytes=44)
+    c, _ = ctx(self_pos=(39.9, -105.3), gateway="N0CALL Estes Park Gateway", part_bytes=44)
     assert BUILTINS["satpass"](c, "so-50") .startswith("SO-50: ")
     c["part_bytes"] = 30
     out = BUILTINS["satpass"](c, "25544")

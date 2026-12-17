@@ -214,9 +214,9 @@ def _hdr(text, **kw):
 
 
 def test_frame_scope_keeps_unlisted_regions_scoped():
-    keys = {"#tx-dfw": region_key("#tx-dfw")}
+    keys = {"#co-den": region_key("#co-den")}
     assert frame_scope(_hdr("bob: hi"), keys) == "*"
-    assert frame_scope(_hdr("bob: hi", region="#tx-dfw"), keys) == "#tx-dfw"
+    assert frame_scope(_hdr("bob: hi", region="#co-den"), keys) == "#co-den"
     assert frame_scope(_hdr("bob: hi", region="#elsewhere"), keys) == SCOPE_OTHER
     assert frame_scope(_hdr("bob: hi", route=2), keys) == "direct"
     assert frame_scope(None, keys) == "?"
@@ -234,7 +234,7 @@ def test_group_text_plain_needs_the_right_key():
 def test_traffic_summary_splits_by_scope_and_ignores_unknown_in_the_share():
     window = {"from": 7200.0 + 1800, "to": 7200.0 + 4 * 3600, "label": "w", "bucket": "hour"}
     rows = [{"ts": 7200, "channel": "#bot", "scope": "*", "count": 3},      # straddles start
-            {"ts": 10800, "channel": "#bot", "scope": "#tx-dfw", "count": 1},
+            {"ts": 10800, "channel": "#bot", "scope": "#co-den", "count": 1},
             {"ts": 10800, "channel": "Public", "scope": "other", "count": 2},
             {"ts": 14400, "channel": "#bot", "scope": "?", "count": 5},
             {"ts": 3600, "channel": "#bot", "scope": "*", "count": 9}]      # before the window
@@ -245,7 +245,7 @@ def test_traffic_summary_splits_by_scope_and_ignores_unknown_in_the_share():
     assert t["unscoped_pct"] == 50.0 and t["nudges"] == 1
     bot = next(c for c in out["channels"] if c["name"] == "#bot")
     assert bot["unscoped_pct"] == 75.0 and bot["nudges"] == 1
-    assert {r["name"] for r in out["regions"]} == {"#tx-dfw", "other regions"}
+    assert {r["name"] for r in out["regions"]} == {"#co-den", "other regions"}
     assert sum(b["counts"]["unscoped"] for b in out["series"]) == 3
 
 
@@ -260,10 +260,10 @@ def test_traffic_share_is_none_without_known_scopes():
 
 @pytest.fixture
 def hub(tmp_path):
-    cfg = {"regions": ["#tx-dfw"],
+    cfg = {"regions": ["#co-den"],
            "limits": {"user_cooldown_s": 0, "max_packet_bytes": 255},
            "nudges": [{"channel": "#bot", "per_sender": 1, "per_channel": 2, "window_h": 1,
-                       "region": "#tx-dfw"}]}
+                       "region": "#co-den"}]}
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     h = Hub(tmp_path / "config.json", tmp_path)
     h.client = FakeClient()
@@ -299,13 +299,13 @@ async def test_nudge_goes_to_a_verified_unscoped_sender_in_the_rule_region(hub):
     await say(hub, "bob: hello all")
     [job] = nudges(hub)
     assert job.text.startswith("@[bob] your message had no region")
-    assert job.channel_idx == 1 and job.scope == region_key("#tx-dfw")
+    assert job.channel_idx == 1 and job.scope == region_key("#co-den")
     assert hub.activity[-1]["kind"] == "nudge"
 
 
 async def test_no_nudge_without_proof_of_an_unscoped_flood(hub):
     await say(hub, "amy: hi", real=False)                  # ciphertext does not decrypt
-    await say(hub, "cy: hi", region="#tx-dfw")             # scoped
+    await say(hub, "cy: hi", region="#co-den")             # scoped
     await say(hub, "di: hi", region="#elsewhere")          # scoped, to a region we don't list
     await say(hub, "ed: hi", frame=False)                  # no frame matched
     await say(hub, "fi: hi", route=2)                      # direct
@@ -405,13 +405,13 @@ async def test_dry_run_previews_the_nudge(hub):
                                      "region": "*"})
     assert res["matched"] is None and res["nudge"].startswith("@[eve] your message")
     res = await hub.execute("test", {"text": "hello", "channel": "#bot", "sender": "eve",
-                                     "region": "#tx-dfw"})
+                                     "region": "#co-den"})
     assert "nudge" not in res
 
 
 async def test_usage_reports_traffic_by_scope(hub):
     await say(hub, "bob: one")
-    await say(hub, "amy: two", region="#tx-dfw")
+    await say(hub, "amy: two", region="#co-den")
     await say(hub, "cy: three", region="#elsewhere")
     await say(hub, "di: four", frame=False)
     t = (await hub.execute("usage", {"range": "24h"}))["traffic"]
@@ -438,8 +438,8 @@ async def test_ban_test_and_unban_actions(hub):
 async def test_auto_ban_is_logged_in_activity(hub):
     hub.engine.cfg["limits"].update(user_max_requests=1, user_window_s=600)
     hub.engine.cfg["auto_ban"] = {"enabled": True, "strikes": 1, "window_s": 600, "ban_h": 2}
-    await say(hub, "bob: !ping", region="#tx-dfw")
-    await say(hub, "bob: !stats", region="#tx-dfw")
+    await say(hub, "bob: !ping", region="#co-den")
+    await say(hub, "bob: !stats", region="#co-den")
     bans = [a for a in hub.activity if a["kind"] == "ban"]
     assert len(bans) == 1 and bans[0]["sender"] == "bob"
     assert "banned automatically" in bans[0]["detail"]

@@ -40,36 +40,36 @@ def test_channel_accepts_a_name():
     assert a["channel"] == "#alerts" and not [p for p in problems if "alerts.channel" in p]
 
 
-@pytest.mark.parametrize("bad", ["*", "tx-dfw", 5])
+@pytest.mark.parametrize("bad", ["*", "co-den", 5])
 def test_region_rejected(bad):
     a, problems = alerts(region=bad)
     assert a["region"] == "" and any("region" in p for p in problems)
 
 
 def test_region_accepted():
-    assert alerts(region="#tx-dfw")[0]["region"] == "#tx-dfw"
+    assert alerts(region="#co-den")[0]["region"] == "#co-den"
 
 
 def test_zones_normalised():
     a, _ = alerts(zones=[
-        {"code": "txc113", "name": "  Dallas   <b>County</b>, TX  "},
-        {"code": "TXC113", "name": "again"},                     # duplicate
-        "TXZ104",                                                # bare string
-        {"code": "TXZ105", "name": ""},
-        {"code": "TXZ106", "name": "!!!"},
+        {"code": "coc113", "name": "  Denver   <b>County</b>, CO  "},
+        {"code": "COC113", "name": "again"},                     # duplicate
+        "COZ104",                                                # bare string
+        {"code": "COZ105", "name": ""},
+        {"code": "COZ106", "name": "!!!"},
         {"code": "BAD1"}, {"code": "TXX123"}, 7,
     ])
     assert a["zones"] == [
-        {"code": "TXC113", "name": "Dallas b County /b , TX"},   # removed -> a space
-        {"code": "TXZ104", "name": "TXZ104"},
-        {"code": "TXZ105", "name": "TXZ105"},
-        {"code": "TXZ106", "name": "TXZ106"},
+        {"code": "COC113", "name": "Denver b County /b , CO"},   # removed -> a space
+        {"code": "COZ104", "name": "COZ104"},
+        {"code": "COZ105", "name": "COZ105"},
+        {"code": "COZ106", "name": "COZ106"},
     ]
 
 
 def test_zone_name_nfkc_and_cut():
-    a, _ = alerts(zones=[{"code": "TXC001", "name": "ＡＢ " + "x" * 100},
-                         {"code": "TXC002", "name": "a\nb\tc_d"}])
+    a, _ = alerts(zones=[{"code": "COC001", "name": "ＡＢ " + "x" * 100},
+                         {"code": "COC002", "name": "a\nb\tc_d"}])
     assert a["zones"][0]["name"].startswith("AB x") and len(a["zones"][0]["name"]) == 60
     assert a["zones"][1]["name"] == "a b c d"     # line breaks, tabs and _ become spaces
 
@@ -82,7 +82,7 @@ def test_zone_name_accents_fold_to_letters():
 
 def test_zone_name_keeps_allowed_punctuation():
     name = "St. Mary's (N/E); A&B: x-y, z"
-    assert alerts(zones=[{"code": "TXC001", "name": name}])[0]["zones"][0]["name"] == name
+    assert alerts(zones=[{"code": "COC001", "name": name}])[0]["zones"][0]["name"] == name
 
 
 def test_zones_capped_at_30():
@@ -92,7 +92,7 @@ def test_zones_capped_at_30():
 
 
 def test_zones_not_a_list():
-    a, problems = alerts(zones="TXC113")
+    a, problems = alerts(zones="COC113")
     assert a["zones"] == [] and problems
 
 

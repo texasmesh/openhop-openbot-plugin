@@ -28,15 +28,18 @@ def utc(s):
     return datetime(2026, 12, int(day), h, m, sec, tzinfo=timezone.utc).timestamp()
 
 
-# rise, culmination, set (UTC), max elevation, rise az, set az, visible; 32.9,-97.3
-REF_FW = [
-    ("15 19:03:50", "15 19:09:13", "15 19:14:33", 57.37, 309.9, 143.4, False),
-    ("16 10:06:48", "16 10:12:04", "16 10:17:21", 35.41, 207.6, 54.7, False),
-    ("16 11:43:55", "16 11:48:53", "16 11:53:53", 18.87, 258.9, 32.6, True),
-    ("16 18:15:34", "16 18:20:58", "16 18:26:20", 68.11, 316.2, 130.0, False),
-    ("17 09:19:01", "17 09:23:55", "17 09:28:49", 18.51, 193.0, 62.9, False),
-    ("17 10:55:14", "17 11:00:29", "17 11:05:45", 30.83, 245.9, 37.3, True),
-    ("17 17:27:21", "17 17:32:39", "17 17:37:54", 34.73, 321.6, 116.9, False),
+# rise, culmination, set (UTC), max elevation, rise az, set az, visible; 39.9,-105.3.
+# Skyfield finds 11 passes of 10 degrees or more in the window; these are the
+# first 8, predict_passes' default limit.
+REF = [
+    ("15 19:01:19", "15 19:06:40", "15 19:12:00", 51.79, 303.4, 139.8, False),
+    ("16 11:43:12", "16 11:48:37", "16 11:54:03", 75.46, 227.5, 54.2, True),
+    ("16 13:20:40", "16 13:25:41", "16 13:30:42", 19.61, 270.9, 46.2, True),
+    ("16 14:58:58", "16 15:03:28", "16 15:07:57", 11.11, 302.7, 55.0, False),
+    ("16 16:36:21", "16 16:41:17", "16 16:46:11", 17.59, 313.8, 84.9, False),
+    ("16 18:13:00", "16 18:18:26", "16 18:23:49", 85.66, 307.3, 127.6, False),
+    ("17 10:55:05", "17 11:00:24", "17 11:05:43", 40.42, 215.1, 58.5, True),
+    ("17 12:32:02", "17 12:37:14", "17 12:42:26", 26.54, 260.4, 46.9, True),
 ]
 
 
@@ -47,9 +50,9 @@ def az_close(a, b, tol=0.5):
 # ------------------------------------------------------------------ math ----
 
 def test_passes_match_skyfield():
-    got = S.predict_passes(S.satrec(ISS), 32.9, -97.3, 0, START, 48, 10)
-    assert len(got) == len(REF_FW)
-    for p, (rise, culm, st, el, raz, saz, vis) in zip(got, REF_FW):
+    got = S.predict_passes(S.satrec(ISS), 39.9, -105.3, 0, START, 48, 10)
+    assert len(got) == len(REF)
+    for p, (rise, culm, st, el, raz, saz, vis) in zip(got, REF):
         assert abs(p.rise - utc(rise)) <= 5
         assert abs(p.culm - utc(culm)) <= 5
         assert abs(p.set - utc(st)) <= 5
@@ -60,13 +63,13 @@ def test_passes_match_skyfield():
 
 
 def test_min_elevation_zero_keeps_low_passes():
-    got = S.predict_passes(S.satrec(ISS), 32.9, -97.3, 0, START, 48, 0, limit=20)
+    got = S.predict_passes(S.satrec(ISS), 39.9, -105.3, 0, START, 48, 0, limit=20)
     assert len(got) == 15                     # every pass Skyfield finds in the window
-    assert min(p.max_el for p in got) < 2
+    assert min(p.max_el for p in got) < 3                # lowest is 2.4 degrees
 
 
 def test_limit():
-    assert len(S.predict_passes(S.satrec(ISS), 32.9, -97.3, 0, START, 48, 0, limit=3)) == 3
+    assert len(S.predict_passes(S.satrec(ISS), 39.9, -105.3, 0, START, 48, 0, limit=3)) == 3
 
 
 def test_visibility_karlsruhe():
@@ -80,9 +83,9 @@ def test_visibility_karlsruhe():
 
 def test_pass_in_progress():
     t = utc("15 19:06:00")
-    p = S.predict_passes(S.satrec(ISS), 32.9, -97.3, 0, t, 48, 10)[0]
+    p = S.predict_passes(S.satrec(ISS), 39.9, -105.3, 0, t, 48, 10)[0]
     assert p.in_progress is True and p.rise == t
-    assert abs(p.set - utc("15 19:14:33")) <= 5
+    assert abs(p.set - utc("15 19:12:00")) <= 5
 
 
 def test_geo():
@@ -90,7 +93,7 @@ def test_geo():
     assert S.is_stationary(GOES) is True
     qzss = dict(GOES, INCLINATION=40.0, ECCENTRICITY=0.075)
     assert S.is_geo(qzss) is True and S.is_stationary(qzss) is False
-    az, el = S.geo_look(S.satrec(GOES), 32.9, -97.3, 0, START)
+    az, el = S.geo_look(S.satrec(GOES), 39.9, -105.3, 0, START)
     assert 30 < el < 60 and 150 < az < 250
 
 
@@ -106,7 +109,7 @@ def test_bad_elements():
 def test_decayed_orbit_raises():
     dead = dict(ISS, MEAN_MOTION=16.4, BSTAR=0.5, MEAN_MOTION_DOT=0.1)
     with pytest.raises(S.OrbitError):
-        S.predict_passes(S.satrec(dead), 32.9, -97.3, 0, START + 120 * 86400, 48, 10)
+        S.predict_passes(S.satrec(dead), 39.9, -105.3, 0, START + 120 * 86400, 48, 10)
 
 
 # --------------------------------------------------------------- aliases ----
@@ -146,7 +149,7 @@ def test_format_passes_shows_the_first_pass_only():
 
 def test_format_degrades_by_token_not_mid_word():
     p = [_p(T0, 7, 67.2, 247, 45, vis=True)]
-    gw = "KC1ABC Fort Worth Gateway"
+    gw = "N0CALL Estes Park Gateway"
     full = "SO-50 for %s: Tue 19:42 WSW>NE 67° 7m vis" % gw
     assert S.format_passes("SO-50", gw, p, "UTC", 99, 10, 48) == full
     # too long for the node's name: drop "for <where>" rather than cut a word
@@ -179,7 +182,7 @@ def test_format_in_progress_and_long():
 
 
 def test_format_none_and_geo_fit():
-    gw = "KC1ABC Fort Worth Gateway"
+    gw = "N0CALL Estes Park Gateway"
     out = S.format_passes("SO-50", gw, [], "UTC", 44, 10, 48)
     assert out == "SO-50: no passes above 10° in 48h"
     out = S.format_geo("GOES 18", gw, 171.6, 41.2, limit_bytes=44)
