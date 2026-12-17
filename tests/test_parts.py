@@ -5,7 +5,7 @@ from openhop_openbot.config import deep_merge, defaults, validate as _validate
 from openhop_openbot.engine.parts import LIMITS, budget, settings, split, text_room
 from openhop_openbot.mesh.airtime import text_packet_bytes
 
-NAME = "LibertyHillBot"
+NAME = "AspenMeadowBot"
 
 
 def nbytes(s):

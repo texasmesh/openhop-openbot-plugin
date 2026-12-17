@@ -74,9 +74,9 @@ async def _send_and_capture(client, sent, **kw):
 
 async def test_region_scoped_send_is_transport_flood(companion):
     client, sent, _ = companion
-    hdr = await _send_and_capture(client, sent, scope=region_key("#tx-dfw"))
+    hdr = await _send_and_capture(client, sent, scope=region_key("#co-den"))
     assert hdr["route"] == 0
-    assert frame_region(hdr, {"#tx-dfw": region_key("#tx-dfw")}) == "#tx-dfw"
+    assert frame_region(hdr, {"#co-den": region_key("#co-den")}) == "#co-den"
     # the override was cleared: the next plain send is unscoped again
     hdr = await _send_and_capture(client, sent)
     assert hdr["route"] == 1
@@ -84,7 +84,7 @@ async def test_region_scoped_send_is_transport_flood(companion):
 
 async def test_forced_unscoped_send(companion):
     client, sent, bridge = companion
-    bridge.set_default_flood_scope("#tx-dfw", region_key("#tx-dfw"))
+    bridge.set_default_flood_scope("#co-den", region_key("#co-den"))
     hdr = await _send_and_capture(client, sent, scope=b"")
     assert hdr["route"] == 1
     hdr = await _send_and_capture(client, sent)      # default scope applies again
@@ -93,8 +93,8 @@ async def test_forced_unscoped_send(companion):
 
 async def test_set_advert_name_renames_the_companion(companion):
     client, _, bridge = companion
-    assert await client.set_advert_name("LibertyHillBot")
-    assert bridge.prefs.node_name == "LibertyHillBot"
+    assert await client.set_advert_name("AspenMeadowBot")
+    assert bridge.prefs.node_name == "AspenMeadowBot"
 
 
 async def test_set_advert_name_rejects_empty_and_overlong(companion):

@@ -22,7 +22,7 @@ def hub(tmp_path):
     h.client = FakeClient()
     h.slots = {1: {"name": "#bot", "ok": True}}
     h.correlator.channel_hashes[1] = chan_hash("#bot")
-    h.node.update(name="openbot", self_pos=(32.8, -97.2))
+    h.node.update(name="openbot", self_pos=(39.8, -105.2))
     h._rand = lambda: 0.5
     return h
 

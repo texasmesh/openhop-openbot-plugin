@@ -92,22 +92,22 @@ def test_protected_channel_always_wins():
 
 
 @pytest.mark.parametrize("region,ok", [
-    ("#tx-dfw", True), ("#TX-DFW", True), ("#tx-austin", False),
+    ("#co-den", True), ("#CO-DEN", True), ("#co-aurora", False),
     ("*", False), ("?", False), ("direct", True),
 ])
 def test_region_scope(region, ok):
-    eng, _ = make({"regions": ["#tx-dfw", "#tx-austin"],
-                   "scope": {**DEFAULTS["scope"], "regions": ["tx-dfw"]}})
+    eng, _ = make({"regions": ["#co-den", "#co-aurora"],
+                   "scope": {**DEFAULTS["scope"], "regions": ["co-den"]}})
     res = eng.handle(req(region=region))
     assert bool(res.reply) is ok, res.reason
 
 
 def test_region_scope_star_allows_unscoped_and_command_override():
-    eng, _ = make({"scope": {**DEFAULTS["scope"], "regions": ["#tx-dfw", "*"]}})
+    eng, _ = make({"scope": {**DEFAULTS["scope"], "regions": ["#co-den", "*"]}})
     assert eng.handle(req(region="*")).reply
-    eng.cfg["commands"][1]["regions"] = ["#tx-austin"]
-    assert not eng.handle(req(region="#tx-dfw", sender="z")).reply
-    assert eng.handle(req(region="#tx-austin", sender="z")).reply
+    eng.cfg["commands"][1]["regions"] = ["#co-aurora"]
+    assert not eng.handle(req(region="#co-den", sender="z")).reply
+    assert eng.handle(req(region="#co-aurora", sender="z")).reply
 
 
 def test_dm_scope():
@@ -166,23 +166,23 @@ def test_reply_scope():
     eng, _ = make()
     from openhop_openbot.mesh.frames import region_key
 
-    assert eng.reply_scope("#tx-dfw") == region_key("#tx-dfw")
+    assert eng.reply_scope("#co-den") == region_key("#co-den")
     assert eng.reply_scope("*") == b""
     assert eng.reply_scope("?") is None and eng.reply_scope("direct") is None
     eng.cfg["limits"]["reply_in_request_region"] = False
-    assert eng.reply_scope("#tx-dfw") is None
+    assert eng.reply_scope("#co-den") is None
 
 
 # ----------------------------------------------------------------- path ----
 
 def seed(store):
-    store.upsert_node("a1b2" + "0" * 60, name="RptNorth", type="repeater", lat=33.0, lon=-97.0)
-    store.upsert_node("c3d4" + "0" * 60, name="RptMid", type="repeater", lat=32.9, lon=-97.1)
-    store.upsert_node("bb" * 32, name="bob", type="chat", lat=33.1, lon=-96.9)
+    store.upsert_node("a1b2" + "0" * 60, name="RptNorth", type="repeater", lat=40.0, lon=-105.0)
+    store.upsert_node("c3d4" + "0" * 60, name="RptMid", type="repeater", lat=39.9, lon=-105.1)
+    store.upsert_node("bb" * 32, name="bob", type="chat", lat=40.1, lon=-104.9)
 
 
 def test_path_shows_the_hop_hashes():
-    eng, store = make(self_pos=(32.8, -97.2))
+    eng, store = make(self_pos=(39.8, -105.2))
     seed(store)
     assert eng.handle(req("!path")).reply == "@[bob] [2h] a1b2,c3d4"
 
@@ -190,7 +190,7 @@ def test_path_shows_the_hop_hashes():
 def test_pathnames_resolves_names_and_distance():
     eng, store = make({"commands": [{"id": "names", "trigger": "!names",
                                      "reply": "{pathnames}", "cooldown_s": 0}]},
-                      self_pos=(32.8, -97.2))
+                      self_pos=(39.8, -105.2))
     seed(store)
     out = eng.handle(req("!names")).reply
     assert out.startswith("@[bob] [2h] ~") and "mi RptNorth>RptMid" in out

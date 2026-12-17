@@ -13,7 +13,7 @@ from .test_hub import FakeClient, deliver
 @pytest.fixture
 def hub(tmp_path):
     cfg = {"limits": {"user_cooldown_s": 0, "quiet_s": 0, "max_packet_bytes": 255},
-           "regions": ["#tx-dfw"],
+           "regions": ["#co-den"],
            "discovery": {"names": ["#mine"]},
            "notify": {"targets": [{"kind": "channel", "channel": "#bot"}],
                       "events": {"channels": True}}}
@@ -44,8 +44,8 @@ async def test_a_heard_packet_on_a_candidate_lists_it_and_notifies_once(hub):
 
 
 async def test_region_names_are_candidates(hub):
-    await heard(hub, "#tx-dfw")
-    assert [r["name"] for r in hub.discovery.listing()[0]] == ["#tx-dfw"]
+    await heard(hub, "#co-den")
+    assert [r["name"] for r in hub.discovery.listing()[0]] == ["#co-den"]
 
 
 async def test_the_bots_slots_count_but_are_not_news(hub):
@@ -55,26 +55,26 @@ async def test_the_bots_slots_count_but_are_not_news(hub):
 
 
 async def test_tags_in_chat_become_candidates(hub):
-    await heard(hub, "#lhtx-wx")
-    await deliver(hub, "bob: come over to #lhtx-wx")
-    assert "#lhtx-wx" in [r["name"] for r in hub.discovery.listing()[0]]
-    assert notes(hub) == ["New channel heard nearby: #lhtx-wx (seen in chat)"]
+    await heard(hub, "#lkwd-wx")
+    await deliver(hub, "bob: come over to #lkwd-wx")
+    assert "#lkwd-wx" in [r["name"] for r in hub.discovery.listing()[0]]
+    assert notes(hub) == ["New channel heard nearby: #lkwd-wx (seen in chat)"]
 
 
 async def test_on_air_add_notifies_with_who(hub):
-    await heard(hub, "#houston")
-    await deliver(hub, "bob: !channel add #houston")
+    await heard(hub, "#greeley")
+    await deliver(hub, "bob: !channel add #greeley")
     texts = [j.text for j in hub.tx._jobs]
-    assert "#houston: listed, 1 heard" in texts
-    assert "New channel heard nearby: #houston (suggested by bob)" in texts
+    assert "#greeley: listed, 1 heard" in texts
+    assert "New channel heard nearby: #greeley (suggested by bob)" in texts
 
 
 async def test_mailbox_actions(hub):
-    await heard(hub, "#houston")
-    assert (await hub.execute("channel_add", {"name": "#houston"}))["status"] == "listed"
-    assert (await hub.execute("channel_hide", {"name": "#houston"}))["changed"] is True
+    await heard(hub, "#greeley")
+    assert (await hub.execute("channel_add", {"name": "#greeley"}))["status"] == "listed"
+    assert (await hub.execute("channel_hide", {"name": "#greeley"}))["changed"] is True
     assert hub.discovery.listing()[0] == []
-    assert (await hub.execute("channel_show", {"name": "#houston"}))["changed"] is True
+    assert (await hub.execute("channel_show", {"name": "#greeley"}))["changed"] is True
     with pytest.raises(ValueError):
         await hub.execute("channel_add", {"name": "nope"})
 

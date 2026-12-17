@@ -17,7 +17,7 @@ from .helpers import chan_hash, channel_msg, grp_frame
 from .test_hub import FakeClient
 
 PUB = "ab" * 32
-ZONES = [{"code": "TXC439", "name": "Tarrant, TX"}]
+ZONES = [{"code": "COC439", "name": "Douglas, CO"}]
 
 
 class FakeNWS:
@@ -42,10 +42,10 @@ class FakeNWS:
 
     def zone(self, code):
         self.calls.append(("zone", code))
-        return Zone(code, "Tarrant", "TX", "county") if code == "TXC439" else None
+        return Zone(code, "Douglas", "CO", "county") if code == "COC439" else None
 
 
-def alert(n=1, event="Flood Warning", severity="Severe", age=60.0, ugc=("TXC439",),
+def alert(n=1, event="Flood Warning", severity="Severe", age=60.0, ugc=("COC439",),
           refs=(), mtype="Alert"):
     now = time.time()
     return Alert(id="urn:oid:2.49.0.1.840.0.%d" % n, event=event, severity=severity,
@@ -72,7 +72,7 @@ def make(tmp_path, nws=None, **alerts_cfg):
                2: {"name": "#wx", "ok": True}}
     h.correlator.channel_hashes[1] = chan_hash("#bot")
     h.correlator.channel_hashes[2] = chan_hash("#wx")
-    h.node.update(name="openbot", pubkey=PUB, self_pos=(32.8, -97.2))
+    h.node.update(name="openbot", pubkey=PUB, self_pos=(39.8, -105.2))
     h.nws = nws or FakeNWS()
     h.notes = []
 
@@ -114,8 +114,8 @@ async def test_first_enable_is_a_baseline_and_announces_nothing(hub):
 
 async def test_a_changed_area_list_takes_a_new_baseline(hub):
     await enabled(hub)
-    hub.cfg["weather"]["alerts"]["zones"] = ZONES + [{"code": "TXC113", "name": "Dallas, TX"}]
-    hub.nws.alerts = [alert(ugc=("TXC113",))]
+    hub.cfg["weather"]["alerts"]["zones"] = ZONES + [{"code": "COC113", "name": "Denver, CO"}]
+    hub.nws.alerts = [alert(ugc=("COC113",))]
     hub.alerts_polled = None
     await hub.poll_alerts()
     assert alert_jobs(hub) == []
@@ -127,7 +127,7 @@ async def test_a_fresh_alert_queues_one_packet_on_its_channel(hub):
     (job,) = alert_jobs(hub)
     assert job.channel_idx == 2 and job.label == "alert:" + code_of() and job.group is None
     assert job.scope is None                            # region "": the companion's default
-    assert wx.LINE_RE.fullmatch(job.text) and job.text.startswith("WX: Flood Warning, Tarrant")
+    assert wx.LINE_RE.fullmatch(job.text) and job.text.startswith("WX: Flood Warning, Douglas")
     assert len(hub._split(job.text, dm=False, scope=job.scope)) == 1
     delay = 5 + int(hashlib.sha256((PUB + code_of()).encode()).hexdigest(), 16) % 31
     assert t0 + delay <= job.not_before <= time.monotonic() + delay
@@ -275,7 +275,7 @@ async def test_a_severe_alert_dropped_for_airtime_notifies(hub):
     hub._on_tx_result(job, False, "airtime cap")
     c = hub.alert_book.active(0)[0]
     assert (c.state, c.reason) == ("skipped", "airtime")
-    assert ("problems", "A Flood Warning for Tarrant, TX was not sent (airtime).",
+    assert ("problems", "A Flood Warning for Douglas, CO was not sent (airtime).",
             "alerts-dropped", 3600) in hub.notes
 
 
@@ -339,16 +339,16 @@ async def test_a_line_on_another_channel_does_not(hub):
 
 
 async def test_a_line_in_another_region_does_not(tmp_path):
-    h = make(tmp_path, region="#tx-dfw")
+    h = make(tmp_path, region="#co-den")
     add_peer(h, "OtherBot")
     await enabled(h, alert())
     (job,) = alert_jobs(h)
-    await hear(h, "OtherBot", job.text)                 # unscoped, not #tx-dfw
+    await hear(h, "OtherBot", job.text)                 # unscoped, not #co-den
     assert alert_jobs(h) == [job]
 
 
 def wx_line(n=1, event="Flood Warning"):
-    return "WX: %s, Tarrant, TX [%s]" % (event, code_of(n))
+    return "WX: %s, Douglas, CO [%s]" % (event, code_of(n))
 
 
 async def test_a_peer_line_heard_before_our_poll_suppresses_it(hub):
@@ -376,7 +376,7 @@ async def test_a_line_from_a_stranger_heard_before_our_poll_does_not(hub):
 
 
 async def test_a_line_in_an_unknown_region_counts(tmp_path):
-    h = make(tmp_path, region="#tx-dfw")
+    h = make(tmp_path, region="#co-den")
     add_peer(h, "OtherBot")
     await enabled(h, alert())
     (job,) = alert_jobs(h)
@@ -559,7 +559,7 @@ async def test_alerts_text_when_fresh_does_not_fetch(hub):
     calls = len(hub.nws.calls)
     text = say(hub)
     assert text.startswith("Extreme/Severe alerts as of ")
-    assert "Flood Warning (Tarrant, TX) til" in text
+    assert "Flood Warning (Douglas, CO) til" in text
     assert len(hub.nws.calls) == calls
 
 
@@ -569,7 +569,7 @@ async def test_alerts_text_when_stale_refreshes_once_and_never_announces(hub):
     hub.nws.alerts = [alert()]
     calls = len(hub.nws.calls)
     text = say(hub)
-    assert "Flood Warning (Tarrant, TX)" in text and len(hub.nws.calls) == calls + 1
+    assert "Flood Warning (Douglas, CO)" in text and len(hub.nws.calls) == calls + 1
     assert alert_jobs(hub) == [] and len(hub.alert_book) == 0   # the real book is untouched
     say(hub)
     assert len(hub.nws.calls) == calls + 1              # at most once a minute
@@ -612,10 +612,10 @@ async def test_alerts_check_sends_nothing_and_is_rate_limited(hub):
 
 
 async def test_alert_zone(hub):
-    assert await hub.execute("alert_zone", {"code": "txc439"}) == {
-        "zone": {"code": "TXC439", "name": "Tarrant", "state": "TX", "kind": "county"}}
+    assert await hub.execute("alert_zone", {"code": "coc439"}) == {
+        "zone": {"code": "COC439", "name": "Douglas", "state": "CO", "kind": "county"}}
     with pytest.raises(ValueError, match="no zone"):
-        await hub.execute("alert_zone", {"code": "TXC001"})
+        await hub.execute("alert_zone", {"code": "COC001"})
     with pytest.raises(ValueError, match="not a zone code"):
         await hub.execute("alert_zone", {"code": "../points/1,2"})
     assert ("zone", "../points/1,2") not in hub.nws.calls
@@ -625,22 +625,22 @@ async def test_alert_zones_uses_the_cache_skips_non_us_and_takes_25_cells(hub):
     # 30 cells with 2 nodes each, one with 3; and nodes in London and at 0,0
     for i in range(30):
         for k in range(3 if i == 5 else 2):
-            hub.store.upsert_node("%02x%02x" % (i, k) + "0" * 60, lat=30.0 + i / 10,
-                                  lon=-97.0, name="n")
+            hub.store.upsert_node("%02x%02x" % (i, k) + "0" * 60, lat=37.0 + i / 10,
+                                  lon=-105.0, name="n")
     hub.store.upsert_node("ee" * 32, lat=51.5, lon=-0.1, name="london")
     hub.store.upsert_node(PUB, lat=40.0, lon=-80.0, name="me")     # its own advert: not a node
-    hub.store.upsert_node("dd" * 32, lat=31.0, lon=-97.0, name="old",
+    hub.store.upsert_node("dd" * 32, lat=38.0, lon=-105.0, name="old",
                           heard=int(time.time()) - 31 * 86400)       # too old
-    own = (32.8, -97.2)
-    cached = (30.5, -97.0)
+    own = (39.8, -105.2)
+    cached = (37.5, -105.0)
     (hub.data_dir / "nws_zones.json").write_text(json.dumps({"cells": {
-        "30.5,-97.0": {"at": time.time() - 86400, "zones": [
-            {"code": "TXC491", "name": "Williamson", "state": "TX", "kind": "county"},
+        "37.5,-105.0": {"at": time.time() - 86400, "zones": [
+            {"code": "COC491", "name": "Broomfield", "state": "CO", "kind": "county"},
             {"code": "bad", "name": "x"}]},
-        "30.6,-97.0": {"at": time.time() - 40 * 86400, "zones": []}}}))   # expired
-    hub.nws.points = {own: [Zone("TXC439", "Tarrant", "TX", "county")],
-                      (32.3, -97.0): [Zone("TXC439", "Tarrant", "TX", "county"),
-                                      Zone("TXZ119", "Tarrant", "TX", "forecast")]}
+        "37.6,-105.0": {"at": time.time() - 40 * 86400, "zones": []}}}))   # expired
+    hub.nws.points = {own: [Zone("COC439", "Douglas", "CO", "county")],
+                      (39.3, -105.0): [Zone("COC439", "Douglas", "CO", "county"),
+                                      Zone("COZ119", "Douglas", "CO", "forecast")]}
     assert await hub.execute("alert_zones", {}) == {"started": True}
     with pytest.raises(ValueError, match="already"):
         await hub.execute("alert_zones", {})
@@ -650,15 +650,15 @@ async def test_alert_zones_uses_the_cache_skips_non_us_and_takes_25_cells(hub):
     assert (51.5, -0.1) not in looked and (40.0, -80.0) not in looked
     assert hub.alert_suggest_job == {"state": "done", "done": 25, "total": 25, "error": None}
     sug = hub.alert_suggestions
-    assert sug[0] == {"code": "TXC439", "name": "Tarrant", "state": "TX", "kind": "county",
+    assert sug[0] == {"code": "COC439", "name": "Douglas", "state": "CO", "kind": "county",
                       "nodes": 2, "own": True}
-    assert {s["code"] for s in sug} == {"TXC439", "TXZ119", "TXC491"}
+    assert {s["code"] for s in sug} == {"COC439", "COZ119", "COC491"}
     cache = json.loads((hub.data_dir / "nws_zones.json").read_text())["cells"]
-    assert (30.6, -97.0) in looked                      # its cached answer had expired
-    assert cache["30.6,-97.0"]["at"] > time.time() - 60
-    assert cache["30.5,-97.0"]["zones"][0]["code"] == "TXC491"
-    assert len(cache["30.5,-97.0"]["zones"]) == 1
-    assert cache["32.8,-97.2"]["zones"][0]["code"] == "TXC439"
+    assert (37.6, -105.0) in looked                      # its cached answer had expired
+    assert cache["37.6,-105.0"]["at"] > time.time() - 60
+    assert cache["37.5,-105.0"]["zones"][0]["code"] == "COC491"
+    assert len(cache["37.5,-105.0"]["zones"]) == 1
+    assert cache["39.8,-105.2"]["zones"][0]["code"] == "COC439"
     # a second run asks NWS for nothing: empty answers are cached too
     hub.nws.calls.clear()
     await hub.execute("alert_zones", {})
@@ -668,10 +668,10 @@ async def test_alert_zones_uses_the_cache_skips_non_us_and_takes_25_cells(hub):
 
 async def test_alert_zones_without_own_position(tmp_path):
     h = make(tmp_path, include_own_position=False)
-    h.store.upsert_node("aa" * 32, lat=30.0, lon=-97.0, name="n")
+    h.store.upsert_node("aa" * 32, lat=37.0, lon=-105.0, name="n")
     await h.execute("alert_zones", {})
     await h._suggest_task
-    assert [c[1] for c in h.nws.calls] == [(30.0, -97.0)]
+    assert [c[1] for c in h.nws.calls] == [(37.0, -105.0)]
 
 
 async def test_an_oversized_zone_cache_is_ignored(hub):
@@ -694,7 +694,7 @@ async def test_runtime_shape(hub):
     assert rt["suggestions"] == [] and rt["suggest_job"]["state"] == "idle"
     (a,) = rt["active"]
     assert a == {"code": code_of(), "event": "Flood Warning", "severity": "Severe",
-                 "area": "Tarrant, TX", "expires": a["expires"], "state": "pending",
+                 "area": "Douglas, CO", "expires": a["expires"], "state": "pending",
                  "reason": "", "heard_from": ""}
     assert isinstance(a["expires"], int)
 

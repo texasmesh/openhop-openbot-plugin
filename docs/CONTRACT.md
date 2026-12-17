@@ -118,7 +118,7 @@ what it hears it:
 
 - lists the other OpenBots (page, `runtime.openbots`, and `!openbots`, the
   default `openbots` command that answers only on #openbot: `openbots:
-  LibertyHillBot 2.0.0 (me), SaBot 2.0.0`, statuses from the last 7 days);
+  AspenMeadowBot 2.0.0 (me), ZeBot 2.0.0`, statuses from the last 7 days);
 - backs off when a neighbour that reported in the last 3 hours used over half
   its budget: quiet air and the wait before yielding replies grow up to 2x
   (at a full budget);
@@ -208,7 +208,7 @@ counted per region and UTC day in `openbot.db` (`region_heard`, 30 days). See
 
 With `limits.reply_in_request_region` on, a reply is sent scoped to the
 region its request arrived under (unscoped if it arrived unscoped), so a
-`#tx-dfw` question gets a `#tx-dfw` answer. Announcements and manual sends take an
+`#co-den` question gets a `#co-den` answer. Announcements and manual sends take an
 explicit `region`: `""` uses the companion's default scope, `*` forces
 unscoped, `#name` scopes to that region.
 
@@ -346,7 +346,7 @@ number or a protected channel, with a config problem.
 ### Admins
 
 ```json
-"admins": [{"name": "zach", "pubkey": "39aacb80...<64 hex>"}]
+"admins": [{"name": "zane", "pubkey": "457d6a54...<64 hex>"}]
 ```
 
 Requests from an admin skip the requester cooldown, each command's
@@ -510,7 +510,7 @@ encrypted, for up to 7 days.
 
 ```json
 {"id": "morning", "enabled": true, "channel": "#bot", "region": "",
- "schedule": "0 8 * * *", "text": "Good morning, {date}. {forecast 76131}"}
+ "schedule": "0 8 * * *", "text": "Good morning, {date}. {forecast 80538}"}
 ```
 
 `schedule` is a 5-field cron expression in `node.timezone`, or
@@ -536,7 +536,7 @@ to the defaults and are reported in `config_problems`.
 | `weather.alerts.enabled` | `false` | bool | Alerts are checked and announced only when this is on, a `channel` is set and `zones` is not empty. |
 | `weather.alerts.channel` | `""` | a slot name | Where alerts are announced. A number, or a name matching `scope.protected_channels`, is rejected with a config problem and none is used. |
 | `weather.alerts.region` | `""` | `""` or `#name` | As for announcements, but `*` is rejected. |
-| `weather.alerts.zones` | `[]` | up to 30 | `{"code": "TXC491", "name": "Williamson, TX"}`. `code` is upper-cased, matches `^[A-Z]{2}[CZ][0-9]{3}$` and is unique; others are dropped with a config problem. `name` is cleaned and capped at 60 characters, and is the code when empty. A bare string `"TXC491"` is accepted. |
+| `weather.alerts.zones` | `[]` | up to 30 | `{"code": "COC491", "name": "Broomfield, CO"}`. `code` is upper-cased, matches `^[A-Z]{2}[CZ][0-9]{3}$` and is unique; others are dropped with a config problem. `name` is cleaned and capped at 60 characters, and is the code when empty. A bare string `"COC491"` is accepted. |
 | `weather.alerts.severities` | `["Extreme", "Severe"]` | a subset of `Extreme`, `Severe`, `Moderate`, `Minor` | Empty or invalid falls back to the default. |
 | `weather.alerts.events` | `[]` | official NWS event names | Empty: `severities` decides what is announced. Not empty: only alerts whose event is in the list are announced, whatever their severity, and `severities` is not used. Names match without regard to case or spacing and are stored as NWS writes them, sorted; anything not in the NWS event list is dropped with a config problem. |
 | `weather.alerts.max_per_hour` | `4` | 1-12 | Announcements in any hour. The last slot is kept for Extreme and Severe, by the alert's own severity, also when `events` is set. |
@@ -576,7 +576,7 @@ check, not a signature check. Polls run on 180 s wall-clock boundaries.
 `{"id": "alerts", "enabled": false, "trigger": "!alerts", "reply": "{alerts}", "yield": false, "cooldown_s": 60}`
 (see Commands). `{alerts}` answers from the last check and refreshes it when
 older than 5 minutes: `Extreme/Severe alerts as of 14:02: Flood Warning
-(Williamson, TX) til 9:30 AM; ...`, `no Extreme/Severe alerts in 3 areas as of
+(Broomfield, CO) til 9:30 AM; ...`, `no Extreme/Severe alerts in 3 areas as of
 14:02`, or, when the last good check is more than 10 minutes old, `alerts
 unavailable since 13:41` (or `alerts unavailable` if there has been none). The
 severities are named unless all four are configured; with an `events` list
@@ -646,7 +646,7 @@ Jokes are dealt from a shuffled deck: none repeats until all have been told.
 ```json
 "notify": {
   "targets": [{"kind": "channel", "channel": "#ops", "region": ""},
-              {"kind": "dm", "pubkey": "<64 hex>", "name": "zach"},
+              {"kind": "dm", "pubkey": "<64 hex>", "name": "zane"},
               {"kind": "webhook", "name": "ops-discord", "url": "https://discord.com/api/webhooks/...",
                "format": "discord"}],
   "events": {"update": false, "ignored": false, "started": false, "problems": false},
@@ -670,7 +670,7 @@ or toward its minimum. Events:
 | `update` | GitHub's newest stable release with a wheel (the repository in openHop's `state.json`, else `texasmesh/openhop-openbot-plugin`) is newer than the running version. Checked only while `update` is on: from 1 minute after start, every 6 hours (1 hour after a failure), with a plain `openhop-openbot/<version>` User-Agent. Found while the companion is down, it is sent once it reconnects. | Once per version; remembered in `data/notify_state.json` once queued |
 | `ignored` | A banned sender's command was ignored, or an automatic ban began | Once per sender (DM senders by key) per 24 hours, and at most 3 events an hour |
 | `started` | The first companion connection after the bot starts | Once per run |
-| `channels` | Channel discovery confirmed a new hashtag channel (`New channel heard nearby: #houston (suggested by bob)`); not for hidden channels or the bot's own slots | Once per channel |
+| `channels` | Channel discovery confirmed a new hashtag channel (`New channel heard nearby: #greeley (suggested by bob)`); not for hidden channels or the bot's own slots | Once per channel |
 | `problems` | New config problems after a save (the count only: problem text can quote config); CoreScope's region list failing 3 times in a row; 3 transmissions failing within 10 minutes (notifications themselves excluded)| Once per kind per 6 hours |
 | `problems` (weather alerts) | A Severe or Extreme alert that was not sent; 3 failed weather.gov checks in a row; a clock more than 5 minutes off weather.gov's | An unsent alert at most once an hour |
 
@@ -732,7 +732,7 @@ reply `{channels}`, which does not yield):
 
 | Message | Reply |
 |---|---|
-| `!channel` | `channels: #wardriving, #test*, #houston, #lhtx-test* (* heard here)`: the top 5 of CoreScope's channels active in the last 24 hours (busiest first by its message count), then channels only this radio heard in the last 7 days; `*` marks the ones this radio heard. Never hidden channels or Public. Without CoreScope's list: `channels heard here: #test, #weather`. Nothing at all: `no channels heard yet` |
+| `!channel` | `channels: #wardriving, #test*, #greeley, #lkwd-test* (* heard here)`: the top 5 of CoreScope's channels active in the last 24 hours (busiest first by its message count), then channels only this radio heard in the last 7 days; `*` marks the ones this radio heard. Never hidden channels or Public. Without CoreScope's list: `channels heard here: #test, #weather`. Nothing at all: `no channels heard yet` |
 | `!channel add #name` (anyone) | `#name: listed, 14 heard` / `already listed` / `not heard yet, will list it when I do` / `not a channel name`; an admin adding a hidden channel gets `shown` |
 | `!channel del #name` | In a DM from an admin: `#name: hidden` (not listed, not announced; works for names only CoreScope knows too) or `not listed`; otherwise `admins only, by DM` |
 
@@ -810,12 +810,12 @@ result.
 | `ban_test` | `name` | `{"name": "...", "banned": "ban #1 ^spam"}`: the rule or automatic ban that applies, `""` when none. Uses the saved config. |
 | `unban` | `sender` | `{"sender": "bob", "lifted": bool}`: lifts an automatic ban and clears that sender's strikes. |
 | `provision_channels` | | `{"channels": [...]}` |
-| `notify_test` | | `{"sent": n, "failed": ["zach: not a contact ..."]}`. A test message to every target, whatever the event switches; error when nothing could be sent. |
+| `notify_test` | | `{"sent": n, "failed": ["zane: not a contact ..."]}`. A test message to every target, whatever the event switches; error when nothing could be sent. |
 | `update_check` | | `{"update": {...}}`, the same object as `runtime.update`. Asks GitHub for the latest full release now (the repository in openHop's `state.json`, else `texasmesh/openhop-openbot-plugin`). Error when GitHub can't be reached. |
 | `update_now` | `version` (optional) | `{"started": true, "version": "X.Y.Z"}`, at once. Fetches the latest full release and installs it in the background the way automatic updates do (download, SHA-256 check, install through `plugin-manager.sock`, restart); `runtime.update.auto_state` shows the progress. Error when an update is already running, the latest isn't newer than the running version, or `version` isn't the latest. The page uses it when openHop's updater doesn't know the repository. |
 | `corescope_regions` | | `{"regions": n, "partial": null \| "why"}`. Fetches CoreScope's region list now (`/api/scope-stats?window=7d` and `/api/scope-audit?window=1h`) and caches it in `data/corescope_regions.json`. Error when CoreScope or its region list (`corescope.regions`) is off, or the stats fetch fails; `partial` is set when only the repeater counts failed. The bot also fetches on start and every 6 hours. |
 | `alert_zones` | | `{"started": true}`. Looks up the counties and forecast zones for the bot's own position (when `include_own_position`) and up to 25 0.1 degree cells (about 11 km) where nodes advertised a position in the last 30 days, in the background (one run at a time), and caches them in `data/nws_zones.json` for 30 days. Progress and the result are `runtime.alerts.suggest_job` and `runtime.alerts.suggestions`. Sends the rounded positions to weather.gov. |
-| `alert_zone` | `code` | `{"zone": {"code": "TXC491", "name": "Williamson, TX", "state": "TX", "kind": "county"}}`. Looks up one code at weather.gov. Error when the code doesn't match `^[A-Z]{2}[CZ][0-9]{3}$` or isn't found. |
+| `alert_zone` | `code` | `{"zone": {"code": "COC491", "name": "Broomfield, CO", "state": "CO", "kind": "county"}}`. Looks up one code at weather.gov. Error when the code doesn't match `^[A-Z]{2}[CZ][0-9]{3}$` or isn't found. |
 | `alerts_check` | | `{"active": [...], "would_announce": ["A3F9", ...]}`. Fetches the active alerts now and returns them with the codes that would be announced. Sends nothing on the mesh. At most once every 30 seconds. |
 | `openbots` | none | `{"self": {...}, "peers": [...], "slot": 4, "agreed": {"mesh_s": 72, "floor": 0.25, "voters": 3}, "now": ..., "quiet_s": 23400, "share_max_hops": 10}`: the OpenBots page. `self` is this bot's status fields (as it would send them) with `name`, `pubkey`, `lat`, `lon` (the configured position, else the radio's) and `status_at`. `peers` are the OpenBots heard in the last 7 days (at most 200), each a `runtime.openbots.peers` row plus `lat`/`lon` from its node's advert (null when none), `km` from this node, `node_type`, `sharing` (shares the airtime budget with this bot) and `quiet` (no status for over 6.5 h). `agreed` is null when this bot doesn't share. |
 | `jokes` | `q`, `sort` (`listed`, the file's order, or `text`), `desc`, `offset`, `limit` (1-100, default 50) | `{"jokes": [...], "matches": 12, "total": 1000, "offset": 0, "limit": 50, "error": null, "unused": 0}`: the jokes containing `q` (any case). `error` says why jokes.json can't be read; `unused` counts entries kept but not told. |
@@ -854,7 +854,7 @@ dry runs), kept 366 days. Result:
                          "counts": {"scoped": 3, "unscoped": 5, "unknown": 0, "direct": 0}}],
              "channels": [{"name": "#chat", "scoped": 20, "unscoped": 40, "unknown": 3,
                            "direct": 0, "nudges": 2, "messages": 63, "unscoped_pct": 66.7}],
-             "regions": [{"name": "#tx-dfw", "requests": 25},
+             "regions": [{"name": "#co-den", "requests": 25},
                          {"name": "other regions", "requests": 5}]}}
 ```
 
@@ -903,7 +903,7 @@ comes back as the action's error.
   "timestamp": 1731170000, "started_at": 1731160000,
   "status": {"companion": "connected", "companion_host": "127.0.0.1",
              "companion_port": 5001, "active": true, "node_name": "alice-bot",
-             "pubkey": "ab12...", "latitude": 32.9, "longitude": -97.3,
+             "pubkey": "ab12...", "latitude": 39.9, "longitude": -105.3,
              "radio": {"freq_khz": 910525, "bw_hz": 250000, "sf": 10, "cr": 5,
                        "preamble": 16},
              "config_problems": []},
@@ -911,23 +911,23 @@ comes back as the action's error.
                "replies": 0, "skipped": 0, "tx_sent": 0, "tx_dropped": 0,
                "tx_queue": 0},
   "channels": [{"idx": 1, "name": "#bot", "ok": true}],
-  "regions_seen": {"#tx-dfw": 12, "*": 40, "?": 3, "direct": 1},
+  "regions_seen": {"#co-den": 12, "*": 40, "?": 3, "direct": 1},
   "regions": {"window_days": 7, "scoped_packets": 5210,
-              "watching": ["#tx-dfw", "#tx-fw"],
-              "heard": [{"name": "#tx-dfw", "packets": 412,
+              "watching": ["#co-den", "#co-fc"],
+              "heard": [{"name": "#co-den", "packets": 412,
                          "last_heard": 1731170000, "verified": true}],
               "corescope": {"enabled": true, "fetched_at": 1731160000,
                             "error": null, "error_at": null, "partial": null,
-                            "regions": [{"name": "#tx-dfw", "packets": 1203,
+                            "regions": [{"name": "#co-den", "packets": 1203,
                                          "repeaters": 9}]}},
   "activity": [{"ts": 1731170000, "kind": "reply", "channel": "#bot",
-                "region": "#tx-dfw", "sender": "bob", "text": "...",
+                "region": "#co-den", "sender": "bob", "text": "...",
                 "detail": "path"}],
   "roster": {"nodes": 120, "repeaters": 40,
              "recent": [{"pubkey": "ab12cd34", "name": "RptA",
                          "type": "repeater", "last_heard": 1731170000,
-                         "hops": 2, "snr": 5.5, "latitude": 32.9,
-                         "longitude": -97.3}]},
+                         "hops": 2, "snr": 5.5, "latitude": 39.9,
+                         "longitude": -105.3}]},
   "builtins": [{"name": "path", "help": "..."}],
   "commands": [{"id": "path", "fires": 3, "last_fired": 1731170000}],
   "auto_bans": [{"sender": "bob", "since": 1731160000.0, "until": 1731246400.0,
@@ -936,7 +936,7 @@ comes back as the action's error.
              "available": false, "checked_at": 1731170000, "error": null,
              "auto_state": null | {"version": "1.8.0", "state": "downloading" | "installing"
                                    | "restarting" | "failed", "error": null, "at": 1731170000}},
-  "contacts": [{"name": "zach", "pubkey": "<64 hex>"}],
+  "contacts": [{"name": "zane", "pubkey": "<64 hex>"}],
   "notify": {"sent": 3, "dropped": 0,
              "webhooks": [{"name": "ops-discord", "host": "discord.com", "format": "discord",
                            "sent": 5, "failed": 1, "dropped": 0, "last_ok": 1731170000.1,
@@ -947,14 +947,14 @@ comes back as the action's error.
          "mesh_in_force_s": 72, "floor_in_force": 0.25, "voters": 3,
          "yielded": 1, "capped": 0, "quiet_waits": 7},
   "openbots": {"slot": 4, "status_at": 1731170000, "load_factor": 1.0,
-               "peers": [{"pubkey": "<64 hex>", "name": "SaBot", "version": "2.0.0",
+               "peers": [{"pubkey": "<64 hex>", "name": "ZeBot", "version": "2.0.0",
                           "first_seen": 1731100000, "last_seen": 1731170000,
                           "status_ts": 1731169990, "hops": 3, "uptime_s": 86400,
                           "active": true, "airtime_s": 4.2, "budget_s": 36,
                           "replies": 12, "dropped": 0, "mesh_budget_s": 72,
                           "floor": 0.25}]},
   "discovery": {"enabled": true, "private_7d": 2, "candidates": 61, "samples": 40,
-                "channels": [{"name": "#houston", "source": "onair", "added_by": "bob",
+                "channels": [{"name": "#greeley", "source": "onair", "added_by": "bob",
                               "first_heard": 1731100000, "last_heard": 1731170000,
                               "hidden": false, "day": 4, "week": 31}],
                 "corescope": {"enabled": true, "attempt_at": 1731160000,
@@ -963,9 +963,9 @@ comes back as the action's error.
              "error": null, "clock_skew_s": null, "zones": 0,
              "sent_last_hour": 0, "max_per_hour": 4,
              "active": [{"code": "A3F9", "event": "Flood Warning", "severity": "Severe",
-                         "area": "Williamson, TX", "expires": 1797400000,
+                         "area": "Broomfield, CO", "expires": 1797400000,
                          "state": "sent", "reason": "", "heard_from": ""}],
-             "suggestions": [{"code": "TXC491", "name": "Williamson, TX", "state": "TX",
+             "suggestions": [{"code": "COC491", "name": "Broomfield, CO", "state": "CO",
                               "kind": "county", "nodes": 12, "own": true}],
              "suggest_job": {"state": "idle", "done": 0, "total": 0, "error": null}},
   "satellites": {"cached": [{"number": 25544, "name": "ISS (ZARYA)", "epoch": 1797337327.5,

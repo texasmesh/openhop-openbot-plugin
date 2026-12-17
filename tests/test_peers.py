@@ -46,8 +46,8 @@ def test_accept_fresh_statuses_from_others_only():
 def test_an_older_status_does_not_overwrite_a_newer_one():
     p = Peers(Store(":memory:"))
     other = ident()
-    p.update(decode(signed(other, ts=NOW, version="2.1.0")), "SaBot", 2, NOW)
-    p.update(decode(signed(other, ts=NOW - 60, version="2.0.0")), "SaBot", 2, NOW + 1)
+    p.update(decode(signed(other, ts=NOW, version="2.1.0")), "ZeBot", 2, NOW)
+    p.update(decode(signed(other, ts=NOW - 60, version="2.0.0")), "ZeBot", 2, NOW + 1)
     assert p.rows()[0]["version"] == "2.1.0"
 
 
@@ -101,16 +101,16 @@ def hub(tmp_path):
     h.client = SigningClient(me)
     h.slots = {1: {"name": "#bot", "ok": True}, 4: {"name": "#openbot", "ok": True}}
     h.correlator.channel_hashes[1] = chan_hash("#bot")
-    h.node.update(name="LibertyHillBot", pubkey=me.get_public_key().hex())
+    h.node.update(name="AspenMeadowBot", pubkey=me.get_public_key().hex())
     return h
 
 
 async def test_a_verified_status_is_recorded_with_its_advert_name(hub):
     other = ident()
-    hub.store.upsert_node(other.get_public_key().hex(), name="SaBot", type="chat")
+    hub.store.upsert_node(other.get_public_key().hex(), name="ZeBot", type="chat")
     await hub._on_channel_data(4, DATA_TYPE, signed(other), 6.0, 2)
     (row,) = hub.peers.rows()
-    assert (row["name"], row["version"], row["hops"]) == ("SaBot", "2.0.0", 2)
+    assert (row["name"], row["version"], row["hops"]) == ("ZeBot", "2.0.0", 2)
 
 
 async def test_an_unknown_key_is_named_by_its_prefix(hub):
@@ -167,14 +167,14 @@ async def test_no_status_without_the_channel(hub):
 async def test_openbots_command_lists_verified_bots_only_on_openbot(hub):
     from .helpers import channel_msg, grp_frame
     other = ident()
-    hub.store.upsert_node(other.get_public_key().hex(), name="SaBot", type="chat")
+    hub.store.upsert_node(other.get_public_key().hex(), name="ZeBot", type="chat")
     await hub._on_channel_data(4, DATA_TYPE, signed(other), 6.0, 1)
     hub.correlator.channel_hashes[4] = chan_hash("#openbot")
     raw, pl = grp_frame("bob: !openbots", channel="#openbot")
     await hub._on_raw_frame(raw, 6.0, -90)
     await hub._on_message(channel_msg("bob: !openbots", pl, idx=4))
     assert [j.text for j in hub.tx._jobs] == [
-        "openbots: LibertyHillBot %s (me), SaBot 2.0.0" % __version__]
+        "openbots: AspenMeadowBot %s (me), ZeBot 2.0.0" % __version__]
     hub.tx._jobs.clear()
     await deliver(hub, "bob: !openbots")
     assert len(hub.tx) == 0
@@ -457,8 +457,8 @@ def test_dashboard_rows():
             dict(base, pubkey="bb", name="Far", hops=SHARE_MAX_HOPS + 1, last_seen=now - 60),
             dict(base, pubkey="cc", name="Quiet", hops=1, last_seen=now - QUIET_S - 1),
             dict(base, pubkey="dd", name="Gone", hops=1, last_seen=now - RECENT_S - 1)]
-    nodes = {"aa": {"lat": 30.5, "lon": -97.8, "type": "chat"}, "cc": {"lat": 0.0, "lon": 0.0}}
-    out = {r["name"]: r for r in dashboard(rows, nodes.get, (30.4, -97.8), now)}
+    nodes = {"aa": {"lat": 37.5, "lon": -105.8, "type": "chat"}, "cc": {"lat": 0.0, "lon": 0.0}}
+    out = {r["name"]: r for r in dashboard(rows, nodes.get, (37.4, -105.8), now)}
     assert set(out) == {"Near", "Far", "Quiet"}                 # 7 days only
     assert out["Near"]["km"] == pytest.approx(11.1, abs=0.1) and out["Near"]["sharing"]
     assert not out["Far"]["sharing"] and out["Far"]["km"] is None
@@ -470,14 +470,14 @@ def test_dashboard_rows():
 async def test_openbots_page_action(hub):
     other = ident()
     key = other.get_public_key().hex()
-    hub.store.upsert_node(key, name="SaBot", type="chat", lat=30.5, lon=-97.8)
-    hub.node["self_pos"] = (30.4, -97.8)
+    hub.store.upsert_node(key, name="ZeBot", type="chat", lat=37.5, lon=-105.8)
+    hub.node["self_pos"] = (37.4, -105.8)
     await hub._on_channel_data(4, DATA_TYPE, signed(other), 6.0, 2)
     out = await hub.execute("openbots", {})
-    assert out["self"]["name"] == "LibertyHillBot" and out["self"]["version"] == __version__
-    assert out["slot"] == 4 and out["self"]["lat"] == 30.4
+    assert out["self"]["name"] == "AspenMeadowBot" and out["self"]["version"] == __version__
+    assert out["slot"] == 4 and out["self"]["lat"] == 37.4
     (p,) = out["peers"]
-    assert p["name"] == "SaBot" and p["km"] == pytest.approx(11.1, abs=0.1)
+    assert p["name"] == "ZeBot" and p["km"] == pytest.approx(11.1, abs=0.1)
     assert p["hops"] == 2 and p["sharing"] and not p["quiet"]
     json.dumps(out)                                              # fits runtime.json
 

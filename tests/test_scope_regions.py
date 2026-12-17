@@ -27,7 +27,7 @@ class FakeCoreScope:
         return {"regions": self._regions or [], "partial": None}
 
 
-def make_hub(tmp_path, regions=("#tx-dfw",), corescope=True):
+def make_hub(tmp_path, regions=("#co-den",), corescope=True):
     cfg = {"regions": list(regions)}
     if corescope:
         cfg["corescope"] = {"enabled": True, "base_url": CS_URL}
@@ -40,33 +40,33 @@ def runtime(h, tmp_path):
     return json.loads((tmp_path / "runtime.json").read_text())["regions"]
 
 
-ROWS = [{"name": "#tx-dfw", "packets": 1203, "repeaters": 9},
-        {"name": "#tx-fw", "packets": 88, "repeaters": 2}]
+ROWS = [{"name": "#co-den", "packets": 1203, "repeaters": 9},
+        {"name": "#co-fc", "packets": 88, "repeaters": 2}]
 
 
 async def test_scoped_frames_heard_are_counted_per_region(tmp_path):
     h = make_hub(tmp_path)
     for i in range(3):
-        raw, _ = grp_frame("bob: %d" % i, region="#tx-dfw")
+        raw, _ = grp_frame("bob: %d" % i, region="#co-den")
         await h._on_raw_frame(raw, 6.0, -90)
     raw, _ = grp_frame("bob: plain")                       # unscoped flood
     await h._on_raw_frame(raw, 6.0, -90)
     rg = runtime(h, tmp_path)
     assert rg["scoped_packets"] == 3
-    assert rg["heard"][0]["name"] == "#tx-dfw" and rg["heard"][0]["packets"] == 3
+    assert rg["heard"][0]["name"] == "#co-den" and rg["heard"][0]["packets"] == 3
     assert rg["heard"][0]["verified"] is True
 
 
 async def test_non_text_scoped_frames_count_too(tmp_path):
     h = make_hub(tmp_path)
-    raw, _ = grp_frame("bob: x", region="#tx-dfw")
+    raw, _ = grp_frame("bob: x", region="#co-den")
     advert_like = bytes([raw[0] & 0x03 | (4 << 2)]) + raw[1:]   # payload type ADVERT
     from openhop_openbot.mesh.frames import decode_frame_header, transport_code
     hdr = decode_frame_header(advert_like)
-    code = transport_code(region_key("#tx-dfw"), 4, hdr["payload"])
+    code = transport_code(region_key("#co-den"), 4, hdr["payload"])
     advert_like = advert_like[:1] + code.to_bytes(2, "little") + advert_like[3:]
     await h._on_raw_frame(advert_like, 6.0, -90)
-    assert runtime(h, tmp_path)["heard"][0]["name"] == "#tx-dfw"
+    assert runtime(h, tmp_path)["heard"][0]["name"] == "#co-den"
 
 
 async def test_refresh_caches_the_list_and_watches_unticked_regions(tmp_path):
@@ -74,8 +74,8 @@ async def test_refresh_caches_the_list_and_watches_unticked_regions(tmp_path):
     h.engine.corescope = FakeCoreScope(regions=ROWS)
     res = await h.execute("corescope_regions", {})
     assert res == {"regions": 2, "partial": None}
-    assert h.regionwatch.watching() == ["#tx-dfw", "#tx-fw"]
-    assert "#tx-fw" in h.regionwatch.candidates and "#tx-dfw" in h.regionwatch.enabled
+    assert h.regionwatch.watching() == ["#co-den", "#co-fc"]
+    assert "#co-fc" in h.regionwatch.candidates and "#co-den" in h.regionwatch.enabled
     cs = runtime(h, tmp_path)["corescope"]
     assert cs["enabled"] and cs["regions"] == ROWS and cs["error"] is None
     assert time.time() - cs["fetched_at"] < 5
@@ -88,7 +88,7 @@ async def test_cached_list_is_used_after_a_restart(tmp_path):
     h.engine.corescope = FakeCoreScope(regions=ROWS)
     await h.execute("corescope_regions", {})
     h2 = make_hub(tmp_path)
-    assert "#tx-fw" in h2.regionwatch.candidates
+    assert "#co-fc" in h2.regionwatch.candidates
     assert runtime(h2, tmp_path)["corescope"]["regions"] == ROWS
 
 
@@ -101,7 +101,7 @@ async def test_a_failed_refresh_keeps_the_last_list_and_says_why(tmp_path):
         await h.execute("corescope_regions", {})
     cs = runtime(h, tmp_path)["corescope"]
     assert cs["regions"] == ROWS and "503" in cs["error"] and cs["error_at"] >= cs["fetched_at"]
-    assert "#tx-fw" in h.regionwatch.candidates
+    assert "#co-fc" in h.regionwatch.candidates
 
 
 async def test_a_list_from_another_corescope_is_not_used(tmp_path):
@@ -109,7 +109,7 @@ async def test_a_list_from_another_corescope_is_not_used(tmp_path):
     h.engine.corescope = FakeCoreScope(regions=ROWS)
     await h.execute("corescope_regions", {})
     (tmp_path / "config.json").write_text(json.dumps(
-        {"regions": ["#tx-dfw"], "corescope": {"enabled": True, "base_url": "https://other.example"}}))
+        {"regions": ["#co-den"], "corescope": {"enabled": True, "base_url": "https://other.example"}}))
     assert h._reload_config()
     assert h.regionwatch.candidates == {}
     assert runtime(h, tmp_path)["corescope"]["regions"] == []
@@ -122,7 +122,7 @@ async def test_corescope_off_means_no_candidates_and_no_refresh(tmp_path):
     rg = runtime(h, tmp_path)
     assert rg["corescope"] == {"enabled": False, "fetched_at": None, "error": None,
                                "error_at": None, "partial": None, "regions": []}
-    assert rg["watching"] == ["#tx-dfw"]
+    assert rg["watching"] == ["#co-den"]
 
 
 async def test_the_region_list_has_its_own_switch(tmp_path):
@@ -131,11 +131,11 @@ async def test_the_region_list_has_its_own_switch(tmp_path):
     h = make_hub(tmp_path)
     h.engine.corescope = FakeCoreScope(regions=ROWS)
     await h.execute("corescope_regions", {})
-    assert set(h.regionwatch.candidates) == {"#tx-fw"}
+    assert set(h.regionwatch.candidates) == {"#co-fc"}
 
     def write(regions):
         (tmp_path / "config.json").write_text(json.dumps(
-            {"regions": ["#tx-dfw"],
+            {"regions": ["#co-den"],
              "corescope": {"enabled": True, "base_url": CS_URL, "regions": regions}}))
         assert h._reload_config()
 
@@ -148,7 +148,7 @@ async def test_the_region_list_has_its_own_switch(tmp_path):
     assert h._cs_list_client() is None
 
     write(True)
-    assert set(h.regionwatch.candidates) == {"#tx-fw"}
+    assert set(h.regionwatch.candidates) == {"#co-fc"}
     assert runtime(h, tmp_path)["corescope"]["regions"] == ROWS
 
 
@@ -181,9 +181,9 @@ async def test_ticking_a_region_moves_it_from_candidates_to_enabled(tmp_path):
     h.engine.corescope = FakeCoreScope(regions=ROWS)
     await h.execute("corescope_regions", {})
     (tmp_path / "config.json").write_text(json.dumps(
-        {"regions": ["#tx-dfw", "#tx-fw"], "corescope": {"enabled": True, "base_url": CS_URL}}))
+        {"regions": ["#co-den", "#co-fc"], "corescope": {"enabled": True, "base_url": CS_URL}}))
     assert h._reload_config()
-    assert set(h.regionwatch.enabled) == {"#tx-dfw", "#tx-fw"} and not h.regionwatch.candidates
+    assert set(h.regionwatch.enabled) == {"#co-den", "#co-fc"} and not h.regionwatch.candidates
 
 
 def test_refresh_is_due(tmp_path):
@@ -293,10 +293,10 @@ async def test_the_bots_own_relayed_messages_do_not_count(tmp_path):
     h.correlator.channel_hashes[1] = chan_hash("#bot")
     h.node["name"] = "openbot"
     for i in range(4):
-        raw, _ = grp_frame("openbot: reply %d" % i, region="#tx-dfw", real=True, ts=1000 + i)
+        raw, _ = grp_frame("openbot: reply %d" % i, region="#co-den", real=True, ts=1000 + i)
         await h._on_raw_frame(raw, 6.0, -90)
     assert runtime(h, tmp_path)["scoped_packets"] == 0
-    raw, _ = grp_frame("bob: hi", region="#tx-dfw", real=True)
+    raw, _ = grp_frame("bob: hi", region="#co-den", real=True)
     await h._on_raw_frame(raw, 6.0, -90)
     rg = runtime(h, tmp_path)
     assert rg["scoped_packets"] == 1 and rg["heard"][0]["packets"] == 1
@@ -306,7 +306,7 @@ async def test_own_adverts_do_not_count(tmp_path, monkeypatch):
     import openhop_openbot.hub as hubmod
     h = make_hub(tmp_path)
     h.node["pubkey"] = "ab" * 32
-    raw, _ = grp_frame("x: y", region="#tx-dfw")
+    raw, _ = grp_frame("x: y", region="#co-den")
     monkeypatch.setattr(hubmod, "decode_advert_frame",
                         lambda raw: {"pubkey": bytes.fromhex("ab" * 32), "path": b""})
     await h._on_raw_frame(raw, 6.0, -90)

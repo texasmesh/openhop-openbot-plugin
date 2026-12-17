@@ -39,7 +39,7 @@ def feature(**over):
         "sent": "2026-12-15T14:02:00-06:00",
         "expires": "2026-12-15T22:00:00-06:00",
         "ends": None,
-        "geocode": {"UGC": ["TXC491", "TXZ173"], "SAME": ["048491"]},
+        "geocode": {"UGC": ["COC491", "COZ173"], "SAME": ["048491"]},
         "references": [{"identifier": REF, "sender": "w-nws.webmaster@noaa.gov",
                         "sent": "2026-12-15T10:00:00-06:00"}],
         "headline": "ignored @everyone",
@@ -73,7 +73,7 @@ def ok(obj, headers=None):
 def run_active(features, headers=None):
     f = FakeFetch(default=ok({"type": "FeatureCollection", "features": features},
                              headers if headers is not None else {"date": DATE}))
-    return NWS(fetch=f).active(["TXC491", "TXZ173"]), f
+    return NWS(fetch=f).active(["COC491", "COZ173"]), f
 
 
 # --- active -----------------------------------------------------------------
@@ -84,17 +84,17 @@ def test_active_parses_a_realistic_feature():
     assert got.server_time == DATE_TS
     (a,) = got.alerts
     assert a == Alert(id=ID, event="Flood Warning", severity="Severe", message_type="Update",
-                      sent=1797364920.0, expires=1797393600.0, ugc=("TXC491", "TXZ173"),
+                      sent=1797364920.0, expires=1797393600.0, ugc=("COC491", "COZ173"),
                       references=((REF, 1797350400.0),))
     url, deadline, cap = f.calls[0]
     assert url == BASE + "/alerts/active?status=actual&message_type=alert,update" \
-                         "&zone=TXC491,TXZ173"
+                         "&zone=COC491,COZ173"
     assert (deadline, cap) == (15.0, 2 * 1024 * 1024)
 
 
 def test_active_empty_or_invalid_zones_make_no_request():
     f = FakeFetch()
-    for zones in ([], ["txc491", "TXC491\n", "http://x", 5]):
+    for zones in ([], ["coc491", "COC491\n", "http://x", 5]):
         got = NWS(fetch=f).active(zones)
         assert got.alerts == () and got.dropped == 0 and math.isfinite(got.server_time)
     assert f.calls == []
@@ -113,8 +113,8 @@ def test_active_empty_or_invalid_zones_make_no_request():
     {"expires": "2026-12-15T22:00:00"},              # no offset
     {"expires": None},
     {"ends": "soon"},
-    {"geocode": {"UGC": ["txc491", "TXX001", "<b>"]}},
-    {"geocode": {"UGC": "TXC491"}},
+    {"geocode": {"UGC": ["coc491", "TXX001", "<b>"]}},
+    {"geocode": {"UGC": "COC491"}},
     {"geocode": None},
 ])
 def test_active_each_rejection_is_counted(over):
@@ -130,8 +130,8 @@ def test_active_drops_non_dict_features_and_counts_over_the_cap():
 
 
 def test_active_keeps_only_matching_ugc_codes():
-    got, _ = run_active([feature(geocode={"UGC": ["TXC491", "bad", "TXC491", "OKZ001"]})])
-    assert got.alerts[0].ugc == ("TXC491", "OKZ001")
+    got, _ = run_active([feature(geocode={"UGC": ["COC491", "bad", "COC491", "OKZ001"]})])
+    assert got.alerts[0].ugc == ("COC491", "OKZ001")
 
 
 def test_references_are_filtered_and_capped():
@@ -173,7 +173,7 @@ def test_server_time_from_date_header_else_local(monkeypatch):
 ])
 def test_active_bad_responses_raise_without_the_body(resp):
     with pytest.raises(NWSError) as ei:
-        NWS(fetch=FakeFetch(default=resp)).active(["TXC491"])
+        NWS(fetch=FakeFetch(default=resp)).active(["COC491"])
     assert "secret" not in str(ei.value)
 
 
@@ -181,7 +181,7 @@ def test_fetch_exceptions_are_wrapped():
     def boom(url, d, m):
         raise RuntimeError("leaky detail 39.7,-105.0")
     with pytest.raises(NWSError) as ei:
-        NWS(fetch=boom).active(["TXC491"])
+        NWS(fetch=boom).active(["COC491"])
     assert "39.7" not in str(ei.value) and "leaky" not in str(ei.value)
 
 
@@ -195,8 +195,8 @@ def test_clean_strips_markup_controls_and_normalises():
     assert clean("Doña Ana", 100) == "Dona Ana"
     assert clean("Añasco", 100) == "Anasco"
     assert clean("Doña", 100) == "Dona"                # already decomposed
-    assert clean("Williamson, TX (O'Brien) & Co.; 1/2: a-b", 100) == \
-        "Williamson, TX (O'Brien) & Co.; 1/2: a-b"
+    assert clean("Broomfield, CO (O'Brien) & Co.; 1/2: a-b", 100) == \
+        "Broomfield, CO (O'Brien) & Co.; 1/2: a-b"
     assert clean("abcdef  ", 3) == "abc"
     assert clean("ab   cd", 3) == "ab"
     assert clean(None, 10) == "" and clean(5, 10) == "" and clean("x", 0) == ""
@@ -204,7 +204,7 @@ def test_clean_strips_markup_controls_and_normalises():
 
 @pytest.mark.parametrize("lat,lon,want", [
     (39.7, -105.0, True),           # Denver
-    (30.5, -97.7, True),            # Texas
+    (37.5, -105.7, True),            # Texas
     (61.2, -149.9, True),           # Anchorage
     (21.3, -157.8, True),           # Honolulu
     (18.4, -66.1, True),            # San Juan
@@ -224,7 +224,7 @@ def test_in_us(lat, lon, want):
 
 def test_cell_rounds_to_a_tenth():
     assert cell(39.7392, -104.9903) == (39.7, -105.0)
-    assert cell(30.26, -97.74) == (30.3, -97.7)
+    assert cell(37.26, -105.74) == (37.3, -105.7)
     lat, lon = cell(-0.04, 0.04)
     assert "%.1f,%.1f" % (lat, lon) == "0.0,0.0"
 
@@ -270,11 +270,11 @@ def test_point_zones_404_and_outside_us():
 
 
 def test_point_zones_never_fetches_a_response_url():
-    f = FakeFetch(denver_routes(county="http://evil/zones/county/TXC001",
+    f = FakeFetch(denver_routes(county="http://evil/zones/county/COC001",
                                 forecast="https://evil.example/x?u=../../COZ040#"))
-    f.routes[zpath("TXC001")] = zone_props("TXC001", "Anderson", "TX", "county")
+    f.routes[zpath("COC001")] = zone_props("COC001", "Anderson", "CO", "county")
     got = NWS(fetch=f).point_zones(39.7, -105.0)
-    assert got == [Zone("TXC001", "Anderson", "TX", "county")]
+    assert got == [Zone("COC001", "Anderson", "CO", "county")]
     assert all(c[0].startswith(BASE + "/") and "evil" not in c[0] for c in f.calls)
 
 
@@ -315,18 +315,18 @@ def test_points_requests_are_spaced_a_second_apart():
 def test_zone_bad_code_makes_no_request():
     f = FakeFetch()
     n = NWS(fetch=f)
-    for code in ("txc491", "TXX491", "TXC49", "TXC491\n", "../x", None, 491):
+    for code in ("coc491", "COX491", "COC49", "COC491\n", "../x", None, 491):
         assert n.zone(code) is None
     assert f.calls == []
 
 
 def test_zone_kinds_404_and_cleaning():
-    f = FakeFetch({zpath("TXC491"): zone_props("TXC491", "Williamson‮!", "Texas",
+    f = FakeFetch({zpath("COC491"): zone_props("COC491", "Broomfield‮!", "Colorado",
                                                        "county")})
     n = NWS(fetch=f)
-    assert n.zone("TXC491") == Zone("TXC491", "Williamson", "Te", "county")
-    assert n.zone("TXZ173") is None
-    assert f.calls[-1][0] == BASE + zpath("TXZ173")
+    assert n.zone("COC491") == Zone("COC491", "Broomfield", "Co", "county")
+    assert n.zone("COZ173") is None
+    assert f.calls[-1][0] == BASE + zpath("COZ173")
 
 
 # --- default fetcher --------------------------------------------------------
@@ -385,7 +385,7 @@ def test_default_fetch_sends_headers_and_returns_the_body(monkeypatch):
 
 def test_nws_uses_its_user_agent(monkeypatch):
     op = use_opener(monkeypatch, FakeResp(b'{"features": []}'))
-    NWS(user_agent="Ops/2 (me@example.com)").active(["TXC491"])
+    NWS(user_agent="Ops/2 (me@example.com)").active(["COC491"])
     assert op.requests[0][0].get_header("User-agent") == "Ops/2 (me@example.com)"
 
 

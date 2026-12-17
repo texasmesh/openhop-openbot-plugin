@@ -38,14 +38,14 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{sender}` | Who sent the command | `bob` |
 | `{args}` | Text after the trigger | `2d6` |
 | `{channel}` | Channel, `dm` for a DM | `#bot` |
-| `{region}` | `#name`, `*`, `?` or `direct` | `#tx-dfw` |
-| `{region_tag}` | ` [#name]` if region-scoped, else empty | ` [#tx-dfw]` |
+| `{region}` | `#name`, `*`, `?` or `direct` | `#co-den` |
+| `{region_tag}` | ` [#name]` if region-scoped, else empty | ` [#co-den]` |
 | `{gateway}` | This bot's node name | `alice-bot` |
 | `{snr}` / `{rssi}` | Signal the request was heard at, `?` if unknown | `5.5` |
 | `{took}` | Seconds from the sender's own timestamp on the message to when this node heard it, one decimal. `?` without a timestamp, or when the sender's clock is ahead of ours or over an hour behind | `4.6` |
 | `{hops}` | Hop count | `3` |
 | `{time}` / `{date}` | Local time / date (node timezone) | `14:05 CST` / `2026-11-09` |
-| `{path}` | Hop count and hop hashes of the request; with `corescope.enabled`, plus a short link to the route on CoreScope's map | `@[bob] [3h] 03b9,4216,d924 https://v.gd/AbC123` |
+| `{path}` | Hop count and hop hashes of the request; with `corescope.enabled`, plus a short link to the route on CoreScope's map | `@[bob] [3h] 1a2b,6e7f,c8d9 https://v.gd/AbC123` |
 | `{pathbot}` | Alias of `{path}` | same |
 | `{pathnames}` | Resolve the request's hops to names and distance. With `corescope.enabled`, CoreScope's nodes are added to the roster for the lookup | `@[bob] [3h] ~14.2mi RptA>RptB>c3d4?` |
 | `{mpath}` | Needs `corescope.enabled`; renders empty without it, so the command stays silent. Renders an acknowledgement, then `corescope.mpath_wait_s` later the bot sends a second message: every route the request took to CoreScope's observers and a short link to the packet on CoreScope | `@[bob] asking CoreScope's observers, back in 30s`, then `@[bob] 9 routes to 6 observers, 1-5 hops, 2 direct https://v.gd/AbC123` |
@@ -60,7 +60,7 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{top_relays N}` | Busiest relays in heard paths, 24h | `RptA(40) / RptB(22)` |
 | `{forecast PLACE}` / `{wx PLACE}` | Open-Meteo forecast for a postal code, city or `lat,lon` anywhere, geocoded with OpenStreetMap Nominatim (see `weather.*` in SETUP). No argument replies with usage | `Karlsruhe, DE: 7C Lt rain, wind 1km/h \| Today 9/7C Lt showers 73% \| Wed 13/8C Lt showers 75%` |
 | `{satpass NAME [PLACE]}` / `{sat …}` | The next pass of a satellite (one packet): a short name (`iss`, `so-50`, your own on the Satellites page) or a NORAD number, over the place given, else the sender's advertised position, else this node. Predicted on the node from CelesTrak elements (see `satellites.*` in SETUP); `vis` marks a pass you can see by eye. No argument replies with usage | `ISS for you: Tue 19:42 NW>SE 67° 6m vis` |
-| `{alerts}` | Active National Weather Service alerts in the areas set under **Weather alerts**, from the last check (refreshed when over 5 minutes old). When the last good check is over 10 minutes old it says so instead of "no active alerts". US only; see [SETUP.md](SETUP.md#weather-alerts-noaa) | `alerts as of 14:02: Flood Warning (Williamson, TX) til 9:30 AM` |
+| `{alerts}` | Active National Weather Service alerts in the areas set under **Weather alerts**, from the last check (refreshed when over 5 minutes old). When the last good check is over 10 minutes old it says so instead of "no active alerts". US only; see [SETUP.md](SETUP.md#weather-alerts-noaa) | `alerts as of 14:02: Flood Warning (Broomfield, CO) til 9:30 AM` |
 | `{roll 2d6}` / `{roll 100}` | Dice, up to 20 dice | `2d6: 3+4 = 7` |
 | `{pick a, b, c}` | One of the options | `b` |
 | `{8ball}` | Magic 8-ball | `outlook good` |
@@ -68,8 +68,8 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{help}` | Triggers of enabled commands (commands using `{mpath}` only when CoreScope is on) | `cmds: !path !ping !seen` |
 | `{uptime}` | Bot uptime | `up 3d04h` |
 | `{version}` | Plugin version | `openbot 1.0.0` |
-| `{openbots}` | The OpenBots whose signed status was heard on #openbot in the last 7 days, this one first | `openbots: LibertyHillBot 2.0.0 (me), SaBot 2.0.0` |
-| `{channels}` | Hashtag channels heard nearby (channel discovery). With `add #name`, tries a name; with `del #name`, hides one (discovery admins, by DM) | `channels: #wardriving, #test*, #houston (* heard here)` |
+| `{openbots}` | The OpenBots whose signed status was heard on #openbot in the last 7 days, this one first | `openbots: AspenMeadowBot 2.0.0 (me), ZeBot 2.0.0` |
+| `{channels}` | Hashtag channels heard nearby (channel discovery). With `add #name`, tries a name; with `del #name`, hides one (discovery admins, by DM) | `channels: #wardriving, #test*, #greeley (* heard here)` |
 | `{region_check}` | How the request was scoped, as the radio heard it: a configured region, a region this node doesn't know (with the ones it does, when they fit), no region, a direct route, or couldn't tell (the packet was not matched) | `@[bob] heard with no region: every repeater passes it on, across the whole mesh. Set a region in your app to keep it local` |
 | `{me}` | What this node knows about the sender: this message's hops and SNR, their adverts, distance from this node (or whether a position is on file), and messages heard from them in 24 h. A DM sender is found by key, a channel sender by exact name (several nodes with the name are flagged). Detail is dropped from the end to fit | `@[bob] this msg 2 hops, SNR 6.5, first advert 12d ago, last 3h ago, 14.2mi from here, 23 msgs in 24h` |
 | `{about}` | What the bot is: OpenBot and its version, uptime, the trigger of the enabled `{help}` command (left out when there is none) and the website (https://openbot.party). Uptime, then the help pointer, then the link are dropped if it would not fit one message | `OpenBot 1.3.0: MeshCore command bot for openHop Repeater. Up 3d04h. !help for commands. https://openbot.party` |
@@ -90,7 +90,7 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 treat the figure as good to about a second; a sender with an unset or wrong
 clock gets `?`. For a signal report instead, use
 `@[{sender}] pong {hops}h snr {snr} via {gateway}{region_tag}`, which gives
-`@[bob] pong 2h snr 5.5 via alice-bot [#tx-dfw]`.
+`@[bob] pong 2h snr 5.5 via alice-bot [#co-den]`.
 
 ### Path
 
@@ -99,7 +99,7 @@ clock gets `?`. For a signal report instead, use
  "cooldown_s": 10}
 ```
 
-Gives `@[bob] [3h] 03b9,4216,d924 https://v.gd/AbC123`. The built-in already addresses the
+Gives `@[bob] [3h] 1a2b,6e7f,c8d9 https://v.gd/AbC123`. The built-in already addresses the
 sender, so the template is just `{path}`. See
 [SETUP.md](SETUP.md#path) for how to read it.
 
@@ -114,12 +114,12 @@ sender, so the template is just `{path}`. See
 ### Weather announcement with cron
 
 ```json
-{"id": "wx-morning", "enabled": true, "channel": "#bot", "region": "#tx-dfw",
+{"id": "wx-morning", "enabled": true, "channel": "#bot", "region": "#co-den",
  "schedule": "0 7 * * 1-5",
- "text": "{forecast 76131}"}
+ "text": "{forecast 80538}"}
 ```
 
-Weekdays at 07:00 in `node.timezone`, scoped to `#tx-dfw`. An announcement
+Weekdays at 07:00 in `node.timezone`, scoped to `#co-den`. An announcement
 has no requester, so name the place in the template. Use `"schedule": "every 6h"` for a plain interval. Mind the 160 byte
 cap: if a forecast is long, the end is cut. Test first with `announce_now`
 from the UI.

@@ -109,7 +109,7 @@ def notifier(events=("update", "ignored", "started", "problems"), targets=None, 
     n = Notifier(send, clock=clock)
     n.configure({"targets": targets if targets is not None else
                  [{"kind": "channel", "channel": "#ops", "region": ""},
-                  {"kind": "dm", "pubkey": ADMIN, "name": "zach"}],
+                  {"kind": "dm", "pubkey": ADMIN, "name": "zane"}],
                  "events": {e: True for e in events}, "max_per_hour": cap})
     return n, sent, clock
 
@@ -169,10 +169,10 @@ def test_a_target_that_cannot_send_is_reported():
     sent = []
     n = Notifier(lambda t, text: "not a contact" if t["kind"] == "dm" else sent.append(text))
     n.configure({"targets": [{"kind": "channel", "channel": "#ops"},
-                             {"kind": "dm", "pubkey": ADMIN, "name": "zach"}],
+                             {"kind": "dm", "pubkey": ADMIN, "name": "zane"}],
                  "events": {"started": True}})
     out = n.notify("started", "hi")
-    assert out["sent"] == 1 and out["failed"] == ["zach: not a contact"]
+    assert out["sent"] == 1 and out["failed"] == ["zane: not a contact"]
 
 
 def test_test_message_ignores_event_switches():
@@ -186,10 +186,10 @@ def test_notify_config_is_validated():
     cfg, problems = validate({
         "scope": {"protected_channels": ["Public"]},
         "notify": {"targets": [
-            {"kind": "channel", "channel": "#ops", "region": "tx-dfw"},
+            {"kind": "channel", "channel": "#ops", "region": "co-den"},
             {"kind": "channel", "channel": "Public"},
             {"kind": "channel", "channel": ""},
-            {"kind": "dm", "pubkey": ADMIN.upper(), "name": "zach"},
+            {"kind": "dm", "pubkey": ADMIN.upper(), "name": "zane"},
             {"kind": "channel", "channel": "0"},
             {"kind": "dm", "pubkey": "abcd"},
             {"kind": "carrier-pigeon"},
@@ -197,8 +197,8 @@ def test_notify_config_is_validated():
             "events": {"update": True, "ignored": "yes", "bogus": True},
             "max_per_hour": 500}})
     n = cfg["notify"]
-    assert n["targets"] == [{"kind": "channel", "channel": "#ops", "region": "#tx-dfw"},
-                            {"kind": "dm", "pubkey": ADMIN, "name": "zach"}]
+    assert n["targets"] == [{"kind": "channel", "channel": "#ops", "region": "#co-den"},
+                            {"kind": "dm", "pubkey": ADMIN, "name": "zane"}]
     assert n["events"] == {"update": True, "ignored": False, "started": False, "problems": False,
                            "channels": False}
     assert n["max_per_hour"] == 6

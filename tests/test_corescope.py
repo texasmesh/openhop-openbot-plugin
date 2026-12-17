@@ -8,8 +8,8 @@ from openhop_openbot.engine.builtins import fn_pathnames
 from openhop_openbot.services.corescope import CoreScope, CoreScopeError, _default_get
 from openhop_openbot.store import Store
 
-PK_7DA9 = "7da93d0b4e22545dbb6d2ed1ca26fed63f6f37c7054e727b180b339cc6499304"
-PK_AB_FAR = "ab095acb51bbf808e7cb15c81393622fec64309b7c7728da3262308ee11b2701"
+PK_7DA9 = "7da9c0ffee15c0ffee15c0ffee15c0ffee15c0ffee15c0ffee15c0ffee15c0ff"
+PK_AB_FAR = "abf84ed94fd0b6bd12335fe7fde914f041c1d45d8d582bd0f9fd1c3894acbc6f"
 PK_AB_NEAR = "ab12" + "1" * 60
 PK_AB12_FAR = "ab12" + "9" * 60
 
@@ -40,38 +40,38 @@ class FakeGet:
 # ------------------------------------------------------------------ client --
 
 def test_resolve_hops_request_and_parsed_candidates():
-    get = FakeGet(data=payload(**{"7da9": [cand(PK_7DA9, "HOG-Repeater", 32.850299, -97.40788)]}))
+    get = FakeGet(data=payload(**{"7da9": [cand(PK_7DA9, "RidgeRepeater", 39.71234, -105.1234)]}))
     cs = CoreScope("https://analyzer.example.net/", user_agent="ua", get=get)
     out = cs.resolve_hops(["7DA9"])
     url, headers, timeout = get.calls[0]
     assert url == "https://analyzer.example.net/api/resolve-hops?hops=7da9"
     assert headers["User-Agent"] == "ua" and timeout <= 5
-    assert out == {"7da9": [{"pubkey": PK_7DA9, "name": "HOG-Repeater", "type": None,
-                             "lat": 32.850299, "lon": -97.40788, "last_heard": None}]}
+    assert out == {"7da9": [{"pubkey": PK_7DA9, "name": "RidgeRepeater", "type": None,
+                             "lat": 39.71234, "lon": -105.1234, "last_heard": None}]}
 
 
 def test_resolve_hops_sends_whole_chain_in_one_request():
-    get = FakeGet(data=payload(**{"90e2": [], "fe27": []}))
+    get = FakeGet(data=payload(**{"3c4d": [], "b7a1": []}))
     cs = CoreScope("http://corescope.lan:8080", get=get)
-    assert cs.resolve_hops(["90e2", "fe27"]) == {"90e2": [], "fe27": []}
-    assert [c[0] for c in get.calls] == ["http://corescope.lan:8080/api/resolve-hops?hops=90e2,fe27"]
+    assert cs.resolve_hops(["3c4d", "b7a1"]) == {"3c4d": [], "b7a1": []}
+    assert [c[0] for c in get.calls] == ["http://corescope.lan:8080/api/resolve-hops?hops=3c4d,b7a1"]
 
 
 def test_malformed_candidates_are_dropped_or_cleaned():
     rows = [
-        cand(PK_AB_NEAR, "Good", 30.6, -97.8),
-        cand("cd" + "0" * 62, "WrongPrefix", 30.0, -97.0),     # not this hop
-        cand("ab-not-hex", "BadKey", 30.0, -97.0),
+        cand(PK_AB_NEAR, "Good", 37.6, -105.8),
+        cand("cd" + "0" * 62, "WrongPrefix", 37.0, -105.0),     # not this hop
+        cand("ab-not-hex", "BadKey", 37.0, -105.0),
         cand(None, "NoKey"),
         cand(PK_AB_FAR, "x" * 80, 0, 0),                       # 0,0 = no fix; long name
-        cand("ab" + "2" * 62, 12345, 91.0, -97.0),             # non-str name, lat off-globe
+        cand("ab" + "2" * 62, 12345, 91.0, -105.0),             # non-str name, lat off-globe
         cand("ab" + "3" * 62, "Bools", True, False),
         "not-a-dict",
     ]
     out = CoreScope("https://cs.example", get=FakeGet(data=payload(ab=rows))).resolve_hops(["ab"])
     got = {c["pubkey"]: c for c in out["ab"]}
     assert set(got) == {PK_AB_NEAR, PK_AB_FAR, "ab" + "2" * 62, "ab" + "3" * 62}
-    assert got[PK_AB_NEAR]["lat"] == 30.6 and got[PK_AB_NEAR]["name"] == "Good"
+    assert got[PK_AB_NEAR]["lat"] == 37.6 and got[PK_AB_NEAR]["name"] == "Good"
     assert got[PK_AB_FAR]["lat"] is None and len(got[PK_AB_FAR]["name"]) == 32
     assert got["ab" + "2" * 62]["name"] is None and got["ab" + "2" * 62]["lat"] is None
     assert got["ab" + "3" * 62]["lat"] is None
@@ -79,7 +79,7 @@ def test_malformed_candidates_are_dropped_or_cleaned():
 
 def test_hash_missing_from_response_has_no_candidates():
     cs = CoreScope("https://cs.example", get=FakeGet(data={"resolved": {}}))
-    assert cs.resolve_hops(["90e2"]) == {"90e2": []}
+    assert cs.resolve_hops(["3c4d"]) == {"3c4d": []}
 
 
 @pytest.mark.parametrize("status,data", [
@@ -87,17 +87,17 @@ def test_hash_missing_from_response_has_no_candidates():
 ])
 def test_bad_responses_raise(status, data):
     with pytest.raises(CoreScopeError):
-        CoreScope("https://cs.example", get=FakeGet(status, data)).resolve_hops(["90e2"])
+        CoreScope("https://cs.example", get=FakeGet(status, data)).resolve_hops(["3c4d"])
 
 
 def test_network_errors_become_corescope_errors():
     def boom(url, headers, timeout):
         raise OSError("connection refused")
     with pytest.raises(CoreScopeError):
-        CoreScope("https://cs.example", get=boom).resolve_hops(["90e2"])
+        CoreScope("https://cs.example", get=boom).resolve_hops(["3c4d"])
 
 
-@pytest.mark.parametrize("hops", [[], ["zz"], ["90e2", "fe"], ["90e2" * 4], ["90e2,fe27"]])
+@pytest.mark.parametrize("hops", [[], ["zz"], ["3c4d", "fe"], ["3c4d" * 4], ["3c4d,b7a1"]])
 def test_bad_hops_rejected_before_any_request(hops):
     get = FakeGet(data={"resolved": {}})
     with pytest.raises(ValueError):
@@ -166,8 +166,8 @@ def test_default_get_rejects_oversize_or_non_json(server, path):
 
 def ctx(corescope, **kw):
     base = {"store": Store(":memory:"), "corescope": corescope, "sender": "bob", "hops_n": 2,
-            "hops": ["90e2", "fe27"], "hash_size": 2, "gateway": "openbot",
-            "self_pos": (32.8, -97.2), "self_pubkey": "ab" * 32, "units": "imperial",
+            "hops": ["3c4d", "b7a1"], "hash_size": 2, "gateway": "openbot",
+            "self_pos": (39.8, -105.2), "self_pubkey": "ab" * 32, "units": "imperial",
             "extra": []}
     base.update(kw)
     return base
@@ -179,31 +179,31 @@ def remote(**hops):
 
 
 def test_path_names_hops_the_local_roster_has_never_heard():
-    cs, _ = remote(**{"90e2": [cand("90e2" + "0" * 60, "RptA", 32.9, -97.3)],
-                      "fe27": [cand("fe27" + "0" * 60, "RptB", 32.85, -97.25)]})
+    cs, _ = remote(**{"3c4d": [cand("3c4d" + "0" * 60, "RptA", 39.9, -105.3)],
+                      "b7a1": [cand("b7a1" + "0" * 60, "RptB", 39.85, -105.25)]})
     out = fn_pathnames(ctx(cs), None)
     assert out.startswith("@[bob] [2h] ~") and out.endswith("mi RptA>RptB")
 
 
 def test_path_picks_the_nearby_candidate_not_corescopes_first_pick():
-    cs, _ = remote(ab12=[cand(PK_AB12_FAR, "AMA-Rpt", 35.2, -101.8),
-                         cand(PK_AB_NEAR, "Near-Rpt", 30.6, -97.8)])
-    out = fn_pathnames(ctx(cs, hops_n=1, hops=["ab12"], self_pos=(30.67, -97.92)), None)
+    cs, _ = remote(ab12=[cand(PK_AB12_FAR, "CHY-Rpt", 42.2, -109.8),
+                         cand(PK_AB_NEAR, "Near-Rpt", 37.6, -105.8)])
+    out = fn_pathnames(ctx(cs, hops_n=1, hops=["ab12"], self_pos=(37.67, -105.92)), None)
     assert out.endswith(" Near-Rpt") and "AMA" not in out
 
 
 def test_local_name_kept_and_missing_position_filled_from_corescope():
     store = Store(":memory:")
-    store.upsert_node("fe27" + "0" * 60, name="LocalB", type="repeater")      # no position
-    cs, _ = remote(**{"90e2": [cand("90e2" + "0" * 60, "RptA", 32.9, -97.3)],
-                      "fe27": [cand("fe27" + "0" * 60, "RemoteB", 32.85, -97.25)]})
+    store.upsert_node("b7a1" + "0" * 60, name="LocalB", type="repeater")      # no position
+    cs, _ = remote(**{"3c4d": [cand("3c4d" + "0" * 60, "RptA", 39.9, -105.3)],
+                      "b7a1": [cand("b7a1" + "0" * 60, "RemoteB", 39.85, -105.25)]})
     out = fn_pathnames(ctx(cs, store=store), None)
     assert out.endswith(" RptA>LocalB") and " ~" in out          # full distance, not ">"
 
 
 def test_path_falls_back_to_local_when_corescope_fails():
     cs = CoreScope("https://cs.example", get=FakeGet(503, {"error": "down"}))
-    assert fn_pathnames(ctx(cs), None) == "@[bob] [2h] 90e2>fe27"
+    assert fn_pathnames(ctx(cs), None) == "@[bob] [2h] 3c4d>b7a1"
 
 
 def test_direct_request_never_calls_corescope():
@@ -246,27 +246,27 @@ def audit(*declared):
 
 
 def test_regions_merge_traffic_and_declarations():
-    get = RouteGet({"/api/scope-stats": stats(("#tx-dfw", 1203), ("#tx-fw", 88)),
-                    "/api/scope-audit": audit(["tx-dfw", "tx-austin"], ["#tx-dfw"], [])})
+    get = RouteGet({"/api/scope-stats": stats(("#co-den", 1203), ("#co-fc", 88)),
+                    "/api/scope-audit": audit(["co-den", "co-aurora"], ["#co-den"], [])})
     out = CoreScope("https://cs.example", get=get).regions()
     assert [c[0] for c in get.calls] == ["https://cs.example/api/scope-stats?window=7d",
                                          "https://cs.example/api/scope-audit?window=1h"]
     assert out == {"partial": None, "regions": [
-        {"name": "#tx-dfw", "packets": 1203, "repeaters": 2},
-        {"name": "#tx-fw", "packets": 88, "repeaters": 0},
-        {"name": "#tx-austin", "packets": 0, "repeaters": 1},
+        {"name": "#co-den", "packets": 1203, "repeaters": 2},
+        {"name": "#co-fc", "packets": 88, "repeaters": 0},
+        {"name": "#co-aurora", "packets": 0, "repeaters": 1},
     ]}
 
 
 def test_regions_keep_case_and_drop_names_that_cannot_be_regions():
     get = RouteGet({
-        "/api/scope-stats": stats(("#TX-DFW", 5), ("*", 9), ("#a b", 1), ("#x,y", 1),
+        "/api/scope-stats": stats(("#CO-DEN", 5), ("*", 9), ("#a b", 1), ("#x,y", 1),
                                   ("#" + "z" * 33, 1), ("$priv", 1), ("#é", 1), ("", 3),
                                   ("##dup", 1)),
         "/api/scope-audit": audit(["#*", None, 7, "ok-okc", "ok-okc"])})
     names = [r["name"] for r in CoreScope("https://cs.example", get=get).regions()["regions"]]
-    # #TX-DFW and #tx-dfw are different keys on air, so case is kept.
-    assert names == ["#TX-DFW", "#ok-okc"]
+    # #CO-DEN and #co-den are different keys on air, so case is kept.
+    assert names == ["#CO-DEN", "#ok-okc"]
 
 
 def test_regions_tolerate_malformed_rows():
@@ -279,10 +279,10 @@ def test_regions_tolerate_malformed_rows():
 
 
 def test_regions_without_declarations_are_partial():
-    get = RouteGet({"/api/scope-stats": stats(("#tx-dfw", 4)),
+    get = RouteGet({"/api/scope-stats": stats(("#co-den", 4)),
                     "/api/scope-audit": OSError("timed out")})
     out = CoreScope("https://cs.example", get=get).regions()
-    assert out["regions"] == [{"name": "#tx-dfw", "packets": 4, "repeaters": 0}]
+    assert out["regions"] == [{"name": "#co-den", "packets": 4, "repeaters": 0}]
     assert "timed out" in out["partial"]
 
 

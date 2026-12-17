@@ -14,7 +14,7 @@ from openhop_openbot.engine.alerts import (BOOK_MAX, FRESH_S, HEARD_MAX, KEEP_MA
 TZ = "America/Chicago"
 # Tue 2026-12-15 14:02 in Chicago
 NOW = datetime(2026, 12, 15, 14, 2, tzinfo=ZoneInfo(TZ)).timestamp()
-ZONES = {"TXC491": "Williamson, TX", "TXC453": "Travis, TX", "TXZ192": "Williamson, TX"}
+ZONES = {"COC491": "Broomfield, CO", "COC453": "Gilpin, CO", "COZ192": "Broomfield, CO"}
 ALL = {"Extreme", "Severe", "Moderate", "Minor"}
 
 
@@ -30,7 +30,7 @@ class Alert:
     message_type: str = "Alert"
     sent: float = NOW - 60
     expires: float = NOW + 3600
-    ugc: tuple = ("TXC491",)
+    ugc: tuple = ("COC491",)
     references: tuple = ()
 
 
@@ -46,7 +46,7 @@ def test_new_fresh_alert_is_pending_with_its_own_key():
     assert [c.key for c in due] == [oid(1)]
     c = due[0]
     assert c.state == "pending" and c.code == code_for(oid(1))
-    assert c.area == "Williamson, TX" and c.first_seen == NOW
+    assert c.area == "Broomfield, CO" and c.first_seen == NOW
 
 
 def test_update_joins_chain_and_is_not_announced_again():
@@ -54,11 +54,11 @@ def test_update_joins_chain_and_is_not_announced_again():
     observe(book, Alert(oid(1)))
     book.mark(oid(1), "sent")
     upd = Alert(oid(2), message_type="Update", sent=NOW - 30, expires=NOW + 7200,
-                ugc=("TXC491", "TXC453"), references=((oid(1), NOW - 60),))
+                ugc=("COC491", "COC453"), references=((oid(1), NOW - 60),))
     assert observe(book, upd) == []
     [c] = book.active(NOW)
     assert c.key == oid(1) and c.state == "sent"
-    assert c.expires == NOW + 7200 and c.area == "Williamson, TX; Travis, TX"
+    assert c.expires == NOW + 7200 and c.area == "Broomfield, CO; Gilpin, CO"
 
 
 def test_update_referencing_only_an_intermediate_id_joins_the_chain():
@@ -217,14 +217,14 @@ def test_mark_rejects_unknown_states_and_ignores_unknown_keys():
 
 
 def test_area_text_in_zone_order_without_duplicates():
-    assert area_text(("TXZ192", "TXC453", "TXC491"), ZONES) == "Williamson, TX; Travis, TX"
+    assert area_text(("COZ192", "COC453", "COC491"), ZONES) == "Broomfield, CO; Gilpin, CO"
     assert area_text(("CAC001",), ZONES) == ""
 
 
 # ------------------------------------------------------------------- heard
 
 def _line(code, event="Flood Warning"):
-    return "WX: %s, Williamson, TX, until Tue 3:02 PM [%s]" % (event, code)
+    return "WX: %s, Broomfield, CO, until Tue 3:02 PM [%s]" % (event, code)
 
 
 def test_heard_exact_match_suppresses():
@@ -372,8 +372,8 @@ CODE = "A3F9"
 
 
 def test_format_line_full():
-    line = format_line("Flood Warning", "Williamson, TX", EXP, TZ, CODE, 200, now=NOW)
-    assert line == "WX: Flood Warning, Williamson, TX, until Tue 9:30 PM [A3F9]"
+    line = format_line("Flood Warning", "Broomfield, CO", EXP, TZ, CODE, 200, now=NOW)
+    assert line == "WX: Flood Warning, Broomfield, CO, until Tue 9:30 PM [A3F9]"
     assert LINE_RE.fullmatch(line)
 
 
@@ -386,14 +386,14 @@ def test_format_line_date_when_far_and_utc_fallback():
 
 
 def test_format_line_shortening_order():
-    area = "Williamson, TX; Travis, TX; Burnet County, TX"
+    area = "Broomfield, CO; Gilpin, CO; Elbert County, CO"
     full = format_line("Flood Warning", area, EXP, TZ, CODE, 500, now=NOW)
     n = len(full)
-    assert full.endswith("Burnet County, TX, until Tue 9:30 PM [A3F9]")
+    assert full.endswith("Elbert County, CO, until Tue 9:30 PM [A3F9]")
     a = format_line("Flood Warning", area, EXP, TZ, CODE, n - 1, now=NOW)
-    assert a == "WX: Flood Warning, Williamson, TX; Travis, TX and 1 more, until Tue 9:30 PM [A3F9]"
+    assert a == "WX: Flood Warning, Broomfield, CO; Gilpin, CO and 1 more, until Tue 9:30 PM [A3F9]"
     b = format_line("Flood Warning", area, EXP, TZ, CODE, len(a) - 1, now=NOW)
-    assert b == "WX: Flood Warning, Williamson, TX and 2 more, until Tue 9:30 PM [A3F9]"
+    assert b == "WX: Flood Warning, Broomfield, CO and 2 more, until Tue 9:30 PM [A3F9]"
     c = format_line("Flood Warning", area, EXP, TZ, CODE, len(b) - 1, now=NOW)
     assert "..." in c and "until" in c
     no_area = "WX: Flood Warning, until Tue 9:30 PM [A3F9]"
@@ -405,7 +405,7 @@ def test_format_line_shortening_order():
 
 @pytest.mark.parametrize("room", range(0, 140))
 def test_format_line_always_fits_matches_and_keeps_code(room):
-    area = "Williamson, TX; Travis, TX; Hays, TX; Bastrop, TX"
+    area = "Broomfield, CO; Gilpin, CO; Baca, CO; Larimer, CO"
     line = format_line("Severe Thunderstorm Warning", area, EXP, TZ, CODE, room, now=NOW)
     if line is None:
         assert room < len("WX: Severe Thunderstorm Warning, [A3F9]")
@@ -417,7 +417,7 @@ def test_format_line_always_fits_matches_and_keeps_code(room):
 
 
 @pytest.mark.parametrize("event,area,code", [
-    ("Flood Warning", "Williamson, TX", "a3f9"), ("Flood Warning", "x", "A3F"),
+    ("Flood Warning", "Broomfield, CO", "a3f9"), ("Flood Warning", "x", "A3F"),
     ("", "x", CODE), ("Flood, Warning", "x", CODE), ("Flood @Warning", "", CODE),
     ("Flood Warning!", "", CODE),
 ])
@@ -456,11 +456,11 @@ FORBIDDEN = set("@#![]")
 def test_summary_lists_active_chains():
     book = AlertBook()
     observe(book, Alert(oid(1), sent=NOW - 100, expires=EXP),
-            Alert(oid(2), event="High Wind Warning", ugc=("TXC453",), sent=NOW - 10,
+            Alert(oid(2), event="High Wind Warning", ugc=("COC453",), sent=NOW - 10,
                   expires=EXP + 86400), baseline=True)
     text = summary(book.active(NOW), NOW - 60, NOW, TZ, 3)
-    assert text == ("alerts as of 14:01: High Wind Warning (Travis, TX) til Wed 9:30 PM; "
-                    "Flood Warning (Williamson, TX) til 9:30 PM")
+    assert text == ("alerts as of 14:01: High Wind Warning (Gilpin, CO) til Wed 9:30 PM; "
+                    "Flood Warning (Broomfield, CO) til 9:30 PM")
 
 
 def test_summary_no_alerts_and_unavailable():
@@ -482,11 +482,11 @@ def test_summary_never_has_forbidden_characters():
 def test_an_upgrade_to_extreme_is_due_after_another_bot_announced_it():
     from types import SimpleNamespace as A
     now = 1_800_000_000.0
-    zones, sev = {"TXC491": "Williamson, TX"}, {"Extreme", "Severe"}
+    zones, sev = {"COC491": "Broomfield, CO"}, {"Extreme", "Severe"}
 
     def mk(i, mt="Alert", s="Severe", sent=now - 60, refs=()):
         return A(id=i, event="Tornado Warning", severity=s, message_type=mt, sent=sent,
-                 expires=now + 7200, ugc=("TXC491",), references=refs)
+                 expires=now + 7200, ugc=("COC491",), references=refs)
     b = AlertBook()
     c = b.observe([mk("urn:oid:9.1")], zones, sev, now, False)[0]
     b.mark(c.key, "heard", reason="suppressed", heard_from="BotN")

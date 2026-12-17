@@ -33,14 +33,14 @@ class FakeClient:
 
 @pytest.fixture
 def hub(tmp_path):
-    cfg = {"regions": ["#tx-dfw"], "node": {"latitude": 32.8, "longitude": -97.2},
+    cfg = {"regions": ["#co-den"], "node": {"latitude": 39.8, "longitude": -105.2},
            "limits": {"user_cooldown_s": 0, "quiet_s": 0}}
     (tmp_path / "config.json").write_text(json.dumps(cfg))
     h = Hub(tmp_path / "config.json", tmp_path)
     h.client = FakeClient()
     h.slots = {1: {"name": "#bot", "ok": True}}
     h.correlator.channel_hashes[1] = chan_hash("#bot")
-    h.node.update(name="openbot", self_pos=(32.8, -97.2))
+    h.node.update(name="openbot", self_pos=(39.8, -105.2))
     return h
 
 
@@ -52,14 +52,14 @@ async def deliver(h, text, **frame_kw):
 
 async def test_region_scoped_path_reply(hub):
     hub.store.upsert_node("a1b2" + "0" * 60, name="RptNorth", type="repeater",
-                          lat=33.0, lon=-97.0)
-    await deliver(hub, "bob: !path", path=bytes.fromhex("a1b2c3d4"), region="#tx-dfw")
+                          lat=40.0, lon=-105.0)
+    await deliver(hub, "bob: !path", path=bytes.fromhex("a1b2c3d4"), region="#co-den")
     jobs = list(hub.tx._jobs)
     assert len(jobs) == 1
     job = jobs[0]
-    assert job.channel_idx == 1 and job.scope == region_key("#tx-dfw")
+    assert job.channel_idx == 1 and job.scope == region_key("#co-den")
     assert job.text == "@[bob] [2h] a1b2,c3d4"
-    assert hub.regions_seen["#tx-dfw"] == 1
+    assert hub.regions_seen["#co-den"] == 1
     kinds = [a["kind"] for a in hub.activity]
     assert kinds[-2:] == ["rx", "reply"]
 
@@ -70,7 +70,7 @@ async def test_unscoped_request_gets_unscoped_reply(hub):
 
 
 async def test_out_of_scope_region_is_skipped(hub):
-    hub.cfg["scope"]["regions"] = ["#tx-dfw"]
+    hub.cfg["scope"]["regions"] = ["#co-den"]
     await deliver(hub, "bob: !ping")                      # unscoped
     assert not hub.tx._jobs
     assert hub.activity[-1]["kind"] == "skip"
@@ -93,7 +93,7 @@ async def test_chatter_text_kept_when_retention_is_on(hub):
 
 async def test_mailbox_test_and_runtime(hub, tmp_path):
     res = await hub.execute("test", {"text": "!path", "channel": "#bot", "sender": "eve",
-                                     "region": "tx-dfw", "hops": "a1b2>c3d4"})
+                                     "region": "co-den", "hops": "a1b2>c3d4"})
     assert res["matched"] == "path" and res["reply"].startswith("@[eve] [2h]")
     assert not hub.tx._jobs                                # dry run never transmits
     await hub.execute("send", {"channel": "#bot", "text": "hi", "region": "*"})
@@ -314,9 +314,9 @@ class NamingClient(FakeClient):
 
 
 @pytest.mark.parametrize("radio,configured,pushed", [
-    ("zach_bot", "LibertyHillBot", ["LibertyHillBot"]),
-    ("LibertyHillBot", "LibertyHillBot", []),       # already right
-    ("zach_bot", "", []),                           # no name set in the plugin page
+    ("alex_bot", "AspenMeadowBot", ["AspenMeadowBot"]),
+    ("AspenMeadowBot", "AspenMeadowBot", []),       # already right
+    ("alex_bot", "", []),                           # no name set in the plugin page
 ])
 async def test_node_name_is_pushed_to_the_radio_on_connect(hub, radio, configured, pushed):
     hub.client = NamingClient(radio)
@@ -329,30 +329,30 @@ async def test_node_name_is_pushed_to_the_radio_on_connect(hub, radio, configure
 async def test_node_name_change_in_config_renames_while_connected(hub, tmp_path):
     import asyncio
 
-    hub.client = NamingClient("zach_bot")
+    hub.client = NamingClient("alex_bot")
     await hub._on_connected()
     cfg = json.loads((tmp_path / "config.json").read_text())
-    cfg.setdefault("node", {})["name"] = "LibertyHillBot"
+    cfg.setdefault("node", {})["name"] = "AspenMeadowBot"
     (tmp_path / "config.json").write_text(json.dumps(cfg) + "\n")
     assert hub._reload_config()
     for _ in range(20):
         if hub.client.renames:
             break
         await asyncio.sleep(0.01)
-    assert hub.client.renames == ["LibertyHillBot"] and hub.node["name"] == "LibertyHillBot"
+    assert hub.client.renames == ["AspenMeadowBot"] and hub.node["name"] == "AspenMeadowBot"
 
 
 async def test_advert_action(hub):
-    hub.client = NamingClient("LibertyHillBot")
+    hub.client = NamingClient("AspenMeadowBot")
     assert await hub.execute("advert", {"flood": False}) == {"sent": True, "flood": False}
     assert await hub.execute("advert", {}) == {"sent": True, "flood": True}
     assert hub.client.adverts == [False, True]
 
 
 def test_overlong_node_name_is_a_config_problem(tmp_path):
-    h = _hub_with(tmp_path, {"node": {"name": "Liberty Hill Community Repeater Bot"}})
+    h = _hub_with(tmp_path, {"node": {"name": "Aspen Meadow Community Repeater Bot"}})
     assert any("node.name" in p and "31" in p for p in h.problems)
-    assert not _hub_with(tmp_path, {"node": {"name": "LibertyHillBot"}}).problems
+    assert not _hub_with(tmp_path, {"node": {"name": "AspenMeadowBot"}}).problems
 
 
 # ---------------------------------------------------------------- !mpath ---
@@ -396,7 +396,7 @@ async def test_mpath_acks_then_follows_up_where_the_request_came_from(hub):
             {"observer_id": "BB" * 32, "path_json": '["A1B2"]', "snr": 9},
             {"observer_id": "BB" * 32, "path_json": '["E5F6"]', "snr": 1}]
     calls, waits = _with_corescope(hub, rows)
-    raw, pl = grp_frame("bob: !mpath", path=bytes.fromhex("a1b2c3d4"), region="#tx-dfw")
+    raw, pl = grp_frame("bob: !mpath", path=bytes.fromhex("a1b2c3d4"), region="#co-den")
     await hub._on_raw_frame(raw, 6.0, -90)
     await hub._on_message(channel_msg("bob: !mpath", pl))
     assert [j.text for j in hub.tx._jobs] == ["@[bob] asking CoreScope's observers, back in 30s"]
@@ -408,7 +408,7 @@ async def test_mpath_acks_then_follows_up_where_the_request_came_from(hub):
     ack, follow = hub.tx._jobs
     assert follow.text == "@[bob] 3 routes to 2 observers, 1-2 hops https://v.gd/Mp1"
     assert follow.channel_idx == ack.channel_idx == 1
-    assert follow.scope == ack.scope == region_key("#tx-dfw")
+    assert follow.scope == ack.scope == region_key("#co-den")
     assert hub.activity[-1]["detail"] == "mpath (follow-up)"
     assert not hub._follow_ups
 

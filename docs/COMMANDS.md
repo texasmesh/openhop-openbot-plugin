@@ -26,11 +26,11 @@ the default, per sender; change it on the Commands page.
 | `!ping` | `pong!`, the hop count and how long the message took | None | 10 s |
 | `!mpath` | Every route your message took to CoreScope's observers: an acknowledgement, then the result about 30 s later. Needs CoreScope; without it the bot stays silent | None | 30 s |
 | `!seen <name>` | When a node was last heard, and its hop count | A node name: `!seen Bob`. Without one: `seen who?` | 10 s |
-| `!whois <hex>` | The node names that match a hop hash | 2 to 8 hex digits: `!whois 03b9`. Anything else: `whois <hex-prefix>` | 10 s |
+| `!whois <hex>` | The node names that match a hop hash | 2 to 8 hex digits: `!whois 1a2b`. Anything else: `whois <hex-prefix>` | 10 s |
 | `!stats` | Roster and traffic counts: nodes, repeaters, messages in 24 hours | None | 30 s |
-| `!wx <place>` | Current weather and a three-day forecast, anywhere | A postal code, city or coordinates: `!wx 76131`, `!wx Karlsruhe`, `!wx 32.9,-97.3`, `!wx 76131 DE`. Without one it shows usage | 60 s |
+| `!wx <place>` | Current weather and a three-day forecast, anywhere | A postal code, city or coordinates: `!wx 80538`, `!wx Karlsruhe`, `!wx 39.9,-105.3`, `!wx 80538 DE`. Without one it shows usage | 60 s |
 | `!alerts` | Active National Weather Service alerts for the areas you set (US only). See [Weather alerts](WEATHER_ALERTS.md) | None | 60 s |
-| `!sat <satellite> [place]` | The next pass of a satellite, in one packet | A name or NORAD number, then an optional place: `!sat iss`, `!sat so-50 Karlsruhe`, `!sat 25544 32.9,-97.3`. With no place it uses your advertised position, then the bot's | 60 s |
+| `!sat <satellite> [place]` | The next pass of a satellite, in one packet | A name or NORAD number, then an optional place: `!sat iss`, `!sat so-50 Karlsruhe`, `!sat 25544 39.9,-105.3`. With no place it uses your advertised position, then the bot's | 60 s |
 | `!joke` | A random joke from the bot's list | None | 30 s |
 | `!help` | The triggers of the commands that are on | None | 30 s |
 | `!about` | What the bot is, its version and uptime | None | 30 s |

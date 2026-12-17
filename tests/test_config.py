@@ -49,7 +49,7 @@ def v1_0_config():
     return {
         "schema_version": 1, "log_level": "DEBUG",
         "companion": {"host": "10.0.0.5", "port": 5002},
-        "node": {"name": "Hilltop Bot", "latitude": 32.75, "longitude": -97.33,
+        "node": {"name": "Hilltop Bot", "latitude": 39.75, "longitude": -105.33,
                  "timezone": "America/Denver", "units": "metric", "path_hash_bytes": 1},
         "channels": [{"idx": 1, "name": "#bot"}, {"idx": 3, "name": "#east"}],
         "regions": [],
