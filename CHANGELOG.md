@@ -4,7 +4,9 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
-## Unreleased
+## 2.17.2
+
+Two fixes on the weather alerts page. Nothing to set up.
 
 ### Fixed
 
