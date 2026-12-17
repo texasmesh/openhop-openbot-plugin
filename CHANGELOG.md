@@ -4,6 +4,14 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
+## Unreleased
+
+### Changed
+
+- **Safer release builds.** The build workflow now installs dependencies and
+  runs the tests with a read-only token. A separate publish job, which runs no
+  project code, is the only one that can create releases.
+
 ## 2.18.0
 
 `!mpath` is removed, and `!path` now shows about how far your message
