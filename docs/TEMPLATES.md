@@ -45,7 +45,7 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{took}` | Seconds from the sender's own timestamp on the message to when this node heard it, one decimal. `?` without a timestamp, or when the sender's clock is ahead of ours or over an hour behind | `4.6` |
 | `{hops}` | Hop count | `3` |
 | `{time}` / `{date}` | Local time / date (node timezone) | `14:05 CST` / `2026-11-09` |
-| `{path}` | Hop count, approximate distance (`node.units`: mi or km; `>` when only part of the route has positions, left out when none does) and hop hashes of the request; with `corescope.enabled`, plus a short link to the route on CoreScope's map | `@[bob] [3h] ~14.2mi 1a2b,6e7f,c8d9 https://v.gd/AbC123` |
+| `{path}` | Hop count, approximate distance (`node.units`: mi or km; `~` only when the requester, every relay and this node all have positions, else `>` for the part measured; left out when nothing has one) and hop hashes of the request; with `corescope.enabled`, plus a short link to the route on CoreScope's map | `@[bob] [3h] ~14.2mi 1a2b,6e7f,c8d9 https://v.gd/AbC123` |
 | `{pathbot}` | Alias of `{path}` | same |
 | `{pathnames}` | Resolve the request's hops to names and distance. With `corescope.enabled`, CoreScope's nodes are added to the roster for the lookup | `@[bob] [3h] ~14.2mi RptA>RptB>c3d4?` |
 | `{route}` | Raw hop hashes | `a1b2>c3d4` |

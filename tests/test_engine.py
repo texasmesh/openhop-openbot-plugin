@@ -199,6 +199,26 @@ def test_path_distance_is_a_lower_bound_when_hops_have_no_position():
     assert eng.handle(req("!path")).reply == "@[bob] [2h] >26.1mi a1b2,c3d4"
 
 
+def test_path_distance_is_a_lower_bound_without_the_senders_position():
+    eng, store = make(self_pos=(39.8, -105.2))
+    store.upsert_node("a1b2" + "0" * 60, name="RptNorth", type="repeater", lat=40.0, lon=-105.0)
+    store.upsert_node("c3d4" + "0" * 60, name="RptMid", type="repeater", lat=39.9, lon=-105.1)
+    assert eng.handle(req("!path")).reply == "@[bob] [2h] >17.4mi a1b2,c3d4"
+
+
+def test_path_distance_is_a_lower_bound_without_this_bots_position():
+    eng, store = make()                         # no position for this node
+    seed(store)
+    assert eng.handle(req("!path")).reply == "@[bob] [2h] >17.4mi a1b2,c3d4"
+
+
+def test_pathnames_distance_needs_both_ends_for_a_tilde():
+    eng, store = make({"commands": [{"id": "names", "trigger": "!names",
+                                     "reply": "{pathnames}", "cooldown_s": 0}]})
+    seed(store)
+    assert eng.handle(req("!names")).reply.startswith("@[bob] [2h] >17.4mi ")
+
+
 def test_path_has_no_distance_without_positions():
     eng, store = make()                         # no position for this node, empty roster
     assert eng.handle(req("!path")).reply == "@[bob] [2h] a1b2,c3d4"

@@ -343,9 +343,11 @@ Node page (`node.units`: `imperial` or `metric`). Then come the hop hashes in
 travel order (the requester's first relay first, this node's neighbour last).
 
 The distance is worked out from positions this node has heard in adverts:
-the requester's, each relay's and this node's own. It shows `>` instead of `~`
-when some hops have no known position (so it is at least that far), and is
-left out when nothing on the route has a position. A hop hash can match more
+the requester's, each relay's and this node's own. It shows `~` only when the
+whole route is measured: the requester, every relay and this node all have a
+position. Otherwise it shows `>` with the part that could be measured (so it
+is at least that far), and leaves it out when nothing on the route has a
+position. A hop hash can match more
 than one node; the bot picks the most likely one, so treat the distance as an
 estimate. `!path` makes no network request for it. With CoreScope
 configured (see [CoreScope map links](#corescope-map-links-optional)) the
@@ -365,7 +367,7 @@ a command of your own:
 ```
 
 There, `~14.2mi` is the estimated distance (`>` instead of `~` when only part
-of the chain could be measured). A hop that cannot be named is shown as its
+of the route could be measured, as for `!path`). A hop that cannot be named is shown as its
 hash; a trailing `?` means the hash matches more than one node. Long names are
 shortened to 10 and then 6 characters, then bare hashes, to fit the reply's
 parts.

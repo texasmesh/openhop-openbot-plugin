@@ -21,7 +21,15 @@ the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases
 - **`!path` shows about how far your message travelled**, for example
   `@[bob] [3h] ~14.2mi 1a2b,6e7f,c8d9`. It uses positions this node has heard
   in adverts, so it needs no network request. Pick miles or kilometres with
-  **Units for distances** on the Node page.
+  **Units for distances** on the Node page. It shows `~` only when the whole
+  route is measured; when your position, a relay's or the bot's own is
+  unknown it shows `>` (at least that far).
+
+### Fixed
+
+- **`{pathnames}` no longer passes a partly measured route off as the whole
+  trip.** When every relay had a position but the requester or the bot did
+  not, it showed `~` for a distance missing that leg. It now shows `>`.
 
 ## 2.17.2
 
