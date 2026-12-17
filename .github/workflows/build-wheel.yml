@@ -33,10 +33,12 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
@@ -65,11 +67,11 @@ jobs:
         run: |
           tag=""
           kind=""
-          if [[ "${{ github.event_name }}" == "push" && "${{ github.ref_type }}" == "tag" ]]; then
+          if [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF_TYPE}" == "tag" ]]; then
             tag="${GITHUB_REF_NAME}"; kind="version"
-          elif [[ "${{ github.event_name }}" == "push" && "${{ github.ref }}" == "refs/heads/main" ]]; then
+          elif [[ "${GITHUB_EVENT_NAME}" == "push" && "${GITHUB_REF}" == "refs/heads/main" ]]; then
             tag="edge"; kind="edge"
-          elif [[ "${{ github.event_name }}" == "workflow_dispatch" && -n "${INPUT_RELEASE_TAG}" ]]; then
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" && -n "${INPUT_RELEASE_TAG}" ]]; then
             tag="${INPUT_RELEASE_TAG}"; kind="version"
           fi
           if [[ "${kind}" == "version" && ! "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.-]+)?$ ]]; then
@@ -148,7 +150,7 @@ jobs:
           [[ -n "${tag}" ]] && tag_args=(--tag "${tag}")
           python scripts/catalogue_entry.py "${wheel}" "${tag_args[@]}" > dist/catalogue-entry.json
 
-          url="${{ github.server_url }}/${{ github.repository }}/releases/download/${tag:-v${version}}/${name}"
+          url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/download/${tag:-v${version}}/${name}"
           {
             if [[ "${RELEASE_KIND}" == "edge" ]]; then
               echo "Rolling build of \`main\` at ${GITHUB_SHA::7}, replaced on every push."
@@ -175,7 +177,7 @@ jobs:
             echo "2. Optionally check it: \`sha256sum ${name}\` should print the SHA-256 above."
             echo "3. On the repeater's **Plugins** page choose **Install** and upload the wheel."
             echo
-            echo "Settings and data are kept across installs. See [docs/SETUP.md](${{ github.server_url }}/${{ github.repository }}/blob/${GITHUB_SHA}/docs/SETUP.md) for first-time setup."
+            echo "Settings and data are kept across installs. See [docs/SETUP.md](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/docs/SETUP.md) for first-time setup."
             if [[ "${RELEASE_KIND}" == "edge" ]]; then
               echo
               echo "Edge versions sort above the release they are built from, so installing this build replaces that release."
@@ -192,7 +194,7 @@ jobs:
           cat release-notes.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload workflow artifact
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: openhop-openbot-plugin-wheel
           path: |
@@ -219,7 +221,7 @@ jobs:
 
       - name: Attach wheel to versioned GitHub Release
         if: steps.release.outputs.kind == 'version'
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
         with:
           tag_name: ${{ steps.release.outputs.tag }}
           body_path: release-notes.md
