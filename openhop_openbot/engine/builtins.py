@@ -4,22 +4,17 @@ Each takes ``(ctx, arg)`` and returns a short string. ``ctx`` carries the
 request (sender, args, channel, region, hop chain, snr), the node's own
 state, the local ``store``, and the ``weather`` (Open-Meteo), ``geocoder``
 (Nominatim) and optional ``corescope`` (CoreScope) clients. Built-ins run on
-a worker thread, so blocking HTTP is fine; they must not touch asyncio. A
-built-in that answers later appends ``(after_s, fn)`` to ``ctx["later"]``;
-the hub runs ``fn`` on a worker thread ``after_s`` seconds on and sends what
-it returns where the reply went.
+a worker thread, so blocking HTTP is fine; they must not touch asyncio.
 
 Built-ins answer from what this one radio has heard:
 
-* ``{path}`` (alias ``{pathbot}``) answers with the hop hashes and, with
+* ``{path}`` (alias ``{pathbot}``) answers with the hop hashes, an approximate
+  distance from this node's roster and, with
   CoreScope configured, a short link to the route on CoreScope's map.
   ``{pathnames}`` resolves the chain to names and distance instead, against
   this node's roster (plus CoreScope's nodes, when configured).
 * ``{seen}``, ``{stats}``, ``{top_relays}`` and the rest count only what this
   radio heard.
-
-The exception is ``{mpath}``, which only works with CoreScope: it answers
-later with what every CoreScope observer heard of the request (engine/mpath.py).
 """
 
 from __future__ import annotations
@@ -32,7 +27,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from .. import __version__
-from . import mpath, pathresolve
+from . import pathresolve
 from .templates import MAX_TEXT_BYTES, clamp_bytes
 
 log = logging.getLogger("openbot.builtins")
@@ -154,9 +149,34 @@ def _fit_hashes(head: str, hops: List[str], link: Optional[str], elide: bool,
     return None
 
 
+def _dist_tag(res: Dict[str, Any], units: str) -> str:
+    """`` ~12.3mi`` for a measured chain, `` >8.1mi`` when only part of it
+    could be measured (a lower bound), else empty."""
+    km = res.get("total_km")
+    if km is not None:
+        return " ~" + fmt_dist(km, units)
+    if res.get("partial_km"):
+        return " >" + fmt_dist(res["partial_km"], units)
+    return ""
+
+
+def _path_distance(ctx: Dict[str, Any], hops: List[str]) -> str:
+    """The approximate distance the request travelled, from this node's own
+    roster (no network request), as `_dist_tag`. Empty when nothing on the
+    chain has a position."""
+    store = ctx["store"]
+    try:
+        res = pathresolve.resolve(hops, store.candidates, start=store.position_of(
+            ctx.get("sender") or ""), end=ctx.get("self_pos"))
+    except ValueError:
+        return ""
+    return _dist_tag(res, ctx.get("units", "imperial"))
+
+
 def fn_path(ctx: Dict[str, Any], arg: Optional[str]) -> str:
-    """The request's own RF path: hop count, hop hashes in travel order and,
-    with CoreScope configured, a short link to the route on its map.
+    """The request's own RF path: hop count, approximate distance (when the
+    roster has positions for it), hop hashes in travel order and, with
+    CoreScope configured, a short link to the route on its map.
 
     Link fallbacks: the short link may cost hashes from the middle of the
     chain; the long URL (no shortener selected, or shortening failed) is used
@@ -165,7 +185,7 @@ def fn_path(ctx: Dict[str, Any], arg: Optional[str]) -> str:
     sender, hops_n, hops, early = _path_start(ctx)
     if early is not None:
         return early
-    head = "@[%s] [%dh]" % (sender, hops_n)
+    head = "@[%s] [%dh]%s" % (sender, hops_n, _path_distance(ctx, hops))
     attempts = []
     long_url = map_link(ctx, hops)
     shortener = ctx.get("shortener")
@@ -203,12 +223,7 @@ def fn_pathnames(ctx: Dict[str, Any], arg: Optional[str]) -> str:
         start=store.position_of(sender),
         end=ctx.get("self_pos"),
     )
-    head = "@[%s] [%dh]" % (sender, hops_n)
-    km = res.get("total_km")
-    if km is not None:
-        head += " ~" + fmt_dist(km, ctx.get("units", "imperial"))
-    elif res.get("partial_km"):
-        head += " >" + fmt_dist(res["partial_km"], ctx.get("units", "imperial"))
+    head = "@[%s] [%dh]%s" % (sender, hops_n, _dist_tag(res, ctx.get("units", "imperial")))
     # Widest labels that still fit one frame: full names, then 10, then 6
     # characters, then bare hashes.
     for width in (0, 10, 6):
@@ -245,28 +260,6 @@ def _with_corescope(corescope, hops: List[str], local):
         return rows
 
     return candidates
-
-
-def fn_mpath(ctx: Dict[str, Any], arg: Optional[str]) -> str:
-    """Acknowledge now, and queue the CoreScope lookup that answers later.
-
-    Empty without CoreScope, so the command stays silent (and `{help}` leaves
-    it out) until CoreScope is turned on. Needs the request frame's packet
-    hash, which is what CoreScope files every copy under."""
-    cs = ctx.get("corescope")
-    if cs is None:
-        return ""
-    sender = ctx.get("sender") or "?"
-    pkt, later = ctx.get("packet_hash"), ctx.get("later")
-    if not pkt or later is None:
-        return "@[%s] can't trace that copy: no packet hash" % sender
-    wait = mpath.wait_s(ctx.get("cfg") or {})
-    if not ctx.get("_mpath_queued"):
-        ctx["_mpath_queued"] = True
-        shortener = ctx.get("shortener")
-        whole = ctx.get("part_bytes")
-        later.append((wait, lambda: mpath.report(cs, shortener, sender, pkt, part_bytes=whole)))
-    return mpath.ack(sender, wait)
 
 
 TOOK_MAX_S = 3600
@@ -515,14 +508,8 @@ def fn_pick(ctx, arg):
     return random.choice(opts) if opts else "pick a, b, c"
 
 
-def needs_corescope(cmd: Dict[str, Any]) -> bool:
-    return "{mpath" in str(cmd.get("reply") or "")
-
-
 def fn_help(ctx, arg):
-    off = ctx.get("corescope") is None
-    cmds = [c.get("trigger", "") for c in ctx.get("commands") or []
-            if c.get("trigger") and not (off and needs_corescope(c))]
+    cmds = [c.get("trigger", "") for c in ctx.get("commands") or [] if c.get("trigger")]
     if not cmds:
         return "no commands"
     out = "cmds: " + " ".join(cmds)
@@ -753,7 +740,6 @@ BUILTINS = {
     "path": fn_path,
     "pathbot": fn_path,
     "pathnames": fn_pathnames,
-    "mpath": fn_mpath,
     "took": fn_took,
     "route": fn_route,
     # roster
@@ -799,14 +785,12 @@ HELP = {
     "hops": "Hop count of the request",
     "time": "Local time (node timezone)",
     "date": "Local date",
-    "path": "Hop count and hop hashes of the request (!path); with CoreScope configured,"
-            " plus a short link to the route on its map",
+    "path": "Hop count, approximate distance (node units: mi or km) and hop hashes of the"
+            " request (!path); with CoreScope configured, plus a short link to the route on"
+            " its map",
     "pathbot": "Alias of {path}",
     "pathnames": "Resolve the request's hop chain to names + distance; with CoreScope"
                  " configured, against every node it has heard",
-    "mpath": "Needs CoreScope (silent without it): acknowledges, then after"
-             " corescope.mpath_wait_s answers with every route the request took to"
-             " CoreScope's observers and a short link to the packet",
     "took": "Seconds from the sender's message timestamp to when this node heard it"
             " (? if the sender's clock is off)",
     "route": "Raw hop hash chain, e.g. a1b2>c3d4",

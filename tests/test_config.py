@@ -135,7 +135,8 @@ def test_every_old_config_loads_cleanly(tmp_path, make):
     assert cfg["updates"] == {"auto": False} and cfg["active"] is True
     # Built-ins new since 1.9.0 arrive, after the operator's own list.
     assert ids(cfg)[-len(NEW_SINCE_1_9):] == NEW_SINCE_1_9
-    assert set(cfg["commands_offered"]) == {c["id"] for c in defaults()["commands"]}
+    # !mpath was offered before it was removed in 2.18.0; the record keeps it
+    assert set(cfg["commands_offered"]) == {c["id"] for c in defaults()["commands"]} | {"mpath"}
 
 
 def test_v1_0_settings_are_kept(tmp_path):
@@ -158,7 +159,7 @@ def test_v1_0_settings_are_kept(tmp_path):
                               "contact": "op@example.org"}
     assert cfg["corescope"]["base_url"] == "https://cs.example.org"
     assert cfg["corescope"]["shortener"] == "is.gd"
-    assert cfg["corescope"]["mpath_wait_s"] == 30            # new key, default
+    assert "mpath_wait_s" not in cfg["corescope"]            # !mpath removed in 2.18.0
     assert cfg["announcements"] == [{"id": "net", "schedule": "0 20 * * 2", "channel": "#east",
                                      "text": "Net in 1 hour"}]
     assert cfg["notify"]["events"] == {e: False for e in cfg["notify"]["events"]}
@@ -200,7 +201,8 @@ def test_v1_6_moderation_and_private_channel_are_kept(tmp_path):
     assert (n["channel"], n["text"], n["per_sender"], n["per_channel"], n["window_h"]) == \
         ("#bot", "Use a region!", 2, 20, 12)
     assert cfg["corescope"]["shortener"] == "tinyurl.com"
-    assert cfg["corescope"]["mpath_wait_s"] == 45
+    assert "mpath_wait_s" not in cfg["corescope"]          # !mpath removed in 2.18.0
+    assert "mpath" not in ids(cfg)
     assert cfg["corescope"]["regions"] is True             # new key, default
 
 
@@ -218,7 +220,7 @@ def test_v1_9_notify_and_deleted_wx(tmp_path):
     cs = cfg["corescope"]
     assert (cs["shortener"], cs["shortener_url"], cs["shortener_key"]) == \
         ("custom", "https://s.example.org/", "k3y")
-    assert cs["regions"] is False and cs["mpath_wait_s"] == 20
+    assert cs["regions"] is False and "mpath_wait_s" not in cs
 
 
 def test_a_custom_command_named_like_a_new_built_in_wins(tmp_path):
@@ -524,8 +526,6 @@ def test_shortener_choice_is_checked():
     _, problems = validate(deep_merge(defaults(), {"corescope": {
         "shortener": "custom", "shortener_url": "http://insecure.example"}}))
     assert len(problems) == 1 and problems[0].startswith("corescope.shortener_url")
-    _, problems = validate(deep_merge(defaults(), {"corescope": {"mpath_wait_s": 99999}}))
-    assert len(problems) == 1 and "mpath_wait_s" in problems[0]
 
 
 def test_validate_does_not_modify_its_input():

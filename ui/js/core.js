@@ -16,7 +16,7 @@ const API_CREATE_ID = '/api/create_identity';
 const API_DELETE_ID = '/api/delete_identity';
 const API_STATS = '/api/stats';
 // Command ids whose answer depends on this bot, so they don't yield by default (mesh/etiquette.py OWN_VIEW).
-const OWN_VIEW = new Set(['path', 'ping', 'mpath', 'me', 'region', 'about', 'stats']);
+const OWN_VIEW = new Set(['path', 'ping', 'me', 'region', 'about', 'stats']);
 const REPO = 'texasmesh/openhop-openbot-plugin';
 const REPO_URL = 'https://github.com/' + REPO;
 const RECHECK_S = 6 * 3600;
@@ -33,7 +33,7 @@ const DEFAULTS = {
   weather: { units: 'auto', default_country: 'us', contact: '',
     alerts: { enabled: false, channel: '', region: '', zones: [], severities: ['Extreme', 'Severe'], events: [], max_per_hour: 4, include_own_position: true } },
   satellites: { min_elevation_deg: 10, hours: 48, aliases: {} },
-  corescope: { enabled: false, base_url: '', regions: true, shortener: 'v.gd', shortener_url: '', shortener_key: '', mpath_wait_s: 30 },
+  corescope: { enabled: false, base_url: '', regions: true, shortener: 'v.gd', shortener_url: '', shortener_key: '' },
   discovery: { enabled: true, admins: [], names: [], corescope: true },
   updates: { auto: false },
   privacy: { message_text_days: 0, usage_sender_days: 366 },
@@ -77,7 +77,7 @@ const NAV = [
     ['moderation', 'Moderation', 'Admins, bans and per-sender limits.'],
     ['notify', 'Notifications', 'Have the bot tell you when something needs you.']]],
   ['Services', [
-    ['corescope', 'CoreScope', 'Map links, !mpath and region lists from a CoreScope analyzer.'],
+    ['corescope', 'CoreScope', 'Map links and region lists from a CoreScope analyzer.'],
     ['weather', 'Weather', 'How !wx looks places up and which units it answers in.'],
     ['satellites', 'Satellites', 'Which satellites !sat knows and how it predicts their passes.']]],
   ['System', [
@@ -304,6 +304,9 @@ const PACKET_UPGRADE = 'max_packet_bytes_160';
 /* Before 2.16.0 dm: true did nothing on a command switched off; now it answers
  * DMs, so such a command gets dm: null once and stays off. */
 const DM_SWITCH_UPGRADE = 'dm_switch_2_16';
+/* 2.18.0 removed !mpath: its command, any command whose reply used {mpath}
+ * and corescope.mpath_wait_s go, once. */
+const MPATH_REMOVED = 'mpath_removed_2_18';
 function applyUpgrades(out, saved) {
   const prev = isObj(saved) && Array.isArray(saved.upgrades_applied) ? saved.upgrades_applied.map(String) : [];
   const done = [...prev];
@@ -314,6 +317,11 @@ function applyUpgrades(out, saved) {
   if (!done.includes(DM_SWITCH_UPGRADE)) {
     (Array.isArray(out.commands) ? out.commands : []).forEach((c) => { if (isObj(c) && c.enabled === false && c.dm === true) c.dm = null; });
     done.push(DM_SWITCH_UPGRADE);
+  }
+  if (!done.includes(MPATH_REMOVED)) {
+    if (Array.isArray(out.commands)) out.commands = out.commands.filter((c) => !(isObj(c) && (c.id === 'mpath' || /\{mpath/.test(String(c.reply || '')))));
+    if (isObj(out.corescope)) delete out.corescope.mpath_wait_s;
+    done.push(MPATH_REMOVED);
   }
   out.upgrades_applied = done;
 }
@@ -425,7 +433,6 @@ function validate() {
   });
   if ((c.corescope.enabled || c.corescope.base_url) && !/^https?:\/\/[^\/\s]+/.test(c.corescope.base_url || '')) e.push('CoreScope base URL must start with http:// or https://');
   if (c.corescope.shortener === 'custom' && !/^https:\/\/[^\/\s?#]+[^\s?#]*$/.test(c.corescope.shortener_url || '')) e.push('Custom shortener URL must be an https:// address');
-  num(c.corescope.mpath_wait_s, '!mpath wait', 5, 300);
   const nseen = new Set();
   c.notify.targets.forEach((t, i) => {
     const n = 'Notification target ' + (i + 1);
@@ -521,7 +528,7 @@ function dirtyTabs() {
 /* The page a validate() message belongs to, from how the message starts. */
 const ERR_TAB = [[/^Command /, 'commands'], [/^Announcement /, 'announce'], [/^(Channel |Channels: |Also join)/, 'channels'],
   [/^(Region |Duplicate region|Unscoped reply|max_hops)/, 'scope'], [/^(Message text|Keep requester|Admin |Ban |Automatic ban|Refusals|Most answered|Per-sender|user_cooldown)/, 'moderation'],
-  [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener|!mpath)/, 'corescope'], [/^(Default country|Weather alerts)/, 'weather'], [/^(Satellite|Short name|Lowest peak|Look ahead)/, 'satellites'],
+  [/^Notification/, 'notify'], [/^(CoreScope|Custom shortener)/, 'corescope'], [/^(Default country|Weather alerts)/, 'weather'], [/^(Satellite|Short name|Lowest peak|Look ahead)/, 'satellites'],
   [/^(Companion port|path_hash_bytes|Preamble|Latitude|Longitude|Advert every|Scheduled adverts)/, 'node']];
 const errTab = (msg) => (ERR_TAB.find(([re]) => re.test(msg)) || [0, 'advanced'])[1];
 

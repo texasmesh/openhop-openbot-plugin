@@ -22,9 +22,8 @@ the default, per sender; change it on the Commands page.
 
 | Command | What it answers | Arguments | Cooldown |
 |---|---|---|---|
-| `!path` | The hop count and hop hashes your message took to reach this bot, with a map link when CoreScope is set up | None | 10 s |
+| `!path` | The hop count, about how far your message travelled (mi or km, as set on the Node page) and the hop hashes it took to reach this bot, with a map link when CoreScope is set up | None | 10 s |
 | `!ping` | `pong!`, the hop count and how long the message took | None | 10 s |
-| `!mpath` | Every route your message took to CoreScope's observers: an acknowledgement, then the result about 30 s later. Needs CoreScope; without it the bot stays silent | None | 30 s |
 | `!seen <name>` | When a node was last heard, and its hop count | A node name: `!seen Bob`. Without one: `seen who?` | 10 s |
 | `!whois <hex>` | The node names that match a hop hash | 2 to 8 hex digits: `!whois 1a2b`. Anything else: `whois <hex-prefix>` | 10 s |
 | `!stats` | Roster and traffic counts: nodes, repeaters, messages in 24 hours | None | 30 s |
@@ -40,8 +39,7 @@ the default, per sender; change it on the Commands page.
 | `!channel` (also `!channels`) | The busiest hashtag channels heard nearby | `!channel add #name` suggests one (anyone). `!channel del #name` hides one (admins, by DM) | 10 s |
 | `!openbots` | The OpenBots heard on #openbot, from their signed status | None | 30 s |
 
-For more on a command, see its section in SETUP.md: [`!path`](SETUP.md#path),
-[`!mpath`](SETUP.md#mpath), [`!about`](SETUP.md#about),
+For more on a command, see its section in SETUP.md: [`!path`](SETUP.md#path), [`!about`](SETUP.md#about),
 [`!region`](SETUP.md#region), [`!me`](SETUP.md#me),
 [`!wx`](SETUP.md#weather-wx), [`!sat`](SETUP.md#satellite-passes-sat),
 [`!joke`](SETUP.md#jokes-joke) and

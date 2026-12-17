@@ -127,7 +127,7 @@ async def test_corescope_off_means_no_candidates_and_no_refresh(tmp_path):
 
 async def test_the_region_list_has_its_own_switch(tmp_path):
     """corescope.regions off: no fetch, no candidates, none in runtime; map links
-    and !mpath keep their client. Back on, the cached list returns unfetched."""
+    keep their client. Back on, the cached list returns unfetched."""
     h = make_hub(tmp_path)
     h.engine.corescope = FakeCoreScope(regions=ROWS)
     await h.execute("corescope_regions", {})

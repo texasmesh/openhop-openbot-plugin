@@ -172,7 +172,7 @@ Open the plugin's page on the Plugins screen. Set:
 | Companion host/port | Set by **Connect** (step 2), or by hand. |
 | Node name | Renames the radio. If set and different from the companion's current name, the bot renames the companion when it connects and whenever you change it. openHop saves the new name into the companion's `node_name` in `config.yaml`, so it survives restarts. Empty leaves the radio's name alone. Max 31 bytes (UTF-8); a longer name is reported as a config problem and not applied. Other nodes see it after the next advert (see [Advertising](#advertising)). |
 | Latitude, longitude | Position is used for `!path` distances. If left empty, the bot uses a position advertised on the companion. `!wx` does not use it: users ask for a place (`!wx 80538`, `!wx Karlsruhe`). |
-| Timezone, units | `America/Chicago` and `imperial` by default. `metric` gives km. |
+| Timezone, units | `America/Chicago` and `imperial` (miles) by default. `metric` gives km. Units set the distance in `!path`. |
 | Path hash bytes | `2` by default. Applied to the radio on every connect. |
 | Channels | Slots the bot joins. `#name` channels need no secret; others need `secret` in hex. |
 | Also join | Hashtag channels joined in any free slot, `#openbot` by default (where OpenBot operators meet). Never overwrites a slot; empty the list to stay out. |
@@ -334,11 +334,20 @@ fetched, while CoreScope or its region list (`corescope.regions`) is off.
 ## `!path`
 
 ```
-@[bob] [3h] 1a2b,6e7f,c8d9 https://v.gd/AbC123
+@[bob] [3h] ~14.2mi 1a2b,6e7f,c8d9 https://v.gd/AbC123
 ```
 
-`[3h]` is the hop count, followed by the hop hashes in travel order (the
-requester's first relay first, this node's neighbour last). With CoreScope
+`[3h]` is the hop count. `~14.2mi` is the approximate distance the message
+travelled, in miles or kilometres as set by **Units for distances** on the
+Node page (`node.units`: `imperial` or `metric`). Then come the hop hashes in
+travel order (the requester's first relay first, this node's neighbour last).
+
+The distance is worked out from positions this node has heard in adverts:
+the requester's, each relay's and this node's own. It shows `>` instead of `~`
+when some hops have no known position (so it is at least that far), and is
+left out when nothing on the route has a position. A hop hash can match more
+than one node; the bot picks the most likely one, so treat the distance as an
+estimate. `!path` makes no network request for it. With CoreScope
 configured (see [CoreScope map links](#corescope-map-links-optional)) the
 reply ends with a short link to that route on CoreScope's map. Without it,
 the reply is the hop count and hashes only.
@@ -363,37 +372,6 @@ parts.
 It resolves against this node's roster (plus CoreScope's nodes, when
 configured), and distances need positions: set `node.latitude`/`longitude`
 (or advertise a position on the companion).
-
-## `!mpath`
-
-`!path` shows the one route that reached this node. `!mpath` shows every route
-the message took to CoreScope's observers. It needs CoreScope (see [CoreScope
-map links](#corescope-map-links-optional)). Without it, `!mpath` stays silent
-and `!help` leaves it out.
-
-```
-@[bob] asking CoreScope's observers, back in 30s
-@[bob] 9 routes to 6 observers, 1-5 hops, 2 direct https://v.gd/AbC123
-```
-
-A flood keeps reaching observers for tens of seconds after the first copy
-lands, so the bot answers in two parts. It acknowledges straight away, waits
-`corescope.mpath_wait_s` seconds (default 30), then asks CoreScope for every
-copy of the request's packet and replies on the same channel or DM.
-
-- A **route** is one observer and one distinct hop chain. An observer that
-  heard the message over three chains counts three routes.
-- **Direct** routes reached an observer with no relays.
-- The link opens CoreScope's map with every observed path of the packet drawn
-  (`<base_url>/#/map?packet=<HASH>&paths=all`). It is shortened like `!path`'s
-  links. It needs CoreScope 3.17.0 or newer; older instances ignore
-  `paths=all` and draw only the first observation's route.
-
-The request costs two messages of airtime, so `!mpath` has a 30 s cooldown.
-
-New installs have the `!mpath` command. If your saved commands came from an
-older version, open the CoreScope page and click **Add the !mpath command**,
-then save.
 
 ## `!about`
 
@@ -909,7 +887,7 @@ fix it (or remove the file to start again from the built-in jokes).
 
 If you run or use a [CoreScope](https://github.com/Kpa-clawbot/CoreScope)
 instance (a MeshCore analyzer), tick **Use CoreScope** on the CoreScope page
-(`corescope.enabled`), enter its address and pick a link shortener. This also turns on [`!mpath`](#mpath). `!path`
+(`corescope.enabled`), enter its address and pick a link shortener. `!path`
 then links to the route on CoreScope's map:
 
 ```
@@ -935,8 +913,7 @@ The link is shortened before it goes on the air:
 With CoreScope on, the Regions & scope page also lists the regions it knows
 (see [The Regions table](#the-regions-table)). That list has its own switch,
 **List CoreScope's regions** (`corescope.regions`,
-on by default), in the **Region list** card on the CoreScope page; turn it off to keep map links and
-`!mpath` without the bot fetching CoreScope's region list or listening for
+on by default), in the **Region list** card on the CoreScope page; turn it off to keep map links without the bot fetching CoreScope's region list or listening for
 its regions.
 
 Each link is shortened once per run. If the shortener fails or is
@@ -965,12 +942,9 @@ one) are accepted, as `<shortener_url>/<code>` or `<shortener_url>/<prefix>/<cod
 | `corescope.shortener` | `v.gd` | One of the services above. |
 | `corescope.shortener_url` | empty | For `custom`: the shortener's https address, for example `https://short.example.org`. |
 | `corescope.shortener_key` | empty | For `custom`: sent as the `key` parameter. Leave empty if your shortener needs none. |
-| `corescope.mpath_wait_s` | `30` | Seconds `!mpath` waits for the flood to settle before asking CoreScope, 5 to 300. |
 
 What is sent: the shortener gets the full map link (packet hash and hop
 hashes) and nothing else. `!path` makes no request to CoreScope itself.
-`!mpath` sends CoreScope only the packet hash (`GET /api/packets/<hash>`), and
-the shortener gets the packet page link.
 
 `{pathnames}` (names and distance, see [`!path`](#path)) also uses CoreScope
 when it is on: it asks which nodes match each hop hash
@@ -1178,9 +1152,6 @@ the configuration.
 | Silent on Public | By design. |
 | `!path` has no link | CoreScope is off, the frame could not be matched to the message (no packet hash), or the shortener failed and the full link did not fit. Check the log for `link shortening failed`. |
 | The map link shows no route | CoreScope's observers did not hear that packet. The link only draws packets CoreScope has. |
-| `!mpath` never answers | CoreScope is off, or no enabled command uses `{mpath}` (CoreScope page: **Add the !mpath command**). |
-| `!mpath` says `no CoreScope observer reported hearing that` | None of CoreScope's observers heard the packet, or it had not reached CoreScope by the time the bot asked. Raise `corescope.mpath_wait_s`. |
-| `!mpath` says `can't trace that copy: no packet hash` | The raw frame could not be matched to the message. Retry. |
 | `{pathnames}` shows only hashes or no distance | The roster is young: wait for adverts or turn on CoreScope. Distances need `node.latitude`/`longitude` and relays that advertise positions. |
 | `hop hashes unavailable for that copy` | The raw frame could not be matched to the message. Retry. |
 | `!wx` replies with usage | It needs a place: `!wx 80538`, `!wx Karlsruhe`, `!wx 39.9,-105.3`. |

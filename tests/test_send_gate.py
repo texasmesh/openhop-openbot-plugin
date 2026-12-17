@@ -57,7 +57,7 @@ def test_ordinary_channel_works(hub):
 
 
 @pytest.mark.parametrize("idx", [0, 2])
-@pytest.mark.parametrize("kind", ["reply", "follow-up", "nudge"])
+@pytest.mark.parametrize("kind", ["reply", "nudge"])
 def test_replies_are_not_gated_here(hub, idx, kind):
     assert hub._put_text(TxJob(text="pong", channel_idx=idx, kind=kind))
     assert not errors(hub)

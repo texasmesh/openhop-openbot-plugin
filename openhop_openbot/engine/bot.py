@@ -27,8 +27,6 @@ OPENBOTS_CMD: Dict[str, Any] = {
     "description": "The OpenBots heard on #openbot", "reply": "{openbots}",
     "channels": [OPENBOTS_CHANNEL], "regions": [], "dm": False, "cooldown_s": 30}
 
-# A reply that comes later: (seconds to wait, blocking fn returning the text).
-FollowUp = Tuple[float, Callable[[], str]]
 
 
 def on_in_dms(cmd: Mapping[str, Any]) -> bool:
@@ -91,7 +89,6 @@ class Result:
     matched: Optional[str] = None   # command id
     reply: str = ""
     extra: List[str] = field(default_factory=list)
-    later: List[FollowUp] = field(default_factory=list)
     reason: str = ""
     auto_banned: bool = False       # this refusal started an automatic ban
 
@@ -354,7 +351,6 @@ class Engine:
             "tz": node.get("timezone") or "UTC",
             "units": node.get("units") or "imperial",
             "extra": [],
-            "later": [],
         }
         if req is not None:
             ctx.update(
@@ -440,8 +436,7 @@ class Engine:
             if hit is not None:
                 self.store.drop_hit(hit)
             return Result(matched=cid, reason="reply rendered empty")
-        return Result(matched=cid, reply=reply, extra=list(ctx["extra"]),
-                      later=list(ctx["later"]))
+        return Result(matched=cid, reply=reply, extra=list(ctx["extra"]))
 
     def _room(self, req: Request) -> Tuple[int, int]:
         """(text bytes per packet, most parts) for a reply to ``req`` (see

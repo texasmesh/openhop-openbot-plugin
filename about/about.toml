@@ -50,12 +50,12 @@ url = "https://www.openstreetmap.org/copyright"
 
 [[services]]
 name = "CoreScope (your choice of server)"
-used_for = "!path map links, !mpath, the region list, channel names"
+used_for = "!path map links, {pathnames} hop names, the region list, channel names"
 terms = "Data from the CoreScope server you configure, under its operator's terms."
 
 [[services]]
 name = "Link shorteners: v.gd, is.gd, TinyURL, da.gd, or your own"
-used_for = "Short !path and !mpath map links (optional)"
+used_for = "Short !path map links (optional)"
 terms = "Third-party services under their own terms. Only the CoreScope map link is sent."
 
 [[services]]
@@ -91,7 +91,7 @@ when = "The first !sat (or Try it) for a satellite, then at most once a day for 
 
 [[egress]]
 to = "Your CoreScope server"
-what = "Hop hashes and packet hashes (!path, !mpath), and requests for its region and channel lists"
+what = "Hop hashes ({pathnames}), and requests for its region and channel lists"
 when = "When CoreScope is on"
 
 [[egress]]
