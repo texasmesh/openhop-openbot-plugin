@@ -4,6 +4,28 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
+## 2.17.1
+
+Fixes for seven bugs found by new tests. Nothing to set up.
+
+### Fixed
+
+- **`!wx` always answers.** A short or partial Open-Meteo response (a missing
+  day, an odd value) used to drop the reply. Now the forecast leaves out what
+  it can't read.
+- **The bot reconnects quickly after a repeater restart.** The wait between
+  reconnects grew with every restart, so after a few it was 30 seconds each
+  time. A connection that worked now resets it.
+- **A send can't take another command's late reply as its answer.** A reply
+  that arrived after an earlier command gave up could be read as the result of
+  the next channel message or DM.
+- **Channel names with accents or emoji aren't cut mid-character** when they
+  are longer than the companion's 32 bytes.
+- **A config with a section of the wrong type still loads.** An announcement
+  that isn't an object, or `node`, `scope`, `corescope`, `channels`,
+  `commands` or `announcements` of the wrong type, is now reported on the
+  page and replaced by the default, instead of the whole config being refused.
+
 ## 2.17.0
 
 OpenBot now meets the project's plugin standards. Nothing changes in how the

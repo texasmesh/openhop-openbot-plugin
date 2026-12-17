@@ -77,10 +77,29 @@ def read_json(path: Path) -> Dict[str, Any]:
     return raw
 
 
+# Sections read without their own type check: one of the wrong type is
+# reported and replaced by the shipped default instead of failing the load.
+_SECTION_SHAPES = {"node": dict, "scope": dict, "corescope": dict,
+                   "channels": list, "commands": list, "announcements": list}
+
+
+def _check_shapes(cfg: Dict[str, Any], problems: List[str]) -> None:
+    shipped = None
+    for key, shape in _SECTION_SHAPES.items():
+        if key not in cfg or cfg[key] is None or isinstance(cfg[key], shape):
+            continue
+        if shipped is None:
+            shipped = defaults()
+        what = "an object" if shape is dict else "a list"
+        problems.append(f"{key} must be {what}; using the defaults")
+        cfg[key] = copy.deepcopy(shipped.get(key, shape()))
+
+
 def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
     """Normalise ``cfg`` in place-ish; return (cfg, problems)."""
     problems: List[str] = []
     cfg = copy.deepcopy(cfg)
+    _check_shapes(cfg, problems)
 
     chans = []
     seen_idx = set()
@@ -169,6 +188,9 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
 
     anns = []
     for i, a in enumerate(cfg.get("announcements") or []):
+        if not isinstance(a, dict):
+            problems.append(f"announcement #{i + 1}: must be an object; skipped")
+            continue
         aid = str(a.get("id") or f"ann{i + 1}")
         try:
             Schedule.parse(str(a.get("schedule") or ""))

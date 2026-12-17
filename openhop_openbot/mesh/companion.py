@@ -73,6 +73,10 @@ CMD_SIGN_FINISH = 35
 RESP_CODE_SENT = 6
 RESP_CODE_SIGN_START = 19
 RESP_CODE_SIGNATURE = 20
+RESP_CODE_ERR = 1
+# What a text send answers: OK or SENT, or ERR. Anything else in the queue is
+# a late reply to an earlier command and must not be taken as this result.
+_SEND_REPLIES = frozenset({RESP_CODE_OK, RESP_CODE_SENT, RESP_CODE_ERR})
 SIGN_CHUNK = 128
 
 logger = logging.getLogger("openbot.companion")
@@ -198,6 +202,7 @@ class CompanionClient:
         self._stop = asyncio.Event()
         self._wake = asyncio.Event()       # stop or retarget: end a backoff wait early
         self._connected = asyncio.Event()
+        self._session_up = False      # this run() attempt got through its handshake
 
         self.self_info: Optional[SelfInfo] = None
 
@@ -223,12 +228,18 @@ class CompanionClient:
         """
         attempt = 0
         while not self._stop.is_set():
+            self._session_up = False
             try:
                 await self._session()
                 attempt = 0
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
+                # A session that got through its handshake ends by raising
+                # too, so judge by whether it connected: a repeater restart
+                # starts the backoff again instead of growing it to 30 s.
+                if self._session_up:
+                    attempt = 0
                 attempt += 1
                 delay = min(2 ** min(attempt, 5), 30)
                 self._connected.clear()
@@ -286,6 +297,7 @@ class CompanionClient:
             raise
 
         self._connected.set()
+        self._session_up = True
         logger.info("Connected to companion %s:%s", self.host, self.port)
 
         # Fired once per session, after the handshake: the right moment to
@@ -695,7 +707,7 @@ class CompanionClient:
         """
         payload = (
             bytes([CMD_SET_CHANNEL, idx & 0xFF])
-            + name.encode("utf-8")[:32].ljust(32, b"\x00")
+            + utf8_truncate(name, 32).ljust(32, b"\x00")
             + secret
         )
         async with self._command_lock:
@@ -750,7 +762,7 @@ class CompanionClient:
                 logger.warning("flood scope override refused; not sending scoped message")
                 return False
             try:
-                frame = await self._command(payload)
+                frame = await self._command(payload, expected=_SEND_REPLIES)
             except asyncio.TimeoutError:
                 logger.warning("channel send timed out")
                 return False
@@ -758,7 +770,7 @@ class CompanionClient:
                 if scoped:
                     with contextlib.suppress(Exception):
                         await self._set_flood_scope_locked(None)
-        return bool(frame) and frame[0] != 0x01  # RESP_CODE_ERR
+        return bool(frame) and frame[0] in (RESP_CODE_OK, RESP_CODE_SENT)
 
     async def send_channel_data(self, idx: int, data_type: int, payload: bytes) -> bool:
         """Group binary data on channel ``idx`` (MeshCore GRP_DATA), as a flood
@@ -813,8 +825,8 @@ class CompanionClient:
         )
         async with self._command_lock:
             try:
-                frame = await self._command(payload)
+                frame = await self._command(payload, expected=_SEND_REPLIES)
             except asyncio.TimeoutError:
                 logger.warning("direct send timed out")
                 return False
-        return bool(frame) and frame[0] != 0x01
+        return bool(frame) and frame[0] in (RESP_CODE_OK, RESP_CODE_SENT)

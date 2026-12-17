@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import threading
 import time
 import urllib.parse
@@ -74,7 +75,19 @@ def _default_fetch(user_agent: str) -> Fetch:
 
 
 def _num(v) -> Optional[float]:
-    return float(v) if isinstance(v, (int, float)) else None
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        return None
+    return float(v)
+
+
+def _nth(section: dict, key: str, i: int):
+    """``section[key][i]``, or None when the list is missing, short or not a list."""
+    seq = section.get(key)
+    return seq[i] if isinstance(seq, list) and i < len(seq) else None
+
+
+def _wmo(code) -> str:
+    return WMO.get(code, "") if isinstance(code, int) and not isinstance(code, bool) else ""
 
 
 class OpenMeteo:
@@ -126,30 +139,35 @@ class OpenMeteo:
         deg = "F" if units == "imperial" else "C"
         wind_u = "mph" if units == "imperial" else "km/h"
         parts = []
-        cur = data.get("current") or {}
+        if not isinstance(data, dict):
+            data = {}
+        cur = data.get("current")
+        cur = cur if isinstance(cur, dict) else {}
         t = _num(cur.get("temperature_2m"))
         if t is not None:
-            s = ("%d%s %s" % (round(t), deg, WMO.get(cur.get("weather_code"), ""))).rstrip()
+            s = ("%d%s %s" % (round(t), deg, _wmo(cur.get("weather_code")))).rstrip()
             w = _num(cur.get("wind_speed_10m"))
             if w is not None:
                 s += ", wind %d%s" % (round(w), wind_u)
             parts.append(s)
-        daily = data.get("daily") or {}
-        days = daily.get("time") or []
+        daily = data.get("daily")
+        daily = daily if isinstance(daily, dict) else {}
+        days = daily.get("time")
+        days = days if isinstance(days, list) else []
         for i, day in enumerate(days[:3]):
             try:
                 name = "Today" if i == 0 else date.fromisoformat(day).strftime("%a")
             except (TypeError, ValueError):
                 name = "?"
-            hi = _num((daily.get("temperature_2m_max") or [None] * 3)[i])
-            lo = _num((daily.get("temperature_2m_min") or [None] * 3)[i])
-            code = (daily.get("weather_code") or [None] * 3)[i]
-            pop = _num((daily.get("precipitation_probability_max") or [None] * 3)[i])
+            hi = _num(_nth(daily, "temperature_2m_max", i))
+            lo = _num(_nth(daily, "temperature_2m_min", i))
+            code = _nth(daily, "weather_code", i)
+            pop = _num(_nth(daily, "precipitation_probability_max", i))
             s = name
             if hi is not None and lo is not None:
                 s += " %d/%d%s" % (round(hi), round(lo), deg)
-            if code in WMO:
-                s += " " + WMO[code]
+            if _wmo(code):
+                s += " " + _wmo(code)
             if pop:
                 s += " %d%%" % round(pop)
             parts.append(s)
