@@ -272,16 +272,21 @@ def run_together(n, fn):
     """Run ``fn`` on ``n`` threads released at the same moment; return results."""
     gate = threading.Barrier(n)
     out = [None] * n
+    errors = []
 
     def work(i):
         gate.wait()
-        out[i] = fn()
+        try:
+            out[i] = fn()
+        except BaseException as exc:                    # surfaced below
+            errors.append(exc)
 
     threads = [threading.Thread(target=work, args=(i,)) for i in range(n)]
     for t in threads:
         t.start()
     for t in threads:
         t.join()
+    assert not errors, errors
     return out
 
 

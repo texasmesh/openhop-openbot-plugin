@@ -125,7 +125,9 @@ def test_a_shorten_error_from_the_getter_is_redacted_and_unchained():
     with pytest.raises(ShortenError) as e:
         s.shorten(LONG)
     assert "hunter2" not in str(e.value) and "***" in str(e.value)
-    assert e.value.__cause__ is None
+    # ``from None``: neither chained nor shown as context, so the unredacted
+    # original never reaches a traceback.
+    assert e.value.__cause__ is None and e.value.__suppress_context__ is True
 
 
 def test_without_a_key_nothing_is_redacted():

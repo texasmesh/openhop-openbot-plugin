@@ -299,8 +299,10 @@ def test_offer_ignores_unusable_saved_shapes():
 def test_offer_does_not_share_objects_with_the_defaults():
     dflt = defaults()
     cfg, _ = offer_new_commands({"commands": []}, dflt)
+    first = cfg["commands"][0]["id"]
     cfg["commands"][0]["reply"] = "changed"
-    assert dflt["commands"][-3]["reply"] != "changed"
+    (shipped,) = [c for c in dflt["commands"] if c["id"] == first]
+    assert shipped["reply"] != "changed"
 
 
 def test_without_saved_commands_the_shipped_list_is_used_untouched(tmp_path):
