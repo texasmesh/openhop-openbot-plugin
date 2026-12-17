@@ -278,14 +278,20 @@ function alertZones(zs) {
     return z;
   });
 }
+/* A saved config as the form shows it: on load, on a backup restore and on
+ * "Apply to the form". */
+function mergeSaved(c, dflt) {
+  const out = deepMerge(DEFAULTS, withCommands(c, dflt));
+  if (isObj(out.weather) && isObj(out.weather.alerts)) out.weather.alerts.zones = alertZones(out.weather.alerts.zones);
+  return out;
+}
 async function fetchConfig() {
   const r = await api('GET', API_SETTINGS + '?id=' + encodeURIComponent(PLUGIN_ID));
   const saved = r.config || r.saved || null;
   shippedDefaults = r.defaults || null;
   const c = saved || r.defaults || {};
-  const out = deepMerge(DEFAULTS, withCommands(c, r.defaults));
+  const out = mergeSaved(c, r.defaults);
   delete out._cmd; delete out._runtime;
-  if (isObj(out.weather) && isObj(out.weather.alerts)) out.weather.alerts.zones = alertZones(out.weather.alerts.zones);
   newCommands = offerNewCommands(out, saved, r.defaults);
   applyUpgrades(out, saved);
   return out;

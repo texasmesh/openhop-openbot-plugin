@@ -201,9 +201,30 @@ def core_js() -> str:
 
 
 def test_ui_loads_zone_strings_as_objects():
+    from pathlib import Path
     src = core_js()
+    merge = src[src.index("function mergeSaved("):]
+    assert "alertZones(" in merge[:merge.index("\n}\n")]
+    # Every way a saved config reaches the form goes through mergeSaved: a load,
+    # a backup restore and "Apply to the form".
+    ui = Path(__file__).parent.parent / "ui" / "js"
+    for f in [ui / "core.js", *sorted((ui / "tabs").glob("*.js"))]:
+        assert "deepMerge(DEFAULTS, withCommands(" not in f.read_text(encoding="utf-8").replace(
+            merge[:merge.index("\n}\n")], ""), f.name
     fetch = src[src.index("async function fetchConfig("):]
-    assert "alertZones(" in fetch[:fetch.index("\n}\n")]
+    assert "mergeSaved(" in fetch[:fetch.index("\n}\n")]
+    assert (ui / "tabs" / "advanced.js").read_text(encoding="utf-8").count("mergeSaved(c)") == 2
+
+
+def test_zone_code_links_point_to_live_pages():
+    """alerts.weather.gov is gone; the page and docs link to weather.gov's lists."""
+    from pathlib import Path
+    root = Path(__file__).parent.parent
+    for f in (root / "ui" / "js" / "tabs" / "weather.js", root / "docs" / "WEATHER_ALERTS.md"):
+        text = f.read_text(encoding="utf-8")
+        assert "alerts.weather.gov" not in text, f.name
+        assert "https://www.weather.gov/pimar/FIPSCodes" in text, f.name
+        assert "https://www.weather.gov/pimar/PubZone" in text, f.name
 
 
 @pytest.mark.skipif(__import__("shutil").which("node") is None, reason="node is not installed")
