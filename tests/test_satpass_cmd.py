@@ -318,7 +318,7 @@ def test_ambiguous_channel_sender_name_falls_back_to_node():
 
 
 def test_long_node_name_never_cuts_the_time():
-    c, _ = ctx(self_pos=(39.9, -105.3), gateway="KC1ABC Estes Park Gateway", part_bytes=44)
+    c, _ = ctx(self_pos=(39.9, -105.3), gateway="N0CALL Estes Park Gateway", part_bytes=44)
     assert BUILTINS["satpass"](c, "so-50") .startswith("SO-50: ")
     c["part_bytes"] = 30
     out = BUILTINS["satpass"](c, "25544")

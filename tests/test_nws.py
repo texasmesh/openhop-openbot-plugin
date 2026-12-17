@@ -204,7 +204,7 @@ def test_clean_strips_markup_controls_and_normalises():
 
 @pytest.mark.parametrize("lat,lon,want", [
     (39.7, -105.0, True),           # Denver
-    (37.5, -105.7, True),            # Texas
+    (37.5, -105.7, True),            # Colorado
     (61.2, -149.9, True),           # Anchorage
     (21.3, -157.8, True),           # Honolulu
     (18.4, -66.1, True),            # San Juan

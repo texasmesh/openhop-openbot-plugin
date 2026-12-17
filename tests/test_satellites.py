@@ -149,7 +149,7 @@ def test_format_passes_shows_the_first_pass_only():
 
 def test_format_degrades_by_token_not_mid_word():
     p = [_p(T0, 7, 67.2, 247, 45, vis=True)]
-    gw = "KC1ABC Estes Park Gateway"
+    gw = "N0CALL Estes Park Gateway"
     full = "SO-50 for %s: Tue 19:42 WSW>NE 67° 7m vis" % gw
     assert S.format_passes("SO-50", gw, p, "UTC", 99, 10, 48) == full
     # too long for the node's name: drop "for <where>" rather than cut a word
@@ -182,7 +182,7 @@ def test_format_in_progress_and_long():
 
 
 def test_format_none_and_geo_fit():
-    gw = "KC1ABC Estes Park Gateway"
+    gw = "N0CALL Estes Park Gateway"
     out = S.format_passes("SO-50", gw, [], "UTC", 44, 10, 48)
     assert out == "SO-50: no passes above 10° in 48h"
     out = S.format_geo("GOES 18", gw, 171.6, 41.2, limit_bytes=44)

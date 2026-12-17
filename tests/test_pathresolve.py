@@ -91,9 +91,9 @@ def test_no_candidates_and_ambiguous_unlocated():
 
 
 def test_far_segment_penalty():
-    # A and C are ~193 km apart. "Off" sits on A and is fresher, so a plain
+    # A and C are ~178 km apart. "Off" sits on A and is fresher, so a plain
     # distance sum (equal for both) plus recency would pick it; the far-segment
-    # factor on its 193 km leg makes the evenly-placed (staler) "Mid" win.
+    # factor on its 178 km leg makes the evenly-placed (staler) "Mid" win.
     nodes = [
         node("aa01", "A", 37.0, -105.0),
         node("ab01", "Off", 37.0, -105.0, heard=NOW),
