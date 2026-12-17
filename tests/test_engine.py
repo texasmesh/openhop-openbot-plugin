@@ -181,9 +181,26 @@ def seed(store):
     store.upsert_node("bb" * 32, name="bob", type="chat", lat=40.1, lon=-104.9)
 
 
-def test_path_shows_the_hop_hashes():
+def test_path_shows_the_hop_hashes_and_distance():
     eng, store = make(self_pos=(39.8, -105.2))
     seed(store)
+    assert eng.handle(req("!path")).reply == "@[bob] [2h] ~26.1mi a1b2,c3d4"
+
+
+def test_path_distance_in_km_with_metric_units():
+    eng, store = make({"node": {**DEFAULTS["node"], "units": "metric"}}, self_pos=(39.8, -105.2))
+    seed(store)
+    assert eng.handle(req("!path")).reply == "@[bob] [2h] ~42.0km a1b2,c3d4"
+
+
+def test_path_distance_is_a_lower_bound_when_hops_have_no_position():
+    eng, store = make(self_pos=(39.8, -105.2))
+    store.upsert_node("bb" * 32, name="bob", type="chat", lat=40.1, lon=-104.9)
+    assert eng.handle(req("!path")).reply == "@[bob] [2h] >26.1mi a1b2,c3d4"
+
+
+def test_path_has_no_distance_without_positions():
+    eng, store = make()                         # no position for this node, empty roster
     assert eng.handle(req("!path")).reply == "@[bob] [2h] a1b2,c3d4"
 
 

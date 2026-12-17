@@ -291,11 +291,6 @@ def validate(cfg: Dict[str, Any]) -> Tuple[Dict[str, Any], List[str]]:
                         % (cfg["corescope"]["regions"],))
         cfg["corescope"]["regions"] = True
 
-    from .engine.mpath import DEFAULT_WAIT_S, MAX_WAIT_S, MIN_WAIT_S, parse_wait
-    w = cs.get("mpath_wait_s")
-    if w not in (None, "") and parse_wait(w) is None:
-        problems.append(f"corescope.mpath_wait_s must be {MIN_WAIT_S}-{MAX_WAIT_S} seconds "
-                        f"(got {w!r}); using {DEFAULT_WAIT_S}")
     return cfg, problems
 
 
@@ -877,14 +872,19 @@ NEW_PACKET_DEFAULT = 160
 # 2.16.0: ``dm: true`` answers DMs even when the command is off on channels.
 # Before, it did nothing on a command switched off, so such a command loses it.
 DM_SWITCH_UPGRADE = "dm_switch_2_16"
+# 2.18.0: !mpath is gone. Its command, any command whose reply used {mpath}
+# (it would now send the token as text), and corescope.mpath_wait_s go.
+MPATH_REMOVED = "mpath_removed_2_18"
 
 
 def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
     """Before 2.14.0 the largest packet defaulted to 99 bytes, which split
     most replies into parts. A saved config still at exactly 99 moves to 160,
     once. Before 2.16.0 ``dm: true`` did nothing on a command switched off;
-    now it answers DMs, so such a command gets ``dm: null`` once. The page
-    applies the same rules and saves the record."""
+    now it answers DMs, so such a command gets ``dm: null`` once. In 2.18.0
+    !mpath was removed: its command, any command using ``{mpath}`` and
+    ``corescope.mpath_wait_s`` are dropped once. The page applies the same
+    rules and saves the record."""
     done = raw.get("upgrades_applied") if isinstance(raw, dict) else None
     done = [str(x) for x in done] if isinstance(done, list) else []
     if PACKET_UPGRADE not in done:
@@ -902,6 +902,19 @@ def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
                 c["dm"] = None
                 logger.info("command %s stays off in DMs too (it was off)", c.get("id"))
         done.append(DM_SWITCH_UPGRADE)
+    if MPATH_REMOVED not in done:
+        cmds = cfg.get("commands")
+        if isinstance(cmds, list):
+            gone = [c for c in cmds if isinstance(c, dict) and (
+                c.get("id") == "mpath" or "{mpath" in str(c.get("reply") or ""))]
+            for c in gone:
+                cmds.remove(c)
+                logger.info("command %s removed: !mpath is no longer part of OpenBot",
+                            c.get("id"))
+        cs = cfg.get("corescope")
+        if isinstance(cs, dict):
+            cs.pop("mpath_wait_s", None)
+        done.append(MPATH_REMOVED)
     cfg["upgrades_applied"] = done
     return cfg
 

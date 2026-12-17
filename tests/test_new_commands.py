@@ -14,7 +14,8 @@ def test_an_old_config_gets_commands_added_since_1_9_0():
     cfg, added = offer_new_commands(old, defaults())
     assert added == ["version", "channel", "openbots", "alerts", "sat", "joke"]
     assert ids(cfg) == ["ping", "version", "channel", "openbots", "alerts", "sat", "joke"]
-    assert set(cfg["commands_offered"]) == {c["id"] for c in defaults()["commands"]}
+    # the 1.9.0 set counts as offered, !mpath (removed in 2.18.0) included
+    assert set(cfg["commands_offered"]) == {c["id"] for c in defaults()["commands"]} | {"mpath"}
 
 
 def test_a_deleted_built_in_stays_deleted():

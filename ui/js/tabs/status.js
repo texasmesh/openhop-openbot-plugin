@@ -136,10 +136,10 @@ function tabStatus() {
     const cso = cfg.corescope;
     const [uText, uKind] = updSummary();
     const latest = upd.info && upd.info.latestVersion;
-    paint(svcBox, JSON.stringify([cso.enabled, cso.base_url, cso.shortener, cso.shortener_url, cso.regions, hasMpath(), uText, runningVersion(), latest]), () => {
+    paint(svcBox, JSON.stringify([cso.enabled, cso.base_url, cso.shortener, cso.shortener_url, cso.regions, uText, runningVersion(), latest]), () => {
       const csSum = cso.enabled
-        ? [cso.base_url || 'No base URL set', 'links via ' + shortenerLabel(cso), hasMpath() ? '!mpath on' : null, cso.regions !== false ? 'region list on' : 'region list off'].filter(Boolean).join(' · ')
-        : '!path replies with hop hashes only; !mpath is silent; no CoreScope region list.';
+        ? [cso.base_url || 'No base URL set', 'links via ' + shortenerLabel(cso), cso.regions !== false ? 'region list on' : 'region list off'].filter(Boolean).join(' · ')
+        : '!path replies without a map link; no CoreScope region list.';
       const ver = runningVersion();
       svcBox.replaceChildren(h('div', { class: 'grid two ov-pair' },
         card('CoreScope', { actions: pill(cso.enabled ? 'On' : 'Off', cso.enabled ? 'ok' : '') },

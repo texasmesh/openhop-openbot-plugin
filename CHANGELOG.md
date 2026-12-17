@@ -4,6 +4,25 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
+## Unreleased
+
+### Removed
+
+- **`!mpath` is gone.** The command, the `{mpath}` template token, the
+  **!mpath** card on the CoreScope page and the `corescope.mpath_wait_s`
+  setting are removed. `!path` and its CoreScope map link stay.
+  - **Upgrade note:** on the first start after updating, the bot removes the
+    `!mpath` command and any command of your own whose reply used `{mpath}`
+    (it would now send `{mpath}` as text), once. Nothing else in your
+    settings changes.
+
+### Changed
+
+- **`!path` shows about how far your message travelled**, for example
+  `@[bob] [3h] ~14.2mi 1a2b,6e7f,c8d9`. It uses positions this node has heard
+  in adverts, so it needs no network request. Pick miles or kilometres with
+  **Units for distances** on the Node page.
+
 ## 2.17.2
 
 Two fixes on the weather alerts page. Nothing to set up.

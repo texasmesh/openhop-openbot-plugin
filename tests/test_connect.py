@@ -58,7 +58,7 @@ async def test_a_new_port_moves_the_companion_session(hub, tmp_path):
 async def test_turning_off_cancels_what_is_queued_and_waiting(hub, tmp_path):
     hub.tx.put(TxJob(text="queued", channel_idx=1))
     sleeper = asyncio.ensure_future(asyncio.sleep(60))
-    hub._follow_ups.add(sleeper)
+    hub._nudges_waiting.add(sleeper)
     reload(hub, tmp_path, active=False)
     await asyncio.sleep(0)
     assert len(hub.tx) == 0 and sleeper.cancelled()

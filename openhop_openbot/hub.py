@@ -2,7 +2,6 @@
 
     companion ──► on_raw_frame ──► correlator (hop chain, region) + roster
               └─► on_message ───► Request ──► Engine (worker thread) ──► TxQueue ──► companion
-                                                 └─► follow-ups (`!mpath`) ──(wait)──┘
     config.json ──(mtime poll)──► reload + `_cmd` mailbox
     runtime.json ◄── snapshot every few seconds and on change
     scoped frames ──► RegionWatch (which regions this radio hears) ◄── CoreScope's region list
@@ -41,7 +40,7 @@ from .config import PLUGIN_ID, load, read_json
 from .engine import alerts as wx_alerts
 from .engine import parts
 from .engine import peers as openbots
-from .engine.bot import DM, Engine, FollowUp, Request, chan_norm, channel_matches
+from .engine.bot import DM, Engine, Request, chan_norm, channel_matches
 from .engine.builtins import BUILTINS, builtin_help, _node_pos, sat_reply
 from .engine.jokes import SORTS as JOKE_SORTS, JokeBook
 from .engine.pathresolve import split_chain
@@ -98,7 +97,6 @@ CONFIG_POLL_S = 2.0
 RUNTIME_HEARTBEAT_S = 5.0
 CONTACTS_INTERVAL_S = 300
 ANNOUNCE_TICK_S = 15
-MAX_FOLLOW_UPS = 16
 # Multi-part replies kept so a requester can ask for one part again ("2/3").
 RESEND_KEEP_S = 600.0
 RESEND_MAX = 64
@@ -319,7 +317,6 @@ class Hub:
         self._dirty = asyncio.Event()
         self._stop = asyncio.Event()
         self._ann_minute: Dict[str, str] = {}
-        self._follow_ups: set = set()
         self._nudges_waiting: set = set()
         self.nudge_settle_s = NUDGE_SETTLE_S
         self._scoped_seen: Dict[str, float] = {}   # packet hash -> when a scoped copy was heard
@@ -444,7 +441,7 @@ class Hub:
             self.engine.shortener = None
             logger.error("no link shortener: %s", exc)
         if self.engine.corescope is not None:
-            logger.info("CoreScope at %s: !path map links and !mpath (shortener: %s), "
+            logger.info("CoreScope at %s: !path map links (shortener: %s), "
                         "region list %s", self.engine.corescope.base,
                         self.engine.shortener.label if self.engine.shortener else "none",
                         "off" if cs.get("regions") is False else "on")
@@ -512,7 +509,7 @@ class Hub:
 
     def _cs_list_client(self) -> Any:
         """The CoreScope client while its region list is on (``corescope.regions``,
-        on by default); else None. Map links and !mpath do not depend on it."""
+        on by default); else None. Map links do not depend on it."""
         if (self.cfg.get("corescope") or {}).get("regions") is False:
             return None
         return self.engine.corescope
@@ -640,7 +637,7 @@ class Hub:
         finally:
             self.tx.stop()
             await self.client.stop()
-            tasks += list(self._follow_ups) + list(self._nudges_waiting)
+            tasks += list(self._nudges_waiting)
             if self._suggest_task is not None:
                 tasks.append(self._suggest_task)
             for t in tasks:
@@ -971,8 +968,6 @@ class Hub:
             delay += step * max(1, len(self._put_text(job, remember=req)))
         self.log_activity("reply", channel=req.channel, region=req.region, sender=req.sender,
                           text=result.reply, detail=result.matched)
-        for follow_up in result.later:
-            self._schedule_follow_up(req, result.matched, follow_up)
 
     # ---------------------------------------------------------- parts ----
 
@@ -1005,9 +1000,9 @@ class Hub:
         a part again."""
         if not self.active:
             return []
-        # replies, their follow-ups and nudges answer a sender where they spoke; the
+        # replies and nudges answer a sender where they spoke; the
         # command's own scope (protected channels win) decided that already
-        if (job.dm_prefix is None and job.kind not in ("reply", "follow-up", "nudge")
+        if (job.dm_prefix is None and job.kind not in ("reply", "nudge")
                 and not self._may_send(job.channel_idx)):
             name = str((self.slots.get(job.channel_idx) or {}).get("name") or job.channel_idx)
             self.log_activity("error", channel=name, text=job.text,
@@ -1332,7 +1327,7 @@ class Hub:
     def _turn_off(self) -> None:
         """Cancel everything queued or waiting to go out."""
         n = self.tx.cancel(lambda j: True, "turned off")
-        waiting = list(self._follow_ups) + list(self._nudges_waiting)
+        waiting = list(self._nudges_waiting)
         for task in waiting:
             task.cancel()
         logger.info("turned off: %d queued message(s) and %d waiting reply(ies) cancelled",
@@ -1448,32 +1443,6 @@ class Hub:
             self.store.record_usage(outcome=outcome, reason=reason, **usage)
         except Exception as exc:
             logger.error("could not record usage: %s", exc, exc_info=True)
-
-    def _schedule_follow_up(self, req: Request, cid: str, follow_up: FollowUp) -> None:
-        if len(self._follow_ups) >= MAX_FOLLOW_UPS:
-            self.log_activity("error", channel=req.channel, sender=req.sender,
-                              detail="%s: follow-up dropped, %d already waiting"
-                              % (cid, MAX_FOLLOW_UPS))
-            return
-        task = asyncio.ensure_future(self._follow_up(req, cid, *follow_up))
-        self._follow_ups.add(task)
-        task.add_done_callback(self._follow_ups.discard)
-
-    async def _follow_up(self, req: Request, cid: str, after_s: float, fn) -> None:
-        """Wait, build the text on a worker thread, and send it like a reply."""
-        if await self._sleep(after_s):
-            return
-        try:
-            text = await asyncio.to_thread(fn)
-        except Exception as exc:
-            logger.error("%s follow-up failed: %s", cid, exc, exc_info=True)
-            return
-        if not text:
-            return
-        text = str(text)
-        self._put_text(self._reply_job(req, cid, text, kind="follow-up"), remember=req)
-        self.log_activity("reply", channel=req.channel, region=req.region, sender=req.sender,
-                          text=text, detail="%s (follow-up)" % cid)
 
     def _is_me(self, sender: str) -> bool:
         me = (self.node.get("name") or "").strip().lower()

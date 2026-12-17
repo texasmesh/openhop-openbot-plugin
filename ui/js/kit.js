@@ -128,7 +128,6 @@ const FIND = [
   ['Webhook', 'notify', 'discord slack matrix mattermost notification url'],
   ['CoreScope', 'corescope', 'analyzer map base url'],
   ['Link shortener', 'corescope', 'v.gd tinyurl short'],
-  ['!mpath', 'corescope', 'routes observers'],
   ['Weather', 'weather', 'wx units country forecast'],
   ['Node name', 'node', 'rename'],
   ['Timezone', 'node', 'clock time'],

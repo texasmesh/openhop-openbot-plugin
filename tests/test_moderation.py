@@ -137,7 +137,9 @@ def test_burst_cap_counts_answered_requests_per_sender():
 def test_burst_slot_is_given_back_when_the_reply_is_empty():
     eng, _ = make()
     eng.cfg["limits"].update(user_max_requests=1, user_window_s=60)
-    assert eng.handle(req("!mpath"), now=1000).reason == "reply rendered empty"  # no CoreScope
+    eng.cfg["commands"].append({"id": "blank", "trigger": "!blank", "reply": "{args}",
+                                "cooldown_s": 0})
+    assert eng.handle(req("!blank"), now=1000).reason == "reply rendered empty"
     assert eng.handle(req("!ping"), now=1001).reply
 
 

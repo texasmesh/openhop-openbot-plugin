@@ -101,17 +101,6 @@
           "cooldown_s": 10
         },
         {
-          "id": "mpath",
-          "enabled": false,
-          "trigger": "!mpath",
-          "description": "Every route your message took to CoreScope's observers (needs CoreScope)",
-          "reply": "{mpath}",
-          "channels": [],
-          "regions": [],
-          "dm": null,
-          "cooldown_s": 30
-        },
-        {
           "id": "seen",
           "enabled": false,
           "trigger": "!seen",
@@ -302,8 +291,7 @@
         "regions": true,
         "shortener": "v.gd",
         "shortener_url": "",
-        "shortener_key": "",
-        "mpath_wait_s": 30
+        "shortener_key": ""
       },
       "discovery": {
         "enabled": true,

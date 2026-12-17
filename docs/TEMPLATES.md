@@ -45,10 +45,9 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{took}` | Seconds from the sender's own timestamp on the message to when this node heard it, one decimal. `?` without a timestamp, or when the sender's clock is ahead of ours or over an hour behind | `4.6` |
 | `{hops}` | Hop count | `3` |
 | `{time}` / `{date}` | Local time / date (node timezone) | `14:05 CST` / `2026-11-09` |
-| `{path}` | Hop count and hop hashes of the request; with `corescope.enabled`, plus a short link to the route on CoreScope's map | `@[bob] [3h] 1a2b,6e7f,c8d9 https://v.gd/AbC123` |
+| `{path}` | Hop count, approximate distance (`node.units`: mi or km; `>` when only part of the route has positions, left out when none does) and hop hashes of the request; with `corescope.enabled`, plus a short link to the route on CoreScope's map | `@[bob] [3h] ~14.2mi 1a2b,6e7f,c8d9 https://v.gd/AbC123` |
 | `{pathbot}` | Alias of `{path}` | same |
 | `{pathnames}` | Resolve the request's hops to names and distance. With `corescope.enabled`, CoreScope's nodes are added to the roster for the lookup | `@[bob] [3h] ~14.2mi RptA>RptB>c3d4?` |
-| `{mpath}` | Needs `corescope.enabled`; renders empty without it, so the command stays silent. Renders an acknowledgement, then `corescope.mpath_wait_s` later the bot sends a second message: every route the request took to CoreScope's observers and a short link to the packet on CoreScope | `@[bob] asking CoreScope's observers, back in 30s`, then `@[bob] 9 routes to 6 observers, 1-5 hops, 2 direct https://v.gd/AbC123` |
 | `{route}` | Raw hop hashes | `a1b2>c3d4` |
 | `{seen NAME}` | When a node was last heard | `RptA (repeater) 5m ago 2h` |
 | `{whois HEX}` | Names for a hop hash prefix (2-8 hex chars, up to 3) | `RptA, RptC` |
@@ -65,7 +64,7 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{pick a, b, c}` | One of the options | `b` |
 | `{8ball}` | Magic 8-ball | `outlook good` |
 | `{joke}` | A random joke from the list on the **Jokes** page; none repeats until all have been told | `Why do repeaters sit on hills? For the view.` |
-| `{help}` | Triggers of enabled commands (commands using `{mpath}` only when CoreScope is on) | `cmds: !path !ping !seen` |
+| `{help}` | Triggers of enabled commands | `cmds: !path !ping !seen` |
 | `{uptime}` | Bot uptime | `up 3d04h` |
 | `{version}` | Plugin version | `openbot 1.0.0` |
 | `{openbots}` | The OpenBots whose signed status was heard on #openbot in the last 7 days, this one first | `openbots: AspenMeadowBot 2.0.0 (me), ZeBot 2.0.0` |

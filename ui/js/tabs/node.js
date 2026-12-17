@@ -21,7 +21,7 @@ function tabNode() {
       h('div', { class: 'grid' },
         field('Node name', textIn(node, 'name'), 'Renames the radio when the bot connects. Empty keeps its current name.'),
         field('Timezone (IANA)', textIn(node, 'timezone', { mono: true, ph: 'America/Chicago' }), 'For {time}, {date} and announcement schedules.'),
-        field('Units for distances', sel(node, 'units', [['imperial', 'Imperial'], ['metric', 'Metric']])))),
+        field('Units for distances', sel(node, 'units', [['imperial', 'Miles (mi)'], ['metric', 'Kilometres (km)']]), 'For the distance in !path replies.'))),
     card('Position', { actions: pos || null, desc: 'Used for !path distances. Empty uses the position the companion advertises, if any.' },
       h('div', { class: 'grid' },
         field('Latitude', numIn(node, 'latitude', { nullable: true, min: -90, max: 90, ph: 'e.g. 32.9' })),

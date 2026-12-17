@@ -227,7 +227,7 @@ loads it, a shipped command whose id is in neither `commands_offered` nor
 `commands` is added, and `commands_offered` becomes every shipped id (the page
 saves it with the next change). A config without `commands_offered` counts as
 having been offered the 1.9.0 set (`path ping mpath seen whois stats wx help
-about region me`). A built-in command you delete is not added back.
+about region me`; `mpath` was removed in 2.18.0 and stays in the record). A built-in command you delete is not added back.
 
 Every shipped command has `"enabled": false` (since 2.4.0), so a new install
 answers nothing until the operator switches commands on, and a built-in added by
@@ -257,7 +257,7 @@ Weather and alerts.
 
 `yield` (`true`, `false`, or `null`/absent for the default) makes a channel
 reply stand down for another bot; see Sending below. The default is `false`
-for `path`, `ping`, `mpath`, `me`, `region`, `about`, `stats`, `channel`,
+for `path`, `ping`, `me`, `region`, `about`, `stats`, `channel`,
 `version` and `alerts`, whose answers depend on this bot's location or its own counts, and `true` for
 every other id, custom commands included. Anything else is reported in
 `config_problems` and treated as the default.
@@ -287,8 +287,11 @@ config has had; each runs once, when the bot or the page loads a config
 without it (the page saves the record with the next change), so a value set
 again afterwards is kept. `max_packet_bytes_160` (2.14.0): a config whose
 `max_packet_bytes` is exactly `99`, the default before 2.14.0, moves to `160`.
+`mpath_removed_2_18` (2.18.0): `!mpath` is gone, so every command whose `id`
+is `mpath` or whose `reply` uses `{mpath}` is removed, and
+`corescope.mpath_wait_s` is dropped.
 
-**Parts.** Every text the bot sends (replies and their extras, follow-ups,
+**Parts.** Every text the bot sends (replies and their extras,
 unscoped replies, announcements, alerts, notifications) whose whole packet would be
 larger than `max_packet_bytes` (node name, scope bytes and encryption padding
 included; a channel reply counts as scoped unless it is forced unscoped) goes
@@ -299,14 +302,14 @@ checked against the airtime budget for all the parts; if any part is not sent
 the rest are dropped (`tx_log` outcome `dropped`), and once part 1 is sent the
 rest no longer yield. Built-ins such as `{help}` and `{path}` fill all the
 parts instead of one frame (`!path` keeps every hop when it fits). A link in
-`{path}` or the `!mpath` follow-up is used only if it fits whole in one part.
+`{path}` is used only if it fits whole in one part.
 
-**Resend.** For 10 minutes after a reply or follow-up went out in parts, its
+**Resend.** For 10 minutes after a reply went out in parts, its
 requester can send exactly `n/N` or `n of N` (same channel, or a DM for a DM
 reply) to get part *n* again. Each part is resent at most once a minute;
 banned senders get nothing. Anything else is ordinary chat.
 
-**Airtime budget.** Every frame the bot sends counts: replies, follow-ups,
+**Airtime budget.** Every frame the bot sends counts: replies,
 unscoped replies, announcements, alerts, notifications and adverts. Frames sent with
 the radio settings unknown count 1 s each. The last hour is read back from
 `tx_log` at start, so a restart doesn't reset it. A frame that would go over
@@ -330,18 +333,19 @@ count as 6), so the bot nearest the requester answers first. If, before it
 goes out, any other node posts a message containing `@[<requester>]` on the
 same channel, the reply (all its parts) is dropped. The usage table records
 it as `skipped` with reason `yielded`, and the activity log as a `skip`.
-DMs, follow-ups, unscoped replies, announcements, alerts and notifications
+DMs, unscoped replies, announcements, alerts and notifications
 never yield.
 
 **Protected channels.** Since 2.7.0 nothing is sent to Public (slot 0) or a
-channel in `scope.protected_channels` except command replies, their follow-ups
-and nudges (kinds `reply`, `follow-up` and `nudge`), whose own `scope` rules
+channel in `scope.protected_channels` except command replies
+and nudges (kinds `reply` and `nudge`), whose own `scope` rules
 apply. A job of any other kind for such a channel is logged and dropped at send
 time. Config validation also disables an announcement whose `channel` is a
 number or a protected channel, with a config problem.
 
-**TxJob kinds.** `reply`, `follow-up`, `nudge`, `announce`, `send`, `advert`,
-`notify` and, since 2.7.0, `alert` (a weather alert announcement).
+**TxJob kinds.** `reply`, `nudge`, `announce`, `send`, `advert`,
+`notify` and, since 2.7.0, `alert` (a weather alert announcement). `follow-up`
+(`!mpath`'s answer) was sent until 2.18.0 and can still appear in `tx_log`.
 
 ### Admins
 
@@ -742,7 +746,7 @@ A dry run (`test`) changes nothing (`would list it`, `would hide it`).
 
 ```json
 "corescope": {"enabled": false, "base_url": "", "regions": true, "shortener": "v.gd",
-              "shortener_url": "", "shortener_key": "", "mpath_wait_s": 30}
+              "shortener_url": "", "shortener_key": ""}
 ```
 
 With `corescope.enabled`, `{path}` appends
@@ -767,26 +771,8 @@ falls back to the local roster alone.
 `corescope.regions` (default `true`; a non-boolean is reported in
 `config_problems` and `true` is used) controls only the region list for the
 Regions & scope page: the 6-hourly fetch, the `corescope_regions` action and
-listening for CoreScope's regions on air. Map links, `{pathnames}` and
-`{mpath}` follow `corescope.enabled` alone.
-
-`{mpath}` renders empty without CoreScope (and `{help}` then leaves out any
-command whose reply uses it). With CoreScope it renders an acknowledgement
-and, `mpath_wait_s` seconds later (5-300, default 30; anything else is
-reported in `config_problems` and 30 is used), the bot fetches
-`GET <base_url>/api/packets/<packet hash>` and sends a second message to the
-same channel or DM, in the same region:
-`@[<sender>] <N> routes to <M> observers, <lo>-<hi> hops[, <D> direct] <link>`.
-A route is one observer and one distinct hop chain; observations with
-`direction: "tx"` or an unreadable `path_json` are skipped. The link is
-`<base_url>/#/map?packet=<PACKET HASH>&paths=all` (CoreScope's map with every
-observed path drawn; needs CoreScope 3.17.0 or newer, older instances ignore
-`paths=all` and draw only the first observation's route), shortened like
-`{path}`'s, dropped whole if it does not fit. A 404 answers `no CoreScope
-observer reported hearing that`; any other failure answers `CoreScope lookup
-failed, try again later`. No packet hash (unmatched frame, or a dry run)
-answers `can't trace that copy: no packet hash` with no follow-up. At most 16
-follow-ups wait at once; more are dropped with an `error` activity entry.
+listening for CoreScope's regions on air. Map links and `{pathnames}`
+follow `corescope.enabled` alone.
 
 ## The `_cmd` mailbox
 
