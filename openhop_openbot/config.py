@@ -896,7 +896,8 @@ def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
                         OLD_PACKET_DEFAULT, NEW_PACKET_DEFAULT)
         done.append(PACKET_UPGRADE)
     if DM_SWITCH_UPGRADE not in done:
-        for c in cfg.get("commands") or []:
+        cmds = cfg.get("commands")
+        for c in cmds if isinstance(cmds, list) else []:
             if isinstance(c, dict) and c.get("enabled") is False and c.get("dm") is True:
                 c["dm"] = None
                 logger.info("command %s stays off in DMs too (it was off)", c.get("id"))
@@ -909,6 +910,9 @@ def load(path: Path) -> Tuple[Dict[str, Any], List[str]]:
     raw = read_json(path)
     dflt = defaults()
     cfg = deep_merge(dflt, raw)
+    # Before the command offer and the upgrades, which read these sections.
+    shape_problems: List[str] = []
+    _check_shapes(cfg, shape_problems)
     if isinstance(raw, dict) and raw and "commands" not in raw:
         # A saved config without a command list has run on the shipped commands
         # as they were: keep them on, so an upgrade doesn't switch them off.
@@ -922,4 +926,5 @@ def load(path: Path) -> Tuple[Dict[str, Any], List[str]]:
                         ", ".join(added))
     # last, after the command list is settled, in the same order as the page (core.js)
     cfg = apply_upgrades(cfg, raw)
-    return validate(cfg)
+    cfg, problems = validate(cfg)
+    return cfg, shape_problems + problems

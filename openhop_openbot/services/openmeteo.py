@@ -75,9 +75,13 @@ def _default_fetch(user_agent: str) -> Fetch:
 
 
 def _num(v) -> Optional[float]:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
         return None
-    return float(v)
+    try:
+        f = float(v)                # an int too large for a float raises
+    except OverflowError:
+        return None
+    return f if math.isfinite(f) else None
 
 
 def _nth(section: dict, key: str, i: int):

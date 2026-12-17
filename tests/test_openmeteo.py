@@ -327,3 +327,11 @@ def test_odd_values_are_left_out_not_raised(bad):
                       "temperature_2m_min": [1], "weather_code": [[0]],
                       "precipitation_probability_max": [bad]}}
     assert OpenMeteo(fetch=Fetch(data)).forecast_text(0, 0) == "Today"
+
+
+def test_an_integer_too_large_for_a_float_is_left_out():
+    huge = 10 ** 400
+    data = {"current": {"temperature_2m": huge, "weather_code": 0},
+            "daily": {"time": ["2026-12-11"], "temperature_2m_max": [huge],
+                      "temperature_2m_min": [1], "weather_code": [0]}}
+    assert OpenMeteo(fetch=Fetch(data)).forecast_text(0, 0) == "Today Clear"

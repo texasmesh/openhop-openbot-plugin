@@ -554,3 +554,14 @@ def test_a_list_section_of_the_wrong_type_is_reported_and_defaulted(key, bad):
     cfg, problems = validate(deep_merge(defaults(), {key: bad}))
     assert f"{key} must be a list; using the defaults" in problems
     assert isinstance(cfg[key], list)
+
+
+@pytest.mark.parametrize("key, bad", [("commands", 5), ("commands", True), ("commands", "x"),
+                                      ("node", "oops"), ("scope", 7), ("announcements", 3)])
+def test_load_reports_a_section_of_the_wrong_type_before_upgrading(tmp_path, key, bad):
+    """load() runs the one-time upgrades and the command offer before
+    validate(); a saved section of the wrong type must not crash them."""
+    cfg, problems = load(write(tmp_path, {key: bad}))      # no upgrades_applied yet
+    assert any(p.startswith(key + " must be") for p in problems)
+    assert isinstance(cfg[key], type(defaults()[key]))
+    assert "dm_switch_2_16" in cfg["upgrades_applied"]

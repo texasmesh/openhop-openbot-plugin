@@ -4,7 +4,7 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
-## 2.17.1
+## Unreleased
 
 Fixes for seven bugs found by new tests. Nothing to set up.
 
