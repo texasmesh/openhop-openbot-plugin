@@ -13,7 +13,7 @@ def hit(lat, lon, cc, city, iso=None, **addr):
     return [{"lat": str(lat), "lon": str(lon), "name": city, "address": a}]
 
 
-FORT_COLLINS = hit(39.88, -105.35, "us", "Fort Collins", "US-CO")
+LOVELAND = hit(40.40, -105.07, "us", "Loveland", "US-CO")
 KARLSRUHE = hit(49.01, 8.40, "de", "Karlsruhe", "DE-BW")
 MUNICH = hit(48.14, 11.58, "de", "Munich", "DE-BY")
 
@@ -37,11 +37,11 @@ class FakeNominatim:
 
 def geo(**kw):
     table = {
-        (("postalcode", "80538"), ("countrycodes", "us")): FORT_COLLINS,
+        (("postalcode", "80538"), ("countrycodes", "us")): LOVELAND,
         (("postalcode", "80538"),): MUNICH,
         (("q", "Karlsruhe"),): KARLSRUHE,
         (("q", "80538 DE"),): MUNICH,
-        (("q", "Fort Collins, CO"),): FORT_COLLINS,
+        (("q", "Loveland, CO"),): LOVELAND,
     }
     fake = FakeNominatim(table)
     return Geocoder("t", fetch=fake, **kw), fake
@@ -50,7 +50,7 @@ def geo(**kw):
 def test_postal_code_prefers_default_country():
     g, fake = geo(default_country="US")
     p = g.lookup("80538")
-    assert p.label == "Fort Collins, CO" and p.country == "us"
+    assert p.label == "Loveland, CO" and p.country == "us"
     assert fake.calls[0][1]["countrycodes"] == "us"
     assert g.lookup("80538-4321") == p                  # ZIP+4, same cached search
 
@@ -67,7 +67,7 @@ def test_free_text_and_country_hint():
     g, _ = geo(default_country="us")
     assert g.lookup("Karlsruhe").label == "Karlsruhe, DE"
     assert g.lookup("80538 DE").label == "Munich, DE"
-    assert g.lookup("Fort  Collins,   CO").label == "Fort Collins, CO"
+    assert g.lookup("Loveland,   CO").label == "Loveland, CO"
 
 
 def test_latlon_passthrough_needs_no_network():
@@ -113,12 +113,12 @@ def test_forecast_text_format_and_units_in_request():
         return OM
 
     om = OpenMeteo(fetch=fetch)
-    out = om.forecast_text(39.88, -105.35, units="imperial")
+    out = om.forecast_text(40.40, -105.07, units="imperial")
     assert out == ("64F Cloudy, wind 3mph | Today 69/53F Lt rain 40% | Tue 74/58F Clear"
                    " | Wed 80/55F T-storms 80%")
     q = parse_qs(urlparse(urls[0]).query)
     assert q["temperature_unit"] == ["fahrenheit"] and q["timezone"] == ["auto"]
-    om.forecast_text(39.88, -105.35, units="imperial")
+    om.forecast_text(40.40, -105.07, units="imperial")
     assert len(urls) == 1                               # cached
     assert "C " in OpenMeteo(fetch=fetch).forecast_text(1, 2, units="metric")
 
@@ -155,7 +155,7 @@ def ctx(args, **kw):
 
 
 def test_wx_answers_for_the_requested_place():
-    assert fn_forecast(ctx("80538"), None).startswith("Fort Collins, CO: 64F Cloudy")
+    assert fn_forecast(ctx("80538"), None).startswith("Loveland, CO: 64F Cloudy")
     out = fn_forecast(ctx("Karlsruhe"), None)
     assert out.startswith("Karlsruhe, DE: ") and len(out.encode()) <= 160
 

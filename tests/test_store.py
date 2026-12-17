@@ -66,7 +66,7 @@ def test_everything_survives_a_clean_restart(db):
                 node["last_hops"], node["last_path"], node["adverts"]) == \
             ("Hill", "repeater", 45.5, 12.3, -4.5, 2, "a1b2", 1)
         assert s.last_msg("BOB")["text"] == "!ping"
-        assert s.top_relays(NOW - 1) == [("a1", 1), ("b2", 1)]
+        assert sorted(s.top_relays(NOW - 1)) == [("a1", 1), ("b2", 1)]   # tied counts: any order
         assert not s.claim("ping", "#bot", 30, now=NOW + 10)    # cooldown kept
         assert s.take_hit("bob", 1, 600, now=NOW + 1) is None   # hit kept
         assert hit is not None
