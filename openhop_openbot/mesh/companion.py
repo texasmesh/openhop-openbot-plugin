@@ -74,8 +74,9 @@ RESP_CODE_SENT = 6
 RESP_CODE_SIGN_START = 19
 RESP_CODE_SIGNATURE = 20
 RESP_CODE_ERR = 1
-# What a text send answers: OK or SENT, or ERR. Anything else in the queue is
-# a late reply to an earlier command and must not be taken as this result.
+# What a text send answers: OK or SENT, or ERR. Other codes in the queue (a
+# late CHANNEL_INFO, say) are discarded rather than taken as the send's
+# result. A late OK or ERR from an earlier command can't be told apart.
 _SEND_REPLIES = frozenset({RESP_CODE_OK, RESP_CODE_SENT, RESP_CODE_ERR})
 SIGN_CHUNK = 128
 
@@ -189,6 +190,9 @@ class CompanionClient:
     belongs on a queue.
     """
 
+    # A session that stayed up this long resets the reconnect backoff.
+    STABLE_S = 30.0
+
     def __init__(self, host: str, port: int):
         self.host = host
         self.port = port
@@ -202,7 +206,7 @@ class CompanionClient:
         self._stop = asyncio.Event()
         self._wake = asyncio.Event()       # stop or retarget: end a backoff wait early
         self._connected = asyncio.Event()
-        self._session_up = False      # this run() attempt got through its handshake
+        self._session_up = 0.0        # monotonic time this run() attempt connected; 0 = not
 
         self.self_info: Optional[SelfInfo] = None
 
@@ -228,7 +232,7 @@ class CompanionClient:
         """
         attempt = 0
         while not self._stop.is_set():
-            self._session_up = False
+            self._session_up = 0.0
             try:
                 await self._session()
                 attempt = 0
@@ -236,9 +240,11 @@ class CompanionClient:
                 raise
             except Exception as exc:
                 # A session that got through its handshake ends by raising
-                # too, so judge by whether it connected: a repeater restart
-                # starts the backoff again instead of growing it to 30 s.
-                if self._session_up:
+                # too, so judge by whether it connected and stayed up: a
+                # repeater restart starts the backoff again instead of growing
+                # it to 30 s, while a companion that drops right after every
+                # handshake still backs off.
+                if self._session_up and time.monotonic() - self._session_up >= self.STABLE_S:
                     attempt = 0
                 attempt += 1
                 delay = min(2 ** min(attempt, 5), 30)
@@ -297,7 +303,7 @@ class CompanionClient:
             raise
 
         self._connected.set()
-        self._session_up = True
+        self._session_up = time.monotonic()
         logger.info("Connected to companion %s:%s", self.host, self.port)
 
         # Fired once per session, after the handshake: the right moment to

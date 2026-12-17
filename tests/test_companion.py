@@ -650,9 +650,10 @@ async def test_backoff_doubles_to_a_30s_cap(fast):
         await s.stop()
 
 
-async def test_a_session_that_connected_resets_the_backoff(fake, fast):
+async def test_a_session_that_stayed_up_resets_the_backoff(fake, fast):
     s = Session(fake.port)
     backoffs = fast(s.client)
+    s.client.STABLE_S = 0.0                                 # every session counts as stable
     await s.start()
     try:
         for n in range(2, 5):
@@ -728,3 +729,17 @@ async def test_commands_without_a_session_fail_cleanly():
     c = CompanionClient("127.0.0.1", 1)
     with pytest.raises(ConnectionError):
         await c.set_channel(1, "#bot", bytes(16))
+
+
+async def test_a_session_that_drops_right_after_connecting_still_backs_off(fake, fast):
+    s = Session(fake.port)
+    backoffs = fast(s.client)
+    s.client.STABLE_S = 3600.0                              # no session lasts that long here
+    await s.start()
+    try:
+        for n in range(2, 5):
+            fake.conn.writer.close()
+            await until(lambda: len(fake.conns) == n and s.client.is_connected())
+        assert backoffs == [2, 4, 8]
+    finally:
+        await s.stop()

@@ -15,7 +15,7 @@ Fixes for seven bugs found by new tests. Nothing to set up.
   it can't read.
 - **The bot reconnects quickly after a repeater restart.** The wait between
   reconnects grew with every restart, so after a few it was 30 seconds each
-  time. A connection that worked now resets it.
+  time. A connection that stayed up for 30 seconds now resets it.
 - **A send can't take another command's late reply as its answer.** A reply
   that arrived after an earlier command gave up could be read as the result of
   the next channel message or DM.
