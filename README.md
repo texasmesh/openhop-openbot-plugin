@@ -174,6 +174,10 @@ Every service, library and license, and what data leaves the repeater, is in
 [docs/ATTRIBUTION.md](docs/ATTRIBUTION.md) and on the plugin page's **About**
 page.
 
+## Support
+
+If OpenBot is useful to you, you can [buy me a coffee](https://buymeacoffee.com/zfouts).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
