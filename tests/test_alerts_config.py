@@ -180,3 +180,44 @@ def test_ui_event_list_matches_the_nws_list():
     js = (Path(__file__).parent.parent / "ui" / "js" / "tabs" / "weather.js").read_text()
     body = re.search(r"const NWS_EVENTS = \[(.*?)\];", js, re.S).group(1)
     assert re.findall(r"'([^']*)'", body) == sorted(EVENTS)
+
+
+# The page reads z.code and z.name, but the bot also accepts a bare "COC013"
+# (docs/CONTRACT.md). A hand-edited list of strings showed blank rows and blocked
+# every save with '"" is not a zone code', so the page turns them into objects
+# when it loads the config, as config.validate does.
+UI_ZONES_HARNESS = r"""
+const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
+%s
+console.log(JSON.stringify([
+  alertZones(['COC013', ' coz192 ', {code: 'coc491', name: 'Broomfield, CO'}, 7]),
+  alertZones('COC013'), alertZones(undefined)]));
+"""
+
+
+def core_js() -> str:
+    from pathlib import Path
+    return (Path(__file__).parent.parent / "ui" / "js" / "core.js").read_text(encoding="utf-8")
+
+
+def test_ui_loads_zone_strings_as_objects():
+    src = core_js()
+    fetch = src[src.index("async function fetchConfig("):]
+    assert "alertZones(" in fetch[:fetch.index("\n}\n")]
+
+
+@pytest.mark.skipif(__import__("shutil").which("node") is None, reason="node is not installed")
+def test_ui_zone_strings_become_objects(tmp_path):
+    import json
+    import subprocess
+
+    src = core_js()
+    start = src.index("function alertZones(")
+    script = tmp_path / "zones.js"
+    script.write_text(UI_ZONES_HARNESS % src[start:src.index("\n}\n", start) + 3], encoding="utf-8")
+    res = subprocess.run(["node", str(script)], capture_output=True, text=True, timeout=30)
+    assert res.returncode == 0, res.stderr
+    assert json.loads(res.stdout) == [
+        [{"code": "COC013", "name": "COC013"}, {"code": "COZ192", "name": "COZ192"},
+         {"code": "COC491", "name": "Broomfield, CO"}, 7],
+        "COC013", None]

@@ -4,6 +4,17 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
+## Unreleased
+
+### Fixed
+
+- **Weather alert areas typed into `config.json` as plain codes now show up.**
+  A list such as `"zones": ["COC013"]` worked for the bot, but the page showed
+  blank rows and refused to save anything. The page now reads them as areas.
+- **The "find your zone code" link works again.** alerts.weather.gov is gone;
+  the page now links to weather.gov's lists of county codes and forecast zone
+  codes.
+
 ## 2.17.1
 
 Fixes for seven bugs found by new tests. Nothing to set up.
