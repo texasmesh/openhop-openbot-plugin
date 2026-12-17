@@ -149,14 +149,19 @@ def _fit_hashes(head: str, hops: List[str], link: Optional[str], elide: bool,
     return None
 
 
-def _dist_tag(res: Dict[str, Any], units: str) -> str:
-    """`` ~12.3mi`` for a measured chain, `` >8.1mi`` when only part of it
-    could be measured (a lower bound), else empty."""
+def _dist_tag(res: Dict[str, Any], units: str, ends_known: bool) -> str:
+    """`` ~12.3mi`` for a chain measured end to end, `` >8.1mi`` when only
+    part of it could be measured (a lower bound), else empty.
+
+    ``resolve`` reports ``total_km`` once every hop has a position, even
+    when the sender's or this node's own position is unknown and that leg is
+    missing; without ``ends_known`` it is only a lower bound."""
     km = res.get("total_km")
-    if km is not None:
+    if km is not None and ends_known:
         return " ~" + fmt_dist(km, units)
-    if res.get("partial_km"):
-        return " >" + fmt_dist(res["partial_km"], units)
+    km = km if km is not None else res.get("partial_km")
+    if km:
+        return " >" + fmt_dist(km, units)
     return ""
 
 
@@ -165,12 +170,12 @@ def _path_distance(ctx: Dict[str, Any], hops: List[str]) -> str:
     roster (no network request), as `_dist_tag`. Empty when nothing on the
     chain has a position."""
     store = ctx["store"]
+    start, end = store.position_of(ctx.get("sender") or ""), ctx.get("self_pos")
     try:
-        res = pathresolve.resolve(hops, store.candidates, start=store.position_of(
-            ctx.get("sender") or ""), end=ctx.get("self_pos"))
+        res = pathresolve.resolve(hops, store.candidates, start=start, end=end)
     except ValueError:
         return ""
-    return _dist_tag(res, ctx.get("units", "imperial"))
+    return _dist_tag(res, ctx.get("units", "imperial"), bool(start and end))
 
 
 def fn_path(ctx: Dict[str, Any], arg: Optional[str]) -> str:
@@ -218,12 +223,10 @@ def fn_pathnames(ctx: Dict[str, Any], arg: Optional[str]) -> str:
     candidates = store.candidates
     if ctx.get("corescope") is not None:
         candidates = _with_corescope(ctx["corescope"], hops, store.candidates)
-    res = pathresolve.resolve(
-        hops, candidates,
-        start=store.position_of(sender),
-        end=ctx.get("self_pos"),
-    )
-    head = "@[%s] [%dh]%s" % (sender, hops_n, _dist_tag(res, ctx.get("units", "imperial")))
+    start, end = store.position_of(sender), ctx.get("self_pos")
+    res = pathresolve.resolve(hops, candidates, start=start, end=end)
+    head = "@[%s] [%dh]%s" % (sender, hops_n,
+                              _dist_tag(res, ctx.get("units", "imperial"), bool(start and end)))
     # Widest labels that still fit one frame: full names, then 10, then 6
     # characters, then bare hashes.
     for width in (0, 10, 6):

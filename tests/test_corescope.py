@@ -181,7 +181,9 @@ def remote(**hops):
 def test_path_names_hops_the_local_roster_has_never_heard():
     cs, _ = remote(**{"3c4d": [cand("3c4d" + "0" * 60, "RptA", 39.9, -105.3)],
                       "b7a1": [cand("b7a1" + "0" * 60, "RptB", 39.85, -105.25)]})
-    out = fn_pathnames(ctx(cs), None)
+    store = Store(":memory:")
+    store.upsert_node("bb" * 32, name="bob", type="chat", lat=39.95, lon=-105.35)
+    out = fn_pathnames(ctx(cs, store=store), None)
     assert out.startswith("@[bob] [2h] ~") and out.endswith("mi RptA>RptB")
 
 
@@ -195,6 +197,7 @@ def test_path_picks_the_nearby_candidate_not_corescopes_first_pick():
 def test_local_name_kept_and_missing_position_filled_from_corescope():
     store = Store(":memory:")
     store.upsert_node("b7a1" + "0" * 60, name="LocalB", type="repeater")      # no position
+    store.upsert_node("bb" * 32, name="bob", type="chat", lat=39.95, lon=-105.35)
     cs, _ = remote(**{"3c4d": [cand("3c4d" + "0" * 60, "RptA", 39.9, -105.3)],
                       "b7a1": [cand("b7a1" + "0" * 60, "RemoteB", 39.85, -105.25)]})
     out = fn_pathnames(ctx(cs, store=store), None)
