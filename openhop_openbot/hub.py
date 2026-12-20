@@ -924,6 +924,7 @@ class Hub:
         self.counters["commands"] += 1
         self.log_activity("rx", channel=req.channel, region=req.region, sender=req.sender,
                           text=req.text)
+        self.node["airtime_budget_s"] = self.etiquette.budget()    # for {airtime}
         result = await asyncio.to_thread(self.engine.handle, req)
         self._announce_channels()           # !channel add may have found one
         if result.auto_banned:
@@ -2808,6 +2809,7 @@ class Hub:
             hops=hops, hash_size=hash_size, snr=args.get("snr"),
         )
         req.scope = req.region
+        self.node["airtime_budget_s"] = self.etiquette.budget()
         res = self.engine.handle(req, dry_run=True)
         scope = None if req.is_dm else self.engine.reply_scope(req.region)
         out = {"matched": res.matched, "reply": res.reply, "extra": res.extra,

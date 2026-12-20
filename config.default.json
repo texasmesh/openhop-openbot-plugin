@@ -244,6 +244,17 @@
       "regions": [],
       "dm": null,
       "cooldown_s": 30
+    },
+    {
+      "id": "airtime",
+      "enabled": false,
+      "trigger": "!airtime",
+      "description": "This bot's airtime: this hour against its budget, and in 24 hours",
+      "reply": "{airtime}",
+      "channels": [],
+      "regions": [],
+      "dm": null,
+      "cooldown_s": 30
     }
   ],
   "announcements": [],

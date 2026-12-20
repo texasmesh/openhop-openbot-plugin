@@ -6,11 +6,29 @@ the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases
 
 ## Unreleased
 
+### Added
+
+- **`!airtime`.** Answers with how long the bot transmitted in the last hour,
+  against its hourly airtime budget, and in the last 24 hours, for example
+  `airtime 4.2s of 36s this hour (12%), 38.2s in 24h`. It arrives switched
+  off; turn it on from the Commands page. Use `{airtime}` in your own replies.
+
 ### Changed
 
+- **`!stats` shows airtime.** Its answer now ends with the bot's airtime in
+  the last hour against its budget: `120 nodes / 40 repeaters / 310 msgs 24h /
+  airtime 4.2s of 36s 1h`. A command of your own that uses `{stats}` gets the
+  longer answer too.
 - **Safer release builds.** The build workflow now installs dependencies and
   runs the tests with a read-only token. A separate publish job, which runs no
   project code, is the only one that can create releases.
+
+### Fixed
+
+- **Commands page: the right default for standing down.** For `!channel`,
+  `!version` and `!openbots`, the "stand down for another bot's answer" choice
+  showed `Default (yes)`; the bot's default for them is no, and it now says
+  so. The bot's behaviour is unchanged.
 
 ## 2.18.0
 

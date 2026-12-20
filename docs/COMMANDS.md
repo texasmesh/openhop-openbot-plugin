@@ -26,7 +26,7 @@ the default, per sender; change it on the Commands page.
 | `!ping` | `pong!`, the hop count and how long the message took | None | 10 s |
 | `!seen <name>` | When a node was last heard, and its hop count | A node name: `!seen Bob`. Without one: `seen who?` | 10 s |
 | `!whois <hex>` | The node names that match a hop hash | 2 to 8 hex digits: `!whois 1a2b`. Anything else: `whois <hex-prefix>` | 10 s |
-| `!stats` | Roster and traffic counts: nodes, repeaters, messages in 24 hours | None | 30 s |
+| `!stats` | Roster and traffic counts: nodes, repeaters, messages in 24 hours, and the bot's airtime in the last hour against its hourly budget | None | 30 s |
 | `!wx <place>` | Current weather and a three-day forecast, anywhere | A postal code, city or coordinates: `!wx 80538`, `!wx Karlsruhe`, `!wx 39.9,-105.3`, `!wx 80538 DE`. Without one it shows usage | 60 s |
 | `!alerts` | Active National Weather Service alerts for the areas you set (US only). See [Weather alerts](WEATHER_ALERTS.md) | None | 60 s |
 | `!sat <satellite> [place]` | The next pass of a satellite, in one packet | A name or NORAD number, then an optional place: `!sat iss`, `!sat so-50 Karlsruhe`, `!sat 25544 39.9,-105.3`. With no place it uses your advertised position, then the bot's | 60 s |
@@ -38,6 +38,7 @@ the default, per sender; change it on the Commands page.
 | `!me` | What the bot knows about you: this message's hops and SNR, your adverts, your distance | None | 30 s |
 | `!channel` (also `!channels`) | The busiest hashtag channels heard nearby | `!channel add #name` suggests one (anyone). `!channel del #name` hides one (admins, by DM) | 10 s |
 | `!openbots` | The OpenBots heard on #openbot, from their signed status | None | 30 s |
+| `!airtime` | How long the bot transmitted in the last hour, against its hourly airtime budget, and in the last 24 hours: `airtime 4.2s of 36s this hour (12%), 38.2s in 24h`. A `~` marks a figure that includes sends whose length could not be estimated | None | 30 s |
 
 For more on a command, see its section in SETUP.md: [`!path`](SETUP.md#path), [`!about`](SETUP.md#about),
 [`!region`](SETUP.md#region), [`!me`](SETUP.md#me),

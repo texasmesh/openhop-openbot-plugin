@@ -51,7 +51,7 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{route}` | Raw hop hashes | `a1b2>c3d4` |
 | `{seen NAME}` | When a node was last heard | `RptA (repeater) 5m ago 2h` |
 | `{whois HEX}` | Names for a hop hash prefix (2-8 hex chars, up to 3) | `RptA, RptC` |
-| `{stats}` | Roster counts | `120 nodes / 40 repeaters / 310 msgs 24h` |
+| `{stats}` | Roster counts, and this bot's airtime in the last hour against its hourly budget | `120 nodes / 40 repeaters / 310 msgs 24h / airtime 4.2s of 36s 1h` |
 | `{online}` | Heard in the last hour | `18 nodes heard in 1h (6 repeaters)` |
 | `{new_nodes}` | First heard in 24h | `new 24h: Zed, Amy` |
 | `{lastmsg NAME}` | Last thing a node said | `bob 3m ago in #bot: hi` |
@@ -66,6 +66,7 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{joke}` | A random joke from the list on the **Jokes** page; none repeats until all have been told | `Why do repeaters sit on hills? For the view.` |
 | `{help}` | Triggers of enabled commands | `cmds: !path !ping !seen` |
 | `{uptime}` | Bot uptime | `up 3d04h` |
+| `{airtime}` | This bot's time on air in the last hour against the hourly budget in force (lower than the configured cap when OpenBots share the air or the mesh is busy), and in the last 24 hours. A `~` marks a figure that includes sends with no estimate (radio settings not known yet), each counted as 1 s. The percentage is left out when the budget is 0 | `airtime 4.2s of 36s this hour (12%), 38.2s in 24h` |
 | `{version}` | Plugin version | `openbot 1.0.0` |
 | `{openbots}` | The OpenBots whose signed status was heard on #openbot in the last 7 days, this one first | `openbots: AspenMeadowBot 2.0.0 (me), ZeBot 2.0.0` |
 | `{channels}` | Hashtag channels heard nearby (channel discovery). With `add #name`, tries a name; with `del #name`, hides one (discovery admins, by DM) | `channels: #wardriving, #test*, #greeley (* heard here)` |

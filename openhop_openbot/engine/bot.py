@@ -115,7 +115,8 @@ class Engine:
         self.peers = None               # engine/peers.py, set by the hub
         # () -> the !alerts answer (hub.alerts_text), set by the hub
         self.alerts_text: Optional[Callable[[], str]] = None
-        # live node facts the hub keeps current: name, self_pos, started_at
+        # live node facts the hub keeps current: name, self_pos, started_at,
+        # airtime_budget_s
         self.node = node if node is not None else {}
         self._bans_src: Any = None
         self._bans: List[mod.BanRule] = []
@@ -348,6 +349,7 @@ class Engine:
             "gateway": self.node.get("name") or node.get("name") or "",
             "self_pos": self.node.get("self_pos"),
             "started_at": self.node.get("started_at"),
+            "airtime_budget_s": self.node.get("airtime_budget_s"),
             "tz": node.get("timezone") or "UTC",
             "units": node.get("units") or "imperial",
             "extra": [],
