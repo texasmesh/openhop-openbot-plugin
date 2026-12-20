@@ -18,6 +18,14 @@ from .helpers import chan_hash
 from .test_hub import FakeClient, deliver
 
 ROOT = Path(__file__).parent.parent
+NOW = 1_800_000_000.0
+
+
+@pytest.fixture(autouse=True)
+def frozen_clock(monkeypatch):
+    """The wall clock stands still, so which sends fall in the hour and the day
+    never depends on when or how slowly the test runs."""
+    monkeypatch.setattr(time, "time", lambda: NOW)
 
 
 def make(limits=None, **node):
@@ -41,7 +49,7 @@ def req(text="!airtime", **kw):
 
 def sent(store, airtime_ms, ago_s=60, outcome="sent"):
     store.record_tx(kind="reply", channel="#bot", nbytes=40, airtime_ms=airtime_ms,
-                    outcome=outcome, ts=time.time() - ago_s)
+                    outcome=outcome, ts=NOW - ago_s)
 
 
 def test_airtime_reports_the_hour_against_the_budget_and_the_day():
@@ -129,20 +137,31 @@ def hub(tmp_path):
 
 
 async def test_the_hub_answers_with_the_budget_in_force(hub):
-    hub.etiquette.spend(5.0, time.time() - 60)
+    hub.etiquette.spend(5.0, NOW - 60)
     hub.store.record_tx(kind="reply", channel="#bot", nbytes=40, airtime_ms=5000.0,
-                        outcome="sent", ts=time.time() - 60)
+                        outcome="sent", ts=NOW - 60)
     await deliver(hub, "bob: !airtime")
     (job,) = list(hub.tx._jobs)
     assert job.text == "airtime 5.0s of 20s this hour (25%), 5.0s in 24h"
     assert job.yield_to is None                  # this bot's own figure: no yielding
 
 
+async def test_an_announcement_shows_the_budget_in_force(hub):
+    # no command has been answered yet, and a busy mesh has halved the budget
+    hub.etiquette.congestion = lambda: (0.5, 0.4)
+    hub.store.record_tx(kind="reply", channel="#bot", nbytes=40, airtime_ms=5000.0,
+                        outcome="sent", ts=NOW - 60)
+    assert await hub._announce({"id": "a", "channel": "#bot", "text": "{airtime}"})
+    (job,) = list(hub.tx._jobs)
+    assert job.text == "airtime 5.0s of 10s this hour (50%), 5.0s in 24h"
+
+
 async def test_the_airtime_reply_is_dropped_at_the_cap(hub):
-    hub.etiquette.spend(20.0, time.time() - 60)  # the hour's budget is used up
+    hub.etiquette.spend(20.0, NOW - 60)          # the hour's budget is used up
     await deliver(hub, "bob: !airtime")
     (job,) = list(hub.tx._jobs)
-    v = hub.etiquette.clear(job, time.monotonic() + 60, time.time())   # the air is quiet
+    quiet = hub.etiquette._last_heard + 60       # long after the last frame heard
+    v = hub.etiquette.clear(job, quiet, NOW)
     assert v.action == "drop" and v.reason == "airtime cap"
 
 
