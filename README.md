@@ -43,7 +43,7 @@ already share on `#openbot`, and what each radio hears. The details are in
 | `!ping` | Hop count and time in flight |
 | `!seen <name>` | When a node was last heard |
 | `!whois <hash>` | Node names for a hop hash |
-| `!stats` | Roster and traffic counts |
+| `!stats` | Roster and traffic counts, and the bot's airtime this hour |
 | `!wx <place>` | Weather forecast (off by default) |
 | `!alerts` | Active National Weather Service alerts for the areas you set, US only (off by default) |
 | `!sat <name> [place]` | The next pass of a satellite (ISS, SO-50, any NORAD number), predicted on the node (off by default) |
@@ -54,13 +54,14 @@ already share on `#openbot`, and what each radio hears. The details are in
 | `!me` | What the bot knows about you: this message's hops and SNR, your adverts, distance |
 | `!channel` | Hashtag channels active nearby (`add #name` to suggest one) |
 | `!openbots` | The other OpenBots on #openbot, from their signed status (answers only there) |
+| `!airtime` | The bot's airtime: this hour against its budget, and in 24 hours |
 
 On a new install every command starts **off**: switch on the ones you want,
 and add your own, on the plugin's **Commands** page in the openHop web UI. Your
 choices are kept through upgrades and restarts, and a built-in command that is
 new in an upgrade arrives off. The exception is `!openbots`, which is always
 on, and only on #openbot. Two kinds of old config keep the pre-2.4.0 rule,
-where built-ins were on except `!wx`, `!alerts`, `!sat` and `!joke`: a
+where built-ins were on except `!wx`, `!alerts`, `!sat`, `!joke` and `!airtime`: a
 `config.json` with no `commands` list runs the shipped commands that way, and
 one saved before 2.0 (no `commands_offered`) gets each new built-in that way.
 `!about` links to [openbot.party](https://openbot.party).

@@ -924,6 +924,7 @@ class Hub:
         self.counters["commands"] += 1
         self.log_activity("rx", channel=req.channel, region=req.region, sender=req.sender,
                           text=req.text)
+        self._note_budget()
         result = await asyncio.to_thread(self.engine.handle, req)
         self._announce_channels()           # !channel add may have found one
         if result.auto_banned:
@@ -1504,6 +1505,7 @@ class Hub:
             logger.info("no unscoped reply to %s: a copy of %s carried a region",
                         req.sender, req.packet_hash)
             return
+        self._note_budget()
         try:
             rule, text, row = await asyncio.to_thread(self.engine.nudge, req)
         except Exception as exc:
@@ -1620,6 +1622,12 @@ class Hub:
         outcome = "sent" if ok else ("dropped" if why in ("queue full", "stale") or yielded
                                      or capped or cancelled else "failed")
         self._record_tx(job.kind, channel, nbytes, outcome)
+
+    def _note_budget(self) -> None:
+        """Give the engine the airtime budget in force, for {airtime} and {stats}.
+        Call it on the event loop before anything renders a template: built-ins
+        run on a worker thread and must not read the etiquette's state."""
+        self.node["airtime_budget_s"] = self.etiquette.budget()
 
     def _budget_runtime(self) -> Dict[str, Any]:
         e = self.etiquette
@@ -2271,6 +2279,7 @@ class Hub:
         """Render in a worker thread (templates may call web services), then
         queue on the event loop: the TX queue and its callbacks, notifications
         among them, are not thread-safe."""
+        self._note_budget()
         text = await asyncio.to_thread(
             render, str(ann.get("text") or ""), self.engine.context(), BUILTINS)
         if not text:
@@ -2808,6 +2817,7 @@ class Hub:
             hops=hops, hash_size=hash_size, snr=args.get("snr"),
         )
         req.scope = req.region
+        self._note_budget()
         res = self.engine.handle(req, dry_run=True)
         scope = None if req.is_dm else self.engine.reply_scope(req.region)
         out = {"matched": res.matched, "reply": res.reply, "extra": res.extra,

@@ -23,7 +23,7 @@ from openhop_openbot.config import (
 from openhop_openbot.engine.bot import channel_matches
 
 PRIVATE_SECRET = "0123456789abcdef0123456789ABCDEF"
-NEW_SINCE_1_9 = ["version", "channel", "openbots", "alerts", "sat", "joke"]
+NEW_SINCE_1_9 = ["version", "channel", "openbots", "alerts", "sat", "joke", "airtime"]
 
 
 def ids(cfg):

@@ -16,7 +16,7 @@ const API_CREATE_ID = '/api/create_identity';
 const API_DELETE_ID = '/api/delete_identity';
 const API_STATS = '/api/stats';
 // Command ids whose answer depends on this bot, so they don't yield by default (mesh/etiquette.py OWN_VIEW).
-const OWN_VIEW = new Set(['path', 'ping', 'me', 'region', 'about', 'stats']);
+const OWN_VIEW = new Set(['path', 'ping', 'me', 'region', 'about', 'stats', 'channel', 'version', 'openbots', 'airtime']);
 const REPO = 'texasmesh/openhop-openbot-plugin';
 const REPO_URL = 'https://github.com/' + REPO;
 const RECHECK_S = 6 * 3600;
@@ -247,7 +247,7 @@ function showAuth(on, err) {
 const BASELINE_COMMANDS = ['path', 'ping', 'mpath', 'seen', 'whois', 'stats', 'wx', 'help', 'about', 'region', 'me'];
 /* Shipped commands that were off before 2.4.0; since then every one ships off.
  * Configs from before then keep the old states (config.load, offer_new_commands). */
-const OFF_BEFORE_2_4 = ['wx', 'alerts', 'sat', 'joke'];
+const OFF_BEFORE_2_4 = ['wx', 'alerts', 'sat', 'joke', 'airtime'];
 const pre24 = (c) => Object.assign(clone(c), { enabled: !OFF_BEFORE_2_4.includes(c.id) });
 let newCommands = [];    // triggers added by offerNewCommands on the last load
 function offerNewCommands(out, saved, dflt) {

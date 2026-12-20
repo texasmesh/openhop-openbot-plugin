@@ -316,7 +316,51 @@ def fn_whois(ctx, arg):
 
 def fn_stats(ctx, arg):
     c = ctx["store"].counts()
-    return "%d nodes / %d repeaters / %d msgs 24h" % (c["nodes"], c["repeaters"], c["msgs24"])
+    hour, _, budget, approx = _airtime(ctx)
+    return "%d nodes / %d repeaters / %d msgs 24h / airtime %s%.1fs of %gs 1h" % (
+        c["nodes"], c["repeaters"], c["msgs24"], "~" if approx[0] else "", hour, budget)
+
+
+UNKNOWN_AIRTIME_S = 1.0     # as the budget counts a send with no estimate (mesh/etiquette.py)
+
+
+def _airtime(ctx):
+    """(seconds on air in the last hour, in the last 24 h, the hourly budget in
+    force, (hour, day) whether either includes a send with no estimate).
+
+    Counted from the transmit log, the same sends the budget counts. The budget
+    is the live one the hub keeps (lowered by sharing and a busy mesh), else
+    the configured cap."""
+    now = time.time()
+    hour = day = 0.0
+    approx = [False, False]
+    for r in ctx["store"].tx_rows(now - 86400, now + 1):
+        if r["outcome"] != "sent":
+            continue
+        unknown = r["airtime_ms"] is None
+        s = UNKNOWN_AIRTIME_S if unknown else float(r["airtime_ms"]) / 1000.0
+        day += s
+        approx[1] = approx[1] or unknown
+        if now - r["ts"] < 3600:
+            hour += s
+            approx[0] = approx[0] or unknown
+    budget = ctx.get("airtime_budget_s")
+    if budget is None:
+        budget = ((ctx.get("cfg") or {}).get("limits") or {}).get("tx_airtime_s_per_hour") or 0
+    return hour, day, round(float(budget), 1), tuple(approx)
+
+
+def _fmt_air(s: float) -> str:
+    return "%.1fs" % s if s < 60 else "%dm%02ds" % (int(s) // 60, int(s) % 60)
+
+
+def fn_airtime(ctx, arg):
+    """`!airtime`: this bot's time on air this hour against its budget, and in 24 h."""
+    hour, day, budget, approx = _airtime(ctx)
+    pct = " (%d%%)" % round(hour * 100 / budget) if budget > 0 else ""
+    return "airtime %s%s of %gs this hour%s, %s%s in 24h" % (
+        "~" if approx[0] else "", _fmt_air(hour), budget, pct,
+        "~" if approx[1] else "", _fmt_air(day))
 
 
 def fn_online(ctx, arg):
@@ -767,6 +811,7 @@ BUILTINS = {
     "joke": fn_joke,
     "help": fn_help,
     "uptime": fn_uptime,
+    "airtime": fn_airtime,
     "version": lambda ctx, a: "openbot " + __version__,
     "about": fn_about,
     "region_check": fn_region_check,
@@ -799,7 +844,8 @@ HELP = {
     "route": "Raw hop hash chain, e.g. a1b2>c3d4",
     "seen": "{seen NAME}: when a node was last heard",
     "whois": "{whois HEX}: node names for a hop hash prefix",
-    "stats": "Nodes, repeaters and messages heard in 24h",
+    "stats": "Nodes, repeaters and messages heard in 24h, and this bot's airtime in"
+             " the last hour against its budget",
     "online": "Nodes heard in the last hour",
     "new_nodes": "Nodes first heard in 24h",
     "lastmsg": "{lastmsg NAME}: last thing a node said",
@@ -819,6 +865,8 @@ HELP = {
             " been told (!joke)",
     "help": "List enabled command triggers",
     "uptime": "Bot uptime",
+    "airtime": "This bot's time on air in the last hour against its hourly budget, and in"
+               " 24h; ~ marks a figure with sends that could not be estimated (!airtime)",
     "version": "Plugin version",
     "about": "What this bot is: OpenBot version, uptime, the help command and a link"
              " to the repository",
