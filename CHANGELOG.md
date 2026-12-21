@@ -4,6 +4,15 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
+## Unreleased
+
+### Added
+
+- **A page on how OpenBots cooperate.** New `docs/COORDINATION.md`
+  explains the signed status on #openbot, the shared airtime budget and its
+  vote, how one bot answers, and what a false status can and can't do. It is
+  on openbot.party with the other docs.
+
 ## 2.19.0
 
 A new `!airtime` command tells the mesh how much airtime the bot is using,

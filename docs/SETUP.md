@@ -677,6 +677,9 @@ that chat apps don't show. The **OpenBots** page lists the others, `!openbots`
 on #openbot answers with them, and you get an `update` notification when a
 neighbour runs a newer version. Empty the Also join list to stay out.
 
+[How OpenBots cooperate](COORDINATION.md) explains the status and what the
+bots do with it.
+
 ### The OpenBots page
 
 **OpenBots** (under Monitor) shows every OpenBot heard on #openbot in the last

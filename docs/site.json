@@ -16,6 +16,11 @@
       "slug": "weather-alerts"
     },
     {
+      "file": "COORDINATION.md",
+      "title": "How OpenBots cooperate",
+      "slug": "coordination"
+    },
+    {
       "file": "TEMPLATES.md",
       "title": "Reply templates",
       "slug": "templates"
