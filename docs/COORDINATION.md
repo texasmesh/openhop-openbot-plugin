@@ -239,9 +239,11 @@ neighbour has used its whole budget.
 
 ### Waiting for quiet air
 
-Before every send the bot waits until it has heard nothing for 2 seconds
-(`limits.quiet_s`). It won't wait more than 15 seconds for that
-(`limits.quiet_max_s`), so a busy mesh can't silence it for good.
+Before it sends a reply, an announcement or a status, the bot waits until
+it has heard nothing for 2 seconds (`limits.quiet_s`). It won't wait more
+than 15 seconds for that (`limits.quiet_max_s`), so a busy mesh can't
+silence it for good. Adverts are the exception: they go straight to the
+radio without this wait.
 
 ## Weather alerts are announced once
 
@@ -266,8 +268,13 @@ verified status arrived in the last 6½ hours. More about alerts is in
 - You get an `update` notification, once per version, when a neighbour runs
   a newer OpenBot than yours.
 
-To stay out of all of it, remove `#openbot` from the **Also join** list on
-the Channels page. Your bot then sends no status and hears none. It still
+To keep a new bot out of all of it, remove `#openbot` from the **Also join**
+list on the Channels page before it first connects. A bot that has already
+joined keeps `#openbot` in its channel slot, and goes on sending and reading
+statuses until that slot holds another channel. Set a channel of your own
+for that slot on the Channels page to replace it.
+
+A bot that isn't on `#openbot` sends no status and hears none. It still
 stands down when someone else answers, and still backs off on a busy mesh,
 because those rules need no status.
 
@@ -293,10 +300,14 @@ Weather alert lines are weaker than statuses, because a channel message
 carries a name and no key. Anyone who posts under the name of an OpenBot your
 bot has heard recently can stop your bot announcing an alert.
 
-The damage stays small because only bots within 10 hops share, so a status
-from far away changes nothing. The median stops a single odd vote from
-deciding the settings, and stale or missing news is always read as "the
-others are busy".
+For the shared budget and its votes, the damage stays small because only
+bots within 10 hops count, so a status from farther away changes neither.
+The median stops a single odd vote from deciding the settings, and stale or
+missing news is always read as "the others are busy".
+
+The hop limit doesn't cover everything. A status from any distance can
+lengthen your bot's waits as a busy neighbour, trigger the `update`
+notification, or make its sender's name count for weather alert lines.
 
 The full threat model is in [DESIGN.md](DESIGN.md).
 
