@@ -4,7 +4,10 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
-## Unreleased
+## 2.19.1
+
+A docs release: a new page explains how OpenBots work together on the
+mesh. Nothing in the bot itself changes.
 
 ### Added
 
