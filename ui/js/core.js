@@ -348,7 +348,8 @@ function notifyChanKey(c, name) {
   const low = String(name || '').trim().toLowerCase();
   if (known.has(low)) return low;
   const loose = [...known].filter((k) => chanNorm(k) === chanNorm(low));
-  return loose.length === 1 ? loose[0] : low;
+  if (loose.length === 1) return loose[0];
+  return loose.length ? low : chanNorm(low);   // not a configured channel: '#bot' and 'bot' are one
 }
 /* The notify block in the shape the page edits: every notification with every
  * setting, every destination with an id (what a notification's "to" names). */
@@ -363,7 +364,7 @@ function notifyShape(out) {
   });
   n.targets.forEach((t) => {
     if (t.id === null) { let k = 1; while (ids.has('t' + k)) k++; t.id = 't' + k; ids.add(t.id); }
-    t.default = t.default !== false;
+    t.default = t.default == null ? true : t.default === true;   // "false" or 0 is not a default
     if (typeof t.max_per_hour !== 'number') t.max_per_hour = t.kind === 'webhook' ? 30 : 0;
   });
   const saved = isObj(n.notices) ? n.notices : {};
@@ -371,11 +372,12 @@ function notifyShape(out) {
   Object.keys(NOTICE_SHIPPED).forEach((k) => {
     const s = { ...noticeDefaults(k), ...(isObj(saved[k]) ? saved[k] : {}) };
     s.enabled = s.enabled === true;
+    const wrong = s.to != null && !Array.isArray(s.to);   // a hand edit: off, as below
     const listed = Array.isArray(s.to) ? s.to.map(String) : [];
     s.to = [...new Set(listed)].filter((id) => ids.has(id));
     // Its destinations are all gone (removed from the file by hand): off, as
     // the bot does, never on to the default destinations instead.
-    if (listed.length && !s.to.length) s.enabled = false;
+    if (wrong || (listed.length && !s.to.length)) s.enabled = false;
     if (!QUIET_MODES.includes(s.quiet)) s.quiet = 'hold';
     if (typeof s.text !== 'string') s.text = '';
     if (NOTICE_SHIPPED[k][0] == null) delete s.every_s;

@@ -679,7 +679,7 @@ ones it can't. A `webhook` target is described below. Every target also has:
 | Key | Default | Meaning |
 |---|---|---|
 | `id` | `t1`, `t2`, … | What a notification's `to` names: 1-16 of `a-z 0-9 _ -`, unique. A missing, malformed or repeated id gets the first free `tN`. |
-| `default` | `true` | A default destination gets every notification whose `to` is empty. |
+| `default` | `true` | A default destination gets every notification whose `to` is empty. A value that is not `true` or `false` is reported and read as `false`. |
 | `max_per_hour` | `0` (channel, DM), `30` (webhook) | The destination's own hourly limit. Channel and DM: 0-60, `0` is none. Webhook: 1-60. A destination at its limit is skipped and reported; the others still get the message. |
 
 **Notifications (`notices`).** One entry per notification in the table below;
@@ -688,11 +688,11 @@ an unknown id is reported and ignored, a missing one has the shipped settings.
 | Key | Meaning |
 |---|---|
 | `enabled` | Off unless exactly `true`. |
-| `to` | Destination ids. Empty: the default destinations. Not empty: only these, default or not (as a command's `channels` replaces `scope.channels`). An id with no destination is reported and dropped; if none is left the notification is switched off, never sent to the default destinations instead. |
+| `to` | Destination ids. Empty: the default destinations. Not empty: only these, default or not (as a command's `channels` replaces `scope.channels`). An id with no destination is reported and dropped; if none is left, or `to` is not a list, the notification is switched off, never sent to the default destinations instead. |
 | `every_s` | How long a repeat is held back per sender or kind, 600-604800 s. Only on notifications with a time in the Repeats column; the others take no `every_s`. |
 | `max_per_hour` | The notification's own hourly limit, 0-60 notifications, `0` for none. |
 | `quiet` | In quiet hours: `hold` (the default), `drop` or `send`. |
-| `text` | The operator's wording; empty for the shipped one. At most 200 characters, one line, not starting with `!`, no `@[`, and only the placeholders in the table. Anything else is reported and the shipped wording used. A message that would come out starting with `!` (a sender's name first) is sent with the shipped wording instead. Values are single-line and cannot add a placeholder. |
+| `text` | The operator's wording; empty for the shipped one. At most 200 characters, one line, not starting with `!`, no `@[`, and only the placeholders in the table. Anything else is reported and the shipped wording used. A message that would come out starting with `!` (a sender's name first) is sent with the shipped wording instead. Values are single-line and cannot add a placeholder or a mention (`@[` in a value becomes `@(`). |
 
 Each notification goes to its destinations as one message that fits one
 frame, through the TX queue (kind `notify`).
@@ -727,12 +727,26 @@ don't count toward it or toward its minimum.
 (`start` and `end` as `HH:MM`; an `end` before `start` runs past midnight;
 equal or malformed times are reported and quiet hours are off). In it,
 nothing goes to a channel or DM target unless the notification's `quiet` is
-`send`. `hold` keeps the message (the newest per sender or kind, at most 20,
-for at most 24 hours) in `data/notify_state.json` under `held`, so it
-survives a restart, and sends it to the channel and DM targets once the window
-ends, under the same limits; what the cap refuses waits. `drop` discards it.
-Webhook targets are sent at once either way and not again. A held notification
-whose switch is turned off is discarded. `notify_test` ignores quiet hours.
+`send`. `drop` discards the message. `hold` keeps it in
+`data/notify_state.json` under `held`, so it survives a restart:
+
+- One entry per notification and sender or kind, the newest. At most 20 in
+  all; when full, the oldest of whichever notification holds the most goes.
+  A notification's `max_per_hour` also limits how many of it are held an
+  hour. An entry is discarded after 24 hours, or when its switch is turned
+  off.
+- Webhook targets are sent at once and not again; a notification that a
+  webhook already got counts once toward its hourly limit, not again when
+  its channel copy goes.
+- After the window ends, held entries go to their channel and DM targets a
+  few frames a minute (4 every 60 s), under every limit above. One that
+  cannot go yet waits: its notification or destination is at its limit, the
+  overall cap is reached, or the companion or radio is not ready. Its repeat
+  hold runs from when it is sent.
+- Turned off (`active: false`), the bot holds nothing, and turning it off
+  discards what was held.
+
+`notify_test` ignores quiet hours.
 
 A `webhook` target is `{"kind": "webhook", "name", "url", "format"}`, with
 `format` one of `discord`, `slack` or `generic` (the default; also used, with a

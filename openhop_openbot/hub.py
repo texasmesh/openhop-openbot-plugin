@@ -129,6 +129,8 @@ UPDATE_RESTART_S = 600.0       # a restart request counts as an update this long
 UPDATE_FIRST_S = 60.0           # first check this long after start
 UPDATE_TICK_S = 60.0
 NOTIFY_TICK_S = 60.0            # how often held notifications are looked at
+HELD_FRAMES_PER_TICK = 4        # ... and how many frames go each time: the send queue
+                                # takes tx_max_per_min a minute and drops what waits 60 s
 TX_FAIL_N, TX_FAIL_WINDOW_S = 3, 600.0
 CS_FAIL_N = 3
 CONTACTS_MAX = 300
@@ -260,7 +262,8 @@ class Hub:
         self.webhooks.configure(self.notifier.targets)
         self.notify_state_path = data_dir / "notify_state.json"
         self.notify_state: Dict[str, Any] = self._load_notify_state()
-        self.notifier.restore(self.notify_state.get("held"))
+        if self.active:                 # off: nothing waits to go out later
+            self.notifier.restore(self.notify_state.get("held"))
         self.update_info: Dict[str, Any] = {"running": __version__, "latest": None, "url": None,
                                             "available": False, "checked_at": None,
                                             "error": None}
@@ -1326,6 +1329,9 @@ class Hub:
     def _turn_off(self) -> None:
         """Cancel everything queued or waiting to go out."""
         n = self.tx.cancel(lambda j: True, "turned off")
+        n += len(self.notifier.held)            # held for quiet hours: cancelled too
+        self.notifier.held = []
+        self._save_held()
         waiting = list(self._nudges_waiting)
         for task in waiting:
             task.cancel()
@@ -2321,7 +2327,7 @@ class Hub:
         """Tell the operator, if they asked for ``notice`` (engine/notify.py).
         ``fields`` fill its wording; ``key`` is what its repeat hold is per."""
         try:
-            out = self.notifier.notify(notice, fields, key=key)
+            out = self.notifier.notify(notice, fields, key=key, on_air=self.active)
         except Exception as exc:
             logger.error("notification failed: %s", exc, exc_info=True)
             return {"sent": 0, "failed": [str(exc)]}
@@ -2355,9 +2361,12 @@ class Hub:
             logger.error("could not save notification state: %s", exc)
 
     def flush_held(self) -> None:
-        """Send what quiet hours held back, once they are over."""
+        """Send what quiet hours held back, once they are over, a few frames
+        at a time and only while the radio can take them."""
+        if not self.active or not self.client.is_connected():
+            return
         try:
-            done = self.notifier.flush()
+            done = self.notifier.flush(max_frames=HELD_FRAMES_PER_TICK)
         except Exception as exc:
             logger.error("held notifications failed: %s", exc, exc_info=True)
             return

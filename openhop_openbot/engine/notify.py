@@ -149,13 +149,13 @@ def _fill(tmpl: str, fields: Mapping[str, Any]) -> str:
         if m.group(1) not in fields:
             return ""
         val = _CTRL_RE.sub(" ", str(fields[m.group(1)]))
-        return val.replace("{", "(").replace("}", ")")
+        return val.replace("{", "(").replace("}", ")").replace("@[", "@(")
     return " ".join(_FIELD_RE.sub(sub, tmpl).split())
 
 
 def render(notice: str, custom: Any, fields: Optional[Mapping[str, Any]] = None) -> str:
     """The message for ``notice``: the operator's wording, else the shipped one.
-    Values are single-line and cannot add a placeholder. Wording that would
+    Values are single-line and cannot add a placeholder or a mention (``@[``). Wording that would
     come out starting with ``!`` (a sender's name is the first thing in it)
     falls back to the shipped text, so the bot never sends a command."""
     n = NOTICES[notice]
@@ -204,6 +204,7 @@ class Notifier:
         self._recent: Deque[float] = deque()        # one entry per frame queued
         self._per_target: Dict[str, Deque[float]] = {}
         self._per_notice: Dict[str, Deque[float]] = {}
+        self._per_hold: Dict[str, Deque[float]] = {}    # holds, against the same limit
         self._last: Dict[Tuple[str, str], float] = {}
         self.held: List[Dict[str, Any]] = []        # waiting for quiet hours to end
         self.stats: Dict[str, Dict[str, Any]] = {}
@@ -259,9 +260,11 @@ class Notifier:
     # ------------------------------------------------------------ sending --
 
     def notify(self, notice: str, fields: Optional[Mapping[str, Any]] = None, *,
-               key: Optional[str] = None) -> Dict[str, Any]:
+               key: Optional[str] = None, on_air: bool = True) -> Dict[str, Any]:
         """Send ``notice`` if it is on. Returns ``{"sent": destinations queued,
-        "failed": [...], "why": reason if none, "text": the message}``."""
+        "failed": [...], "why": reason if none, "text": the message}``.
+        ``on_air`` is False while the bot is turned off: nothing is then held
+        for later, and the send refuses the channel and DM copies."""
         s = self.notices.get(notice)
         if s is None or not s["enabled"]:
             return {"sent": 0, "failed": [], "why": "off"}
@@ -282,10 +285,13 @@ class Notifier:
         mesh = [t for t in targets if not is_webhook(t)]
         hooks = [t for t in targets if is_webhook(t)]
         why = None
-        if mesh and s["quiet"] != "send" and self.quiet_now():
-            if s["quiet"] == "hold":
+        if mesh and on_air and s["quiet"] != "send" and self.quiet_now():
+            if s["quiet"] == "hold" and self._may_hold(notice, s, now):
                 self._hold(notice, key, text, now)
                 why = "held"
+            elif s["quiet"] == "hold":
+                self.dropped += 1
+                why = "%s limit" % notice
             else:
                 why = "quiet hours"
             mesh = []
@@ -394,15 +400,32 @@ class Notifier:
 
     # -------------------------------------------------------- quiet hours --
 
+    def _may_hold(self, notice: str, s: Mapping[str, Any], now: float) -> bool:
+        """A notification's hourly limit also covers how many are held, so
+        senders rotating names cannot fill the list through the night."""
+        q = self._per_hold.setdefault(notice, deque())
+        while q and now - q[0] >= HOUR:
+            q.popleft()
+        if s["max_per_hour"] and len(q) >= s["max_per_hour"]:
+            return False
+        q.append(now)
+        return True
+
     def _hold(self, notice: str, key: Optional[str], text: str, now: float) -> None:
         # One per notification and key, the newest: also when there is no key,
         # so release checks or restarts through a long window do not pile up.
         entry = {"notice": notice, "key": key, "text": text, "at": now, "counted": False}
         self.held = [h for h in self.held if (h["notice"], h.get("key")) != (notice, key)]
         self.held.append(entry)
-        if len(self.held) > HELD_MAX:
-            self.dropped += len(self.held) - HELD_MAX
-            del self.held[:len(self.held) - HELD_MAX]
+        while len(self.held) > HELD_MAX:
+            # Full: the oldest of whichever notification holds the most goes,
+            # so a flood of one kind drops its own and not the others.
+            counts: Dict[str, int] = {}
+            for h in self.held:
+                counts[h["notice"]] = counts.get(h["notice"], 0) + 1
+            most = max(counts, key=lambda k: counts[k])
+            del self.held[next(i for i, h in enumerate(self.held) if h["notice"] == most)]
+            self.dropped += 1
 
     def restore(self, held: Any) -> None:
         """Held notifications from before a restart (the hub saves ``held``)."""
@@ -417,15 +440,21 @@ class Notifier:
                            "counted": h.get("counted") is True})
         self.held = ok[-HELD_MAX:]
 
-    def flush(self) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
+    def flush(self, max_frames: Optional[int] = None
+              ) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
         """Once quiet hours are over, send what was held to its channel and DM
-        destinations (webhooks got it at the time). One whose notification has
-        reached its own hourly limit waits, without holding up the others;
-        once the overall cap refuses one, it and the rest wait for the next
-        call. Returns ``[(held entry, result)]``."""
+        destinations (webhooks got it at the time), at most ``max_frames``
+        frames a call (one notification always goes): the send queue takes a
+        few a minute and drops what waits too long. One that cannot go yet
+        waits without holding up the others: its notification or every one of
+        its destinations is at its hourly limit, or the send was refused (the
+        radio is not ready). Once the overall cap refuses one, it and the rest
+        wait for the next call. Returns ``[(held entry, result)]`` for those
+        that went."""
         if not self.held or self.quiet_now():
             return []
         now = self._clock()
+        frames = 0
         done: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
         keep: List[Dict[str, Any]] = []
         for i, h in enumerate(self.held):
@@ -442,11 +471,20 @@ class Notifier:
             if not counted and s["max_per_hour"] and len(budget) >= s["max_per_hour"]:
                 keep.append(h)
                 continue
+            if max_frames is not None and frames and frames + len(mesh) > max_frames:
+                keep.extend(self.held[i:])
+                break
             out = self._deliver(h["text"], now, mesh, [], NOTICES[h["notice"]].legacy)
             if not out["sent"] and out["capped"]:
                 self.dropped -= 1               # not dropped: it is still held
                 keep.extend(self.held[i:])
                 break
+            if not out["sent"]:
+                keep.append(h)                  # could not go now: tried again next call
+                continue
+            frames += out["sent"]
+            if h.get("key") is not None and "every_s" in s:
+                self._last[(h["notice"], h["key"])] = now   # the repeat hold runs from here
             if out["sent"] and not counted:
                 budget.append(now)
                 st = self.stats.setdefault(h["notice"], {"sent": 0, "last": None})

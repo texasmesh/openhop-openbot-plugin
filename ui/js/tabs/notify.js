@@ -52,7 +52,7 @@ function holdText(sec) {
 }
 /* The message a notification would send, as the bot builds it (engine/notify.py render). */
 function noticePreview(k, text, values) {
-  const fill = (tmpl) => tmpl.replace(/\{(\w+)\}/g, (m, f) => (f in values ? String(values[f]) : '')).split(/\s+/).filter(Boolean).join(' ');
+  const fill = (tmpl) => tmpl.replace(/\{(\w+)\}/g, (m, f) => (f in values ? String(values[f]).replace(/@\[/g, '@(') : '')).split(/\s+/).filter(Boolean).join(' ');
   const own = String(text || '').trim();
   if (own && !noticeTextError(k, own)) { const out = fill(own); if (out && !out.startsWith('!')) return out; }
   return fill(NOTICE_SHIPPED[k][2]);

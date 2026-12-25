@@ -326,13 +326,65 @@ def test_a_held_notification_still_goes_through_the_send_queue_and_its_cap(tmp_p
     assert len(h.notifier.held) == 3
 
 
-def test_turned_off_nothing_held_goes_on_the_air(tmp_path):
+def test_turned_off_nothing_is_held_for_later(tmp_path):
     h = new_hub(tmp_path, {"started": {"enabled": True}}, quiet=QUIET, active=False)
     at(h, 23)
-    h.notify("started", version="1", node="x")
+    out = h.notify("started", version="1", node="x")
+    assert not h.notifier.held and not out.get("held")
     at(h, 8)
     h.flush_held()
     assert not notes(h)
+
+
+def test_turning_off_cancels_held_notifications(tmp_path):
+    h = new_hub(tmp_path, {"started": {"enabled": True}}, quiet=QUIET)
+    at(h, 23)
+    h.notify("started", version="1", node="x")
+    assert len(h.notifier.held) == 1
+    h._turn_off()
+    assert not h.notifier.held
+    assert json.loads((tmp_path / "notify_state.json").read_text())["held"] == []
+    at(h, 8)
+    h.flush_held()
+    assert not notes(h)
+
+
+def test_held_notifications_from_before_a_restart_are_dropped_if_the_bot_starts_off(tmp_path):
+    h = new_hub(tmp_path, {"started": {"enabled": True}}, quiet=QUIET)
+    at(h, 23)
+    h.notify("started", version="1", node="x")
+    h2 = new_hub(tmp_path, {"started": {"enabled": True}}, quiet=QUIET, active=False)
+    assert not h2.notifier.held
+
+
+def test_held_notifications_wait_for_the_companion_and_the_radio(tmp_path):
+    h = new_hub(tmp_path, {"started": {"enabled": True}}, quiet=QUIET)
+    at(h, 23)
+    h.notify("started", version="1", node="x")
+    at(h, 8)
+    h.client.is_connected = lambda: False
+    h.flush_held()
+    assert len(h.notifier.held) == 1 and not notes(h)
+    h.client.is_connected = lambda: True
+    slots, h.slots = h.slots, {}                              # connected, slots not read yet
+    h.flush_held()
+    assert len(h.notifier.held) == 1 and not notes(h)
+    h.slots = slots
+    h.flush_held()
+    assert len(notes(h)) == 1 and not h.notifier.held
+
+
+def test_a_backlog_is_released_a_few_frames_at_a_time(tmp_path):
+    """Eight frames a minute leave the send queue and older ones go stale."""
+    h = new_hub(tmp_path, {"channel_found": {"enabled": True}}, quiet=QUIET)
+    at(h, 23)
+    for i in range(12):
+        h.notify("channel_found", key="#c%d" % i, channel="#c%d" % i, why="x")
+    at(h, 8)
+    h.flush_held()
+    assert len(notes(h)) == 4 and len(h.notifier.held) == 8
+    h.flush_held()
+    assert len(notes(h)) == 8
 
 
 def test_runtime_reports_quiet_hours_and_per_notification_counts(tmp_path):

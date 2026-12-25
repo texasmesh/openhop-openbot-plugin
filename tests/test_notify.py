@@ -293,6 +293,12 @@ def test_a_value_cannot_add_a_line_or_a_placeholder():
     assert out == "a b(channel) / #x"
 
 
+def test_a_value_cannot_add_a_mention():
+    f = {"sender": "@[bob]", "channel": "#bot", "reason": "banned"}
+    assert render("ignored", "{sender} was ignored", f) == "@(bob] was ignored"
+    assert render("ignored", "", f) == "Ignored @(bob] on #bot: banned"
+
+
 def test_own_wording_that_would_start_a_command_falls_back_to_the_shipped_text():
     """'{sender} was ignored' with a sender named '!ping' would make the bot
     send a command to every other bot on the channel."""
@@ -441,6 +447,7 @@ def test_a_limited_notification_does_not_block_other_held_ones():
                               banned={"max_per_hour": 1})
     clock.minute = 0
     n.notify("banned", {"sender": "a", "reason": "x"}, key="a")
+    clock.t += 3600                                      # its limit of 1 an hour applies to holds
     n.notify("banned", {"sender": "b", "reason": "x"}, key="b")
     n.notify("started", {"version": "1", "node": "x"})
     clock.minute = 8 * 60
@@ -472,6 +479,100 @@ def test_a_held_notification_waits_when_the_cap_and_a_destination_limit_both_ref
     clock.t += 3601
     n.flush()
     assert len(sent) == 4 and not n.held
+
+
+def test_a_held_notification_waits_when_its_destination_is_at_its_own_limit():
+    ops = dict(OPS, max_per_hour=2)
+    n, sent, clock = notifier(on=("channel_found",), quiet=QUIET, targets=[ops], cap=60)
+    clock.minute = 0
+    for i in range(5):
+        n.notify("channel_found", {"channel": "#c%d" % i, "why": "x"}, key="#c%d" % i)
+    clock.minute = 8 * 60
+    n.flush()
+    assert len(sent) == 2 and len(n.held) == 3
+    clock.t += 3600
+    n.flush()
+    assert len(sent) == 4 and len(n.held) == 1
+
+
+def test_a_held_notification_that_cannot_be_sent_yet_is_kept():
+    """Quiet hours can end before the radio is ready (after a restart)."""
+    ready, sent = [], []
+    clock = Clock()
+    n = Notifier(lambda t, text: sent.append(text) if ready else "no such channel slot",
+                 clock=clock, minute_of_day=lambda: clock.minute)
+    n.configure({"targets": [OPS], "notices": {"started": {"enabled": True}},
+                 "quiet_hours": QUIET})
+    clock.minute = 0
+    n.notify("started", {"version": "1", "node": "x"})
+    clock.minute = 8 * 60
+    assert n.flush() == [] and len(n.held) == 1
+    ready.append(True)
+    assert len(n.flush()) == 1 and sent == ["OpenBot 1 started on x"] and not n.held
+
+
+def test_a_release_can_be_spread_over_several_calls():
+    """The send queue takes a few frames a minute: a backlog released at once
+    would go stale in it."""
+    n, sent, clock = notifier(on=("channel_found",), quiet=QUIET, targets=[OPS, ZANE], cap=60)
+    clock.minute = 0
+    for i in range(5):
+        n.notify("channel_found", {"channel": "#c%d" % i, "why": "x"}, key="#c%d" % i)
+    clock.minute = 8 * 60
+    n.flush(max_frames=4)
+    assert len(sent) == 4 and len(n.held) == 3           # two notifications, two frames each
+    n.flush(max_frames=1)                                # one always goes, however many frames
+    assert len(sent) == 6 and len(n.held) == 2
+
+
+def test_senders_rotating_names_cannot_push_out_other_held_notifications():
+    n, sent, clock = notifier(on=("alert_unsent", "ignored"), quiet=QUIET, targets=[OPS],
+                              cap=60)
+    clock.minute = 0
+    n.notify("alert_unsent", {"event": "Tornado Warning", "area": "Example County",
+                              "reason": "airtime"}, key="alerts-dropped")
+    for i in range(40):
+        n.notify("ignored", {"sender": "spam%d" % i}, key="spam%d" % i)
+    held = [h["notice"] for h in n.held]
+    assert held.count("alert_unsent") == 1
+    assert held.count("ignored") == NOTICES["ignored"].per_hour       # its limit covers holds
+
+
+def test_a_full_hold_list_drops_from_the_notification_that_fills_it():
+    n, sent, clock = notifier(on=("started", "channel_found"), quiet=QUIET, targets=[OPS])
+    clock.minute = 0
+    n.notify("started", {"version": "1", "node": "x"})
+    for i in range(HELD_MAX + 5):
+        n.notify("channel_found", {"channel": "#c%d" % i, "why": "x"}, key="#c%d" % i)
+    assert len(n.held) == HELD_MAX and n.held[0]["notice"] == "started"
+    assert n.held[-1]["key"] == "#c%d" % (HELD_MAX + 4)
+
+
+def test_the_repeat_hold_starts_again_when_a_held_notification_is_released():
+    """Held at 22:05 and sent at 07:00, it must not repeat at 07:02."""
+    n, sent, clock = notifier(on=("alerts_failing",), quiet=QUIET, targets=[OPS])
+    clock.minute = 22 * 60 + 5
+    n.notify("alerts_failing", {"count": 3}, key="alerts-fail")
+    clock.t += 9 * 3600
+    clock.minute = 7 * 60
+    n.flush()
+    clock.t += 120
+    assert n.notify("alerts_failing", {"count": 4}, key="alerts-fail")["why"] == "repeat"
+    assert len(sent) == 1
+
+
+def test_nothing_is_held_while_the_bot_is_turned_off():
+    """Off means nothing waits to go on the air later (DESIGN.md, hard limit 11)."""
+    sent = []
+    clock = Clock()
+    n = Notifier(lambda t, text: sent.append(t["name"]) if t["kind"] == "webhook"
+                 else "the bot is turned off", clock=clock, minute_of_day=lambda: clock.minute)
+    n.configure({"targets": [OPS, HOOK], "notices": {"started": {"enabled": True}},
+                 "quiet_hours": QUIET})
+    clock.minute = 0
+    out = n.notify("started", {"version": "1", "node": "x"}, on_air=False)
+    assert not n.held and not out.get("held") and sent == ["ops-hook"]
+    assert out["failed"] == ["#ops: the bot is turned off"]
 
 
 def test_a_held_notification_goes_stale_after_a_day():
@@ -556,11 +657,21 @@ def test_a_name_without_its_hash_is_still_the_same_destination():
     assert any("listed twice" in p for p in problems)
 
 
+def test_a_channel_added_on_the_radio_by_hand_is_still_one_destination():
+    """Not in channels or join, so nothing says '#bot' and 'bot' differ: the
+    bot would send to the one slot twice."""
+    cfg, problems = validate({"notify": {"targets": [
+        {"kind": "channel", "channel": "#bot"}, {"kind": "channel", "channel": "bot"}]}})
+    assert [t["channel"] for t in cfg["notify"]["targets"]] == ["#bot"]
+    assert any("listed twice" in p for p in problems)
+
+
 def test_the_page_tells_the_two_apart_the_same_way():
     got = page({"channels": BOTH, "join": []}, {"channels": [{"idx": 1, "name": "#bot"}]},
-               {"channels": [], "join": ["#openbot"]})
+               {"channels": [], "join": ["#openbot"]}, {"channels": [], "join": []})
     assert got["keys"] == [["openbot", "#openbot", "#openbot"], ["#bot", "#bot", "#bot"],
-                           ["#openbot", "#openbot", "#openbot"]]
+                           ["#openbot", "#openbot", "#openbot"],
+                           ["openbot", "openbot", "openbot"]]
 
 
 def test_a_destination_keeps_its_id_and_ids_are_unique():
@@ -625,6 +736,20 @@ def test_a_notice_whose_destinations_are_all_gone_is_switched_off():
     assert n["notices"]["started"]["enabled"] is False and n["notices"]["started"]["to"] == []
     assert n["notices"]["banned"] == dict(n["notices"]["banned"], enabled=True, to=["ops"])
     assert "started" in text and "gone" in text
+
+
+def test_a_malformed_destination_list_switches_the_notification_off():
+    n, text = notify_cfg(
+        targets=[{"kind": "channel", "channel": "#ops", "id": "ops"},
+                 {"kind": "channel", "channel": "#pub", "id": "pub"}],
+        notices={"started": {"enabled": True, "to": "ops"}})
+    assert n["notices"]["started"]["enabled"] is False and "started.to" in text
+
+
+@pytest.mark.parametrize("value", ["false", 0, "no", []])
+def test_a_default_flag_that_is_not_true_or_false_is_not_a_default(value):
+    n, text = notify_cfg(targets=[{"kind": "channel", "channel": "#ops", "default": value}])
+    assert n["targets"][0]["default"] is False and "default" in text
 
 
 @pytest.mark.parametrize("text,needle", [
@@ -765,12 +890,18 @@ def test_the_page_applies_the_same_upgrade(tmp_path):
              # went only there is switched off, on the page as in the bot
              {"notify": {"targets": [dict(OLD["targets"][0], id="ops")], "max_per_hour": 6,
                          "notices": {"started": {"enabled": True, "to": ["gone"]},
-                                     "banned": {"enabled": True, "to": ["gone", "ops"]}}}}]
+                                     "banned": {"enabled": True, "to": ["gone", "ops"]}}}},
+             # hand-edited values of the wrong type must not widen where things go
+             {"notify": {"targets": [dict(OLD["targets"][0], id="ops", default="false")],
+                         "max_per_hour": 6,
+                         "notices": {"started": {"enabled": True, "to": "ops"}}}}]
     for mine, raw in zip(page(*saved)["out"], saved):
         bot, _ = load_saved(tmp_path, raw)
         assert mine["notify"] == bot["notify"]
         assert mine["upgrades_applied"] == bot["upgrades_applied"]
         assert "notify_per_notice" in mine["upgrades_applied"]
     assert mine["notify"]["notices"]["started"]["enabled"] is False
-    assert mine["notify"]["notices"]["banned"] == dict(mine["notify"]["notices"]["banned"],
-                                                       enabled=True, to=["ops"])
+    assert mine["notify"]["targets"][0]["default"] is False
+    gone = page(*saved)["out"][3]["notify"]["notices"]
+    assert gone["started"]["enabled"] is False
+    assert gone["banned"] == dict(gone["banned"], enabled=True, to=["ops"])

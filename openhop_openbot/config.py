@@ -757,7 +757,12 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
         if low in known:
             return low
         loose = [k for k in known if chan_norm(k) == chan_norm(low)]
-        return loose[0] if len(loose) == 1 else low
+        if len(loose) == 1:
+            return loose[0]
+        # Not a configured channel at all (a slot added on the radio by hand):
+        # nothing says '#bot' and 'bot' differ, and the bot would send to the
+        # one slot for both.
+        return low if loose else chan_norm(low)
 
     raw = n.get("targets")
     if raw is not None and not isinstance(raw, list):
@@ -828,7 +833,13 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
         seen.add(key)
         who = entry.get("channel") or entry.get("name") or f"#{i}"
         entry["id"] = t.get("id")
-        entry["default"] = t.get("default") is not False
+        default = t.get("default")
+        if default is not None and not isinstance(default, bool):
+            # "false" or 0 must not make a destination take everything
+            problems.append(f"notify target {who}: default must be true or false "
+                            f"(got {default!r}); not a default destination")
+            default = False
+        entry["default"] = default is not False
         entry["max_per_hour"] = t.get("max_per_hour")
         if kind == "webhook":       # its own cap always applies; 0 is not "none"
             _number(entry, "max_per_hour", WEBHOOK_PER_HOUR, 1, MAX_PER_HOUR_RANGE[1],
@@ -874,7 +885,10 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
         s["enabled"] = r.get("enabled") is True
         to = r.get("to")
         if to is not None and not isinstance(to, list):
-            problems.append(f"{what}.to must be a list of destination ids; ignored")
+            # as for an id that is gone: never on to the default destinations
+            problems.append(f"{what}.to must be a list of destination ids"
+                            + ("; the notification is switched off" if s["enabled"] else ""))
+            s["enabled"] = False
             to = []
         to = [str(x) for x in to or []]
         s["to"] = [x for x in dict.fromkeys(to) if x in ids]

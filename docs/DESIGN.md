@@ -129,9 +129,12 @@ that breaks one needs a design change here first.
     written.** Enforced: `Hub._join_channels`, `Hub._provision_channels`;
     `config.py:validate` allows slots 1-39 only. Test: `tests/test_join.py`.
 11. **Turned off (`active: false`), the bot queues nothing and cancels what was
-    waiting.** Enforced: `Hub._put_text`, `Hub._turn_off`, `Hub._send_status`,
-    `Hub._scheduled_advert`. Tests: `tests/test_connect.py`,
-    `tests/test_scheduled_adverts.py`. The page's manual **Advert** button is
+    waiting.** That includes notifications held for quiet hours: turning off
+    discards them, none is held while off, and none saved before a restart is
+    restored into a bot that starts off. Enforced: `Hub._put_text`,
+    `Hub._turn_off`, `Hub._send_status`, `Hub._scheduled_advert`,
+    `Hub.notify`, `Hub.flush_held`. Tests: `tests/test_connect.py`,
+    `tests/test_scheduled_adverts.py`, `tests/test_notify_hub.py`. The page's manual **Advert** button is
     the one exception.
 12. **Message text is not stored unless the operator sets
     `privacy.message_text_days`** (default 0), **and text decrypted by channel
