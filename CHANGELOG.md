@@ -4,7 +4,7 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
-## Unreleased
+## 2.19.2
 
 The Notifications page is rebuilt: every notification has its own switch,
 destinations, timing and wording, and there are quiet hours.
