@@ -345,3 +345,28 @@ def test_runtime_reports_quiet_hours_and_per_notification_counts(tmp_path):
     rt = h.runtime_payload()["notify"]
     assert rt["quiet"] is True and rt["held"] == 1
     assert rt["notices"]["started"]["sent"] == 1 and "banned" not in rt["notices"]
+
+
+def test_an_update_held_for_quiet_hours_is_reported_once(tmp_path):
+    """Held counts as told: the next release check must not hold or send it again."""
+    h = new_hub(tmp_path, {"update_available": {"enabled": True}}, quiet=QUIET)
+    latest = {"version": "99.0.0", "tag": "v99.0.0", "url": ""}
+    at(h, 23)
+    h.check_update(fetch=lambda: latest)
+    h.check_update(fetch=lambda: latest)
+    assert len(h.notifier.held) == 1 and h.notify_state["update_version"] == "99.0.0"
+    at(h, 8)
+    h.flush_held()
+    h.check_update(fetch=lambda: latest)
+    assert len(notes(h)) == 1 and "99.0.0" in notes(h)[0].text
+
+
+def test_a_newer_neighbour_held_for_quiet_hours_is_reported_once(tmp_path):
+    h = new_hub(tmp_path, {"update_nearby": {"enabled": True}}, quiet=QUIET)
+    at(h, 23)
+    h._peer_version_notice("hilltop", "99.0.0")
+    assert h.notify_state["peer_version"] == "99.0.0"
+    at(h, 8)
+    h.flush_held()
+    h._peer_version_notice("hilltop", "99.0.0")
+    assert len(notes(h)) == 1

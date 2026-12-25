@@ -1298,7 +1298,7 @@ class Hub:
             return
         out = self.notify("update_nearby", key="peer:" + version, version=version,
                           name=name, running=__version__)
-        if out.get("sent"):
+        if out.get("sent") or out.get("held"):
             self.notify_state["peer_version"] = version
             with contextlib.suppress(OSError):
                 atomic_write_json(self.notify_state_path, self.notify_state)
@@ -2464,7 +2464,7 @@ class Hub:
             self._update_unsent = latest            # told once the companion is back
             return
         out = self.notify("update_available", latest=info["latest"], running=__version__)
-        if out["sent"]:
+        if out["sent"] or out.get("held"):      # held for quiet hours counts as told
             self.notify_state["update_version"] = info["latest"]
             try:
                 atomic_write_json(self.notify_state_path, self.notify_state)

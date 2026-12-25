@@ -371,7 +371,11 @@ function notifyShape(out) {
   Object.keys(NOTICE_SHIPPED).forEach((k) => {
     const s = { ...noticeDefaults(k), ...(isObj(saved[k]) ? saved[k] : {}) };
     s.enabled = s.enabled === true;
-    s.to = (Array.isArray(s.to) ? s.to : []).map(String).filter((id) => ids.has(id));
+    const listed = Array.isArray(s.to) ? s.to.map(String) : [];
+    s.to = [...new Set(listed)].filter((id) => ids.has(id));
+    // Its destinations are all gone (removed from the file by hand): off, as
+    // the bot does, never on to the default destinations instead.
+    if (listed.length && !s.to.length) s.enabled = false;
     if (!QUIET_MODES.includes(s.quiet)) s.quiet = 'hold';
     if (typeof s.text !== 'string') s.text = '';
     if (NOTICE_SHIPPED[k][0] == null) delete s.every_s;

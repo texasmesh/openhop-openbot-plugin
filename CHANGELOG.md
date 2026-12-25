@@ -37,6 +37,12 @@ destinations, timing and wording, and there are quiet hours.
 - `runtime.json`'s `notify` gains `held`, `quiet` and `notices`. A generic
   webhook's `event` is unchanged.
 
+### Fixed
+
+- A hashtag channel and a private channel with the same name (`#openbot` and
+  `openbot`) can both be notification destinations. Adding the second was
+  refused as "listed twice".
+
 ### Upgrade
 
 - Your five switches become one per notification, once: each notification is

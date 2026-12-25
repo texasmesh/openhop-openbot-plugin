@@ -306,8 +306,10 @@ class Notifier:
 
     def _mark(self, notice: str, k: Optional[Tuple[str, str]], budget: Deque[float],
               now: float, *, count: bool) -> None:
-        budget.append(now)
+        """Start the repeat hold; ``count`` when it was sent, not merely held
+        (a held one counts toward its hourly limit when it is released)."""
         if count:
+            budget.append(now)
             st = self.stats.setdefault(notice, {"sent": 0, "last": None})
             st["sent"] += 1
             st["last"] = now
@@ -380,7 +382,7 @@ class Notifier:
             self._recent.extend([now] * frames)
         if sent:
             self.sent += 1
-        out: Dict[str, Any] = {"sent": sent, "failed": failed}
+        out: Dict[str, Any] = {"sent": sent, "failed": failed, "capped": capped}
         if not sent:
             out["why"] = "hourly cap" if capped and not failed else \
                 "; ".join(failed) or "not sent"
@@ -389,10 +391,10 @@ class Notifier:
     # -------------------------------------------------------- quiet hours --
 
     def _hold(self, notice: str, key: Optional[str], text: str, now: float) -> None:
+        # One per notification and key, the newest: also when there is no key,
+        # so release checks or restarts through a long window do not pile up.
         entry = {"notice": notice, "key": key, "text": text, "at": now}
-        if key is not None:
-            self.held = [h for h in self.held
-                         if (h["notice"], h.get("key")) != (notice, key)]
+        self.held = [h for h in self.held if (h["notice"], h.get("key")) != (notice, key)]
         self.held.append(entry)
         if len(self.held) > HELD_MAX:
             self.dropped += len(self.held) - HELD_MAX
@@ -412,24 +414,35 @@ class Notifier:
 
     def flush(self) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
         """Once quiet hours are over, send what was held to its channel and DM
-        destinations (webhooks got it at the time). What the hourly cap
-        refuses waits for the next call. Returns ``[(held entry, result)]``."""
+        destinations (webhooks got it at the time). One whose notification has
+        reached its own hourly limit waits, without holding up the others;
+        once the overall cap refuses one, it and the rest wait for the next
+        call. Returns ``[(held entry, result)]``."""
         if not self.held or self.quiet_now():
             return []
         now = self._clock()
-        done, keep = [], []
+        done: List[Tuple[Dict[str, Any], Dict[str, Any]]] = []
+        keep: List[Dict[str, Any]] = []
         for i, h in enumerate(self.held):
-            if now - h["at"] > HELD_MAX_AGE_S or not self.notices[h["notice"]]["enabled"]:
+            s = self.notices[h["notice"]]
+            if now - h["at"] > HELD_MAX_AGE_S or not s["enabled"]:
                 continue
             mesh = [t for t in self.targets_for(h["notice"]) if not is_webhook(t)]
             if not mesh:
                 continue
+            budget = self._per_notice.setdefault(h["notice"], deque())
+            while budget and now - budget[0] >= HOUR:
+                budget.popleft()
+            if s["max_per_hour"] and len(budget) >= s["max_per_hour"]:
+                keep.append(h)
+                continue
             out = self._deliver(h["text"], now, mesh, [], NOTICES[h["notice"]].legacy)
-            if not out["sent"] and out.get("why") == "hourly cap":
+            if not out["sent"] and out["capped"]:
                 self.dropped -= 1               # not dropped: it is still held
-                keep = self.held[i:]
+                keep.extend(self.held[i:])
                 break
             if out["sent"]:
+                budget.append(now)
                 st = self.stats.setdefault(h["notice"], {"sent": 0, "last": None})
                 st["sent"] += 1
                 st["last"] = now

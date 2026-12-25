@@ -398,6 +398,63 @@ def test_held_notifications_still_obey_the_hourly_cap():
     assert len(sent) == 4 and not n.held
 
 
+def test_held_notifications_obey_their_own_hourly_limit_when_released():
+    """Four bans held over two quiet hours must not all leave at once."""
+    n, sent, clock = notifier(on=("banned",), quiet=QUIET, targets=[OPS], cap=60)
+    assert NOTICES["banned"].per_hour == 2
+    clock.minute = 0
+    for i in range(4):
+        n.notify("banned", {"sender": "s%d" % i, "reason": "x"}, key="s%d" % i)
+        clock.t += 1800
+    assert len(n.held) == 4
+    clock.minute = 8 * 60
+    n.flush()
+    assert len(sent) == 2 and len(n.held) == 2           # the rest wait their turn
+    assert n.notify("banned", {"sender": "new", "reason": "x"}, key="new")["why"] == \
+        "banned limit"
+    clock.t += 3600
+    n.flush()
+    assert len(sent) == 4 and not n.held
+
+
+def test_a_limited_notification_does_not_block_other_held_ones():
+    n, sent, clock = notifier(on=("banned", "started"), quiet=QUIET, targets=[OPS], cap=60,
+                              banned={"max_per_hour": 1})
+    clock.minute = 0
+    n.notify("banned", {"sender": "a", "reason": "x"}, key="a")
+    n.notify("banned", {"sender": "b", "reason": "x"}, key="b")
+    n.notify("started", {"version": "1", "node": "x"})
+    clock.minute = 8 * 60
+    n.flush()
+    assert [t.split()[0] for _, t in sent] == ["Banned", "OpenBot"]
+    assert [h["key"] for h in n.held] == ["b"]
+
+
+def test_a_held_notification_without_a_key_is_kept_once():
+    """Release checks through a long quiet window, or restarts, must not pile up."""
+    n, sent, clock = notifier(on=("update_available", "started"), quiet=QUIET, targets=[OPS])
+    clock.minute = 0
+    for _ in range(3):
+        n.notify("update_available", {"latest": "9", "running": "8"})
+        n.notify("started", {"version": "8", "node": "x"})
+    assert [h["notice"] for h in n.held] == ["update_available", "started"]
+
+
+def test_a_held_notification_waits_when_the_cap_and_a_destination_limit_both_refuse():
+    """The overall cap is why nothing went out, so it must not be discarded
+    just because one destination also reported its own limit."""
+    ops = dict(OPS, max_per_hour=1)
+    n, sent, clock = notifier(on=("started",), quiet=QUIET, targets=[ops, ZANE], cap=2)
+    assert n.notify("started", {})["sent"] == 2          # fills #ops and the cap
+    clock.minute = 0
+    n.notify("started", {"version": "1", "node": "x"})
+    clock.minute = 8 * 60
+    assert n.flush() == [] and len(n.held) == 1
+    clock.t += 3601
+    n.flush()
+    assert len(sent) == 4 and not n.held
+
+
 def test_a_held_notification_goes_stale_after_a_day():
     n, sent, clock = notifier(on=("started",), quiet=QUIET, targets=[OPS])
     clock.minute = 0
@@ -684,9 +741,17 @@ def test_the_page_applies_the_same_upgrade(tmp_path):
              {"notify": dict(OLD, notices={"started": {"enabled": False}}),
               "upgrades_applied": ["notify_per_notice"]},
              {"notify": {"targets": OLD["targets"], "notices": {"banned": {"enabled": True}},
-                         "max_per_hour": 6}}]
+                         "max_per_hour": 6}},
+             # a destination removed from the file by hand: the notification that
+             # went only there is switched off, on the page as in the bot
+             {"notify": {"targets": [dict(OLD["targets"][0], id="ops")], "max_per_hour": 6,
+                         "notices": {"started": {"enabled": True, "to": ["gone"]},
+                                     "banned": {"enabled": True, "to": ["gone", "ops"]}}}}]
     for mine, raw in zip(page(*saved)["out"], saved):
         bot, _ = load_saved(tmp_path, raw)
         assert mine["notify"] == bot["notify"]
         assert mine["upgrades_applied"] == bot["upgrades_applied"]
         assert "notify_per_notice" in mine["upgrades_applied"]
+    assert mine["notify"]["notices"]["started"]["enabled"] is False
+    assert mine["notify"]["notices"]["banned"] == dict(mine["notify"]["notices"]["banned"],
+                                                       enabled=True, to=["ops"])
