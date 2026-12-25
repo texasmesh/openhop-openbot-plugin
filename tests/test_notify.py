@@ -669,30 +669,34 @@ def test_a_hashtag_channel_and_a_private_one_of_the_same_name_are_two_destinatio
     assert sum("listed twice" in p for p in problems) == 1
 
 
-def test_a_name_without_its_hash_is_still_the_same_destination():
-    """With only '#bot' on the radio, 'bot' means '#bot': listing both would
-    send every notification there twice."""
+def test_a_name_without_its_hash_is_another_destination_and_is_reported():
+    """A notification goes only to the slot with exactly that name, so 'bot' is
+    not '#bot': it is kept (a private 'bot' may be on the radio) and the
+    operator is told it does not mean '#bot'."""
     cfg, problems = validate({"channels": [{"idx": 1, "name": "#bot"}], "notify": {"targets": [
         {"kind": "channel", "channel": "#bot"}, {"kind": "channel", "channel": "bot"}]}})
-    assert [t["channel"] for t in cfg["notify"]["targets"]] == ["#bot"]
-    assert any("listed twice" in p for p in problems)
+    assert [t["channel"] for t in cfg["notify"]["targets"]] == ["#bot", "bot"]
+    assert not any("listed twice" in p for p in problems)
+    assert any("bot" in p and "#bot" in p and "exactly" in p for p in problems)
 
 
-def test_a_channel_added_on_the_radio_by_hand_is_still_one_destination():
-    """Not in channels or join, so nothing says '#bot' and 'bot' differ: the
-    bot would send to the one slot twice."""
-    cfg, problems = validate({"notify": {"targets": [
-        {"kind": "channel", "channel": "#bot"}, {"kind": "channel", "channel": "bot"}]}})
-    assert [t["channel"] for t in cfg["notify"]["targets"]] == ["#bot"]
-    assert any("listed twice" in p for p in problems)
+def test_channels_added_on_the_radio_by_hand_are_told_apart_too():
+    """Neither is in the config: '#ops2' and a private 'ops2' are still two
+    destinations, since each is sent to by its exact name."""
+    cfg, problems = validate({"notify": {
+        "targets": [{"kind": "channel", "channel": "#ops2", "id": "a"},
+                    {"kind": "channel", "channel": "ops2", "id": "b"},
+                    {"kind": "channel", "channel": "OPS2", "id": "c"}],
+        "notices": {"started": {"enabled": True, "to": ["b"]}}}})
+    assert [t["id"] for t in cfg["notify"]["targets"]] == ["a", "b"]
+    assert cfg["notify"]["notices"]["started"]["enabled"] is True
+    assert sum("listed twice" in p for p in problems) == 1
+    assert not any("exactly" in p for p in problems)
 
 
-def test_the_page_tells_the_two_apart_the_same_way():
-    got = page({"channels": BOTH, "join": []}, {"channels": [{"idx": 1, "name": "#bot"}]},
-               {"channels": [], "join": ["#openbot"]}, {"channels": [], "join": []})
-    assert got["keys"] == [["openbot", "#openbot", "#openbot"], ["#bot", "#bot", "#bot"],
-                           ["#openbot", "#openbot", "#openbot"],
-                           ["openbot", "openbot", "openbot"]]
+def test_the_page_tells_destinations_apart_the_same_way():
+    got = page()
+    assert got["keys"] == ["openbot", "#openbot", "#openbot", "bot", "#bot"]
 
 
 def test_a_destination_keeps_its_id_and_ids_are_unique():
@@ -879,11 +883,10 @@ const run = (saved) => {
 const inputs = JSON.parse(process.argv[process.argv.length - 1]);
 const err = (t) => noticeTextError('started', t);
 const chanNorm = (n) => String(n || '').trim().replace(/^#/, '').trim().toLowerCase();
-const names = (c) => (c.channels && c.channels[0] && c.channels[0].name === '#bot'
-  ? ['#bot', 'bot', 'BOT'] : ['openbot', '#openbot', '#OpenBot']);
+
 console.log(JSON.stringify({
   legacy: NOTICE_LEGACY, shipped: NOTICE_SHIPPED, defaults: DEFAULTS.notify.notices,
-  keys: inputs.map((c) => names(c).map((n) => notifyChanKey(c, n))),
+  keys: ['openbot', '#openbot', ' #OpenBot ', 'BOT', '#bot'].map(notifyChanKey),
   out: inputs.map(run), errors: [err('{nope}'), err('!x'), err('a @[b]'), err('up on {node}')],
 }));
 """

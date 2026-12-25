@@ -744,25 +744,14 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
         n = {}
     protected = {chan_norm(c) for c in _str_list((cfg.get("scope") or {}).get(
         "protected_channels"))}
-    # Which channel a name means, as the bot resolves it when sending
-    # (hub.resolve_channel): '#openbot' and a private 'openbot' are two
-    # channels when both exist, while 'bot' alone still means '#bot'.
+    # A notification is sent only to the slot with exactly this name, case
+    # aside (hub._send_notify): '#openbot' and a private 'openbot' are two
+    # destinations, and 'bot' is not '#bot'. ``known`` is for telling the
+    # operator when a name only nearly matches a configured channel.
     known = {str(c.get("name") or "").strip().lower()
              for c in cfg.get("channels") or [] if isinstance(c, dict)}
     known |= {str(j).strip().lower() for j in cfg.get("join") or [] if isinstance(j, str)}
     known.discard("")
-
-    def chan_key(name: str) -> str:
-        low = name.strip().lower()
-        if low in known:
-            return low
-        loose = [k for k in known if chan_norm(k) == chan_norm(low)]
-        if len(loose) == 1:
-            return loose[0]
-        # Not a configured channel at all (a slot added on the radio by hand):
-        # nothing says '#bot' and 'bot' differ, and the bot would send to the
-        # one slot for both.
-        return low if loose else chan_norm(low)
 
     raw = n.get("targets")
     if raw is not None and not isinstance(raw, list):
@@ -793,8 +782,13 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
                     problems.append(f"notify target {ch}: region {region!r} has no key; using "
                                     "the companion default")
                     region = ""
-            key = ("channel", chan_key(ch))
+            key = ("channel", ch.lower())
             entry = {"kind": "channel", "channel": ch, "region": region}
+            near = sorted(k for k in known if chan_norm(k) == chan_norm(ch))
+            if ch.lower() not in known and near and ("channel", ch.lower()) not in seen:
+                problems.append(f"notify target {ch}: no channel is named exactly that; "
+                                f"{near[0]} is a different channel, and a notification "
+                                f"for {ch} is not sent to it")
         elif kind == "dm":
             pk = str(t.get("pubkey") or "").strip().lower()
             if not re.fullmatch(r"[0-9a-f]{64}", pk):

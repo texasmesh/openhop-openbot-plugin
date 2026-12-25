@@ -339,18 +339,15 @@ function noticeTextError(k, text) {
   const bad = (t.match(/\{(\w+)\}/g) || []).map((m) => m.slice(1, -1)).find((f) => !fields.includes(f));
   return bad ? 'uses {' + bad + '}, which this notification does not have' : '';
 }
-/* Which channel a destination's name means, as the bot resolves it when it
- * sends: '#openbot' and a private 'openbot' are two channels when both exist,
- * while 'bot' alone still means '#bot'. Two destinations with one key are one. */
-function notifyChanKey(c, name) {
-  const known = new Set([...(Array.isArray(c.channels) ? c.channels : []).map((x) => (isObj(x) ? x.name : '')), ...(Array.isArray(c.join) ? c.join : [])]
-    .map((x) => String(x || '').trim().toLowerCase()).filter(Boolean));
-  const low = String(name || '').trim().toLowerCase();
-  if (known.has(low)) return low;
-  const loose = [...known].filter((k) => chanNorm(k) === chanNorm(low));
-  if (loose.length === 1) return loose[0];
-  return loose.length ? low : chanNorm(low);   // not a configured channel: '#bot' and 'bot' are one
-}
+/* Two channel destinations are one when their names are the same, case aside:
+ * the bot sends a notification only to the slot with exactly that name, so
+ * '#openbot' and a private 'openbot' are two, and 'bot' is not '#bot'. */
+const notifyChanKey = (name) => String(name || '').trim().toLowerCase();
+/* Notifications set to "only the ones I pick" on the page. The saved config
+ * cannot say so once the list is empty (an empty list means the default
+ * destinations), so the page remembers, and refuses to save an enabled one
+ * with nothing picked. Filled from the config whenever one is loaded. */
+const NOTIFY_OWN = new Set();
 /* The notify block in the shape the page edits: every notification with every
  * setting, every destination with an id (what a notification's "to" names). */
 function notifyShape(out) {
@@ -371,6 +368,7 @@ function notifyShape(out) {
   });
   const saved = isObj(n.notices) ? n.notices : {};
   n.notices = {};
+  NOTIFY_OWN.clear();
   Object.keys(NOTICE_SHIPPED).forEach((k) => {
     const s = { ...noticeDefaults(k), ...(isObj(saved[k]) ? saved[k] : {}) };
     s.enabled = s.enabled === true;
@@ -383,6 +381,7 @@ function notifyShape(out) {
     if (!QUIET_MODES.includes(s.quiet)) s.quiet = 'hold';
     if (typeof s.text !== 'string') s.text = '';
     if (NOTICE_SHIPPED[k][0] == null) delete s.every_s;
+    if (s.to.length) NOTIFY_OWN.add(k);
     n.notices[k] = s;
   });
   if (!isObj(n.quiet_hours)) n.quiet_hours = { enabled: false, start: '22:00', end: '07:00' };
@@ -548,8 +547,8 @@ function validate() {
       const k = chanNorm(t.channel);
       if (!k) e.push(n + ': pick a channel');
       else if (prot.has(k)) e.push(n + ': ' + t.channel + ' is protected; the bot never sends there');
-      else if (nseen.has('c:' + notifyChanKey(c, t.channel))) e.push(n + ': ' + t.channel + ' is listed twice');
-      nseen.add('c:' + notifyChanKey(c, t.channel));
+      else if (nseen.has('c:' + notifyChanKey(t.channel))) e.push(n + ': ' + t.channel + ' is listed twice');
+      nseen.add('c:' + notifyChanKey(t.channel));
       if (String(t.region || '').trim().startsWith('$')) e.push(n + ': region must be empty, * or a region name');
     } else if (t.kind === 'webhook') {
       const nm = String(t.name || '').trim(), url = String(t.url || '').trim();
@@ -582,6 +581,7 @@ function validate() {
     const why = noticeTextError(k, s.text);
     if (why) e.push(who + ': the wording ' + why);
     if (s.to.some((id) => !nids.has(id))) e.push(who + ': one of its destinations was removed');
+    if (s.enabled && NOTIFY_OWN.has(k) && !s.to.length) e.push(who + ': pick at least one destination, choose the default destinations, or switch it off');
   });
   const qh = c.notify.quiet_hours, hhmm = /^([01]?\d|2[0-3]):[0-5]\d$/;
   if (!hhmm.test(qh.start || '') || !hhmm.test(qh.end || '')) e.push('Notification quiet hours: start and end must be times like 22:00');

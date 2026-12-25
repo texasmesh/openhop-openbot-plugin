@@ -263,6 +263,10 @@ class Hub:
         self.notify_state: Dict[str, Any] = self._load_notify_state()
         if self.active:                 # off: nothing waits to go out later
             self.notifier.restore(self.notify_state.get("held"))
+            # held before an update that has since been installed: not news now
+            self.notifier.held = [
+                h for h in self.notifier.held if h["notice"] != "update_available"
+                or newer(h["meta"].get("update_version") or "", __version__)]
         self.update_info: Dict[str, Any] = {"running": __version__, "latest": None, "url": None,
                                             "available": False, "checked_at": None,
                                             "error": None}
@@ -1295,8 +1299,11 @@ class Hub:
         """Tell the operator, once per version, that a neighbour runs a newer OpenBot."""
         if not newer(version, __version__):
             return
-        told = self.notify_state.get("peer_version")
-        if told and not newer(version, told):
+        # ... and not one already told, or waiting to be told once quiet hours end
+        seen = [self.notify_state.get("peer_version")] + [
+            (h.get("meta") or {}).get("peer_version") for h in self.notifier.held
+            if h["notice"] == "update_nearby"]
+        if any(v and not newer(version, v) for v in seen):
             return
         out = self.notify("update_nearby", key="peer:" + version, version=version,
                           name=name, running=__version__, meta={"peer_version": version})
@@ -2387,8 +2394,9 @@ class Hub:
                 self.log_activity("notify", text=h["text"],
                                   detail="%s: held, sent now" % h["notice"])
                 for k in ("update_version", "peer_version"):
-                    if k in (h.get("meta") or {}):      # now it counts as told
-                        self.notify_state[k] = h["meta"][k]
+                    v, was = (h.get("meta") or {}).get(k), self.notify_state.get(k)
+                    if v and (not was or newer(v, was)):    # told now; never backwards
+                        self.notify_state[k] = v
                         told = True
             for f in out["failed"]:
                 self.log_activity("error", detail="notification to %s" % f)

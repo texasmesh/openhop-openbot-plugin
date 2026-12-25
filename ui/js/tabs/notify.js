@@ -77,10 +77,12 @@ function tabNotify() {
   const statusUpdaters = [];
   const rowUpdaters = [];
   const openRows = new Set();
-  // Notifications set to "only the ones I pick". Kept here, not worked out from
-  // the list: unticking the last one must not flip the row back to the default
-  // destinations, which may be a channel it was kept off.
-  const ownMode = new Set(Object.keys(NOTICE_SHIPPED).filter((k) => n.notices[k].to.length));
+  // "Only the ones I pick" is remembered in NOTIFY_OWN (core.js), not worked out
+  // from the list: unticking the last one must not flip the row back to the
+  // default destinations, which may be a channel it was kept off. Saving is
+  // refused while one that is on has nothing picked.
+  const ownMode = NOTIFY_OWN;
+  Object.keys(NOTICE_SHIPPED).forEach((k) => { if (n.notices[k].to.length) ownMode.add(k); });
 
   // ------------------------------------------------------------ summary --
   const describe = () => {
@@ -238,8 +240,8 @@ function tabNotify() {
   const addDest = (t) => { n.targets.push({ ...t, id: newId(), default: true, max_per_hour: t.kind === 'webhook' ? 30 : 0 }); changed(); renderAll(); };
 
   const addChannel = h('button', { type: 'button', text: 'Add a channel', onclick: () => {
-    const used = new Set(n.targets.filter((t) => t.kind === 'channel').map((t) => notifyChanKey(cfg, t.channel)));
-    const ch = openChannels().find((c) => !used.has(notifyChanKey(cfg, c)));
+    const used = new Set(n.targets.filter((t) => t.kind === 'channel').map((t) => notifyChanKey(t.channel)));
+    const ch = openChannels().find((c) => !used.has(notifyChanKey(c)));
     if (!ch) { toast(openChannels().length ? 'Every channel slot is already listed.' : 'Add a channel on the Channels page first.', true); return; }
     addDest({ kind: 'channel', channel: ch, region: '' });
   } });
@@ -319,7 +321,7 @@ function tabNotify() {
             return h('label', { class: 'chan-opt' }, c, h('span', { text: destName(t) }));
           }))
           : h('p', { class: 'hint', text: 'Add a destination above first.' }));
-        if (n.targets.length && !s.to.length) kids.push(h('p', { class: 'form-err', role: 'alert', text: 'Nothing is picked, so on Save this would go to the default destinations. Pick at least one, or switch the notification off.' }));
+        if (n.targets.length && !s.to.length) kids.push(h('p', { class: 'form-err', role: 'alert', text: 'Nothing is picked. Pick at least one, choose the default destinations, or switch the notification off before saving.' }));
       }
       box.replaceChildren(...kids);
     };

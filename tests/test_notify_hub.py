@@ -471,3 +471,42 @@ def test_a_newer_neighbour_held_for_quiet_hours_is_reported_once(tmp_path):
     assert h.notify_state["peer_version"] == "99.0.0"
     h._peer_version_notice("hilltop", "99.0.0")
     assert len(notes(h)) == 1
+
+
+def test_a_held_older_neighbour_never_winds_the_told_version_back(tmp_path):
+    """Two neighbours heard in quiet hours: the newer was told, so the older
+    must neither be held after it nor overwrite what was recorded."""
+    h = new_hub(tmp_path, {"update_nearby": {"enabled": True}}, quiet=QUIET)
+    at(h, 23)
+    h._peer_version_notice("hilltop", "99.1.0")
+    h._peer_version_notice("valley", "99.0.0")
+    assert [x["meta"]["peer_version"] for x in h.notifier.held] == ["99.1.0"]
+    at(h, 8)
+    h.flush_held()
+    assert h.notify_state["peer_version"] == "99.1.0" and len(notes(h)) == 1
+    h._peer_version_notice("hilltop", "99.1.0")
+    assert len(notes(h)) == 1
+
+
+def test_recorded_versions_only_move_forward_when_held_notices_go_out(tmp_path):
+    h = new_hub(tmp_path, {"update_nearby": {"enabled": True}}, quiet=QUIET)
+    at(h, 23)
+    h._peer_version_notice("valley", "99.0.0")
+    h._peer_version_notice("hilltop", "99.1.0")           # newer: held as well
+    h.notifier.held.reverse()                             # whatever order they go out in
+    at(h, 8)
+    h.flush_held()
+    assert h.notify_state["peer_version"] == "99.1.0"
+
+
+def test_a_held_update_notice_is_dropped_once_that_version_is_running(tmp_path):
+    """Found at 23:00 and held; installed overnight. At 08:00 the bot must not
+    announce the version it is already running."""
+    (tmp_path / "notify_state.json").write_text(json.dumps({"held": [
+        {"notice": "update_available", "key": None, "at": 4102444800.0, "counted": False,
+         "text": "OpenBot %s is out (running 0.0.1). Update from the plugin page." % __version__,
+         "meta": {"update_version": __version__}},
+        {"notice": "update_available", "key": None, "at": 4102444800.0, "counted": False,
+         "text": "OpenBot 999.0.0 is out", "meta": {"update_version": "999.0.0"}}]}))
+    h = new_hub(tmp_path, {"update_available": {"enabled": True}}, quiet=QUIET)
+    assert [x["meta"]["update_version"] for x in h.notifier.held] == ["999.0.0"]

@@ -674,7 +674,9 @@ notification on if the switch that covered it was on, and `events` is dropped.
 or private), never Public or a protected channel (also refused when sent). It
 is sent only to the slot with exactly that name, case aside: `openbot` (a
 private channel) is never sent to `#openbot`, and `bot` no longer means
-`#bot` here;
+`#bot` here. Two targets with the same name, case aside, are one (the second
+is skipped as listed twice); a name that only nearly matches a configured
+channel (`bot` beside `#bot`) is kept and reported;
 `region` as for announcements. A `dm` target is a companion contact by full
 public key; the bot can only DM contacts the companion has, and reports the
 ones it can't. A `webhook` target is described below. Every target also has:
@@ -752,7 +754,9 @@ nothing goes to a channel or DM target unless the notification's `quiet` is
   discards what was held.
 - A held `update_available` or `update_nearby` counts as told (its version
   goes in `notify_state.json`) when it is sent, not when it is held, so one
-  that was discarded is found and reported again.
+  that was discarded is found and reported again. The recorded version only
+  moves forward, and a held `update_available` for a version that is running
+  by the time the bot starts is dropped.
 
 `notify_test` ignores quiet hours.
 
