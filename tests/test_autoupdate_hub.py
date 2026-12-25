@@ -64,7 +64,7 @@ async def test_a_bad_checksum_installs_nothing_and_tells_the_operator(setup, mon
     assert pm.calls == []
     st = h.update_info["auto_state"]
     assert st["state"] == "failed" and "SHA-256" in st["error"]
-    assert sent and sent[-1][0] == "problems"
+    assert sent and sent[-1][0] == "update_failed"
 
 
 async def test_tried_once_per_version_then_after_an_hour(setup):

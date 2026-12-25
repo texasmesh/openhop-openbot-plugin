@@ -4,7 +4,7 @@ import pytest
 
 from openhop_openbot.config import deep_merge, defaults, validate as _validate
 from openhop_openbot.engine.bot import Request
-from openhop_openbot.engine.notify import EVENTS
+from openhop_openbot.engine.notify import NOTICES
 from openhop_openbot.mesh.discovery import Discovery
 from openhop_openbot.mesh.etiquette import command_yields
 from openhop_openbot.services.corescope import CoreScope, CoreScopeError
@@ -113,7 +113,7 @@ def test_channel_does_not_yield():
 
 
 def test_channels_event():
-    assert "channels" in EVENTS
+    assert NOTICES["channel_found"].legacy == "channels"
 
 
 class Get:
@@ -154,7 +154,7 @@ def test_config_defaults():
     assert not problems
     assert cfg["discovery"] == {"enabled": True, "admins": [], "names": [], "corescope": True}
     assert any(c["id"] == "channel" for c in cfg["commands"])
-    assert cfg["notify"]["events"]["channels"] is False
+    assert cfg["notify"]["notices"]["channel_found"]["enabled"] is False
 
 
 def test_config_checks_admins_and_names():

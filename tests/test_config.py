@@ -162,7 +162,8 @@ def test_v1_0_settings_are_kept(tmp_path):
     assert "mpath_wait_s" not in cfg["corescope"]            # !mpath removed in 2.18.0
     assert cfg["announcements"] == [{"id": "net", "schedule": "0 20 * * 2", "channel": "#east",
                                      "text": "Net in 1 hour"}]
-    assert cfg["notify"]["events"] == {e: False for e in cfg["notify"]["events"]}
+    assert not any(s["enabled"] for s in cfg["notify"]["notices"].values())
+    assert "events" not in cfg["notify"]
 
 
 def test_v1_0_commands_keep_their_edits_and_custom_ones(tmp_path):
@@ -213,9 +214,12 @@ def test_v1_9_notify_and_deleted_wx(tmp_path):
     assert "wx" not in ids(cfg)
     assert "wx" in cfg["commands_offered"]
     n = cfg["notify"]
-    assert n["targets"] == [{"kind": "channel", "channel": "ops", "region": ""}]
-    assert n["events"] == {"update": True, "ignored": False, "started": True,
-                           "problems": True, "channels": False}
+    assert n["targets"] == [{"kind": "channel", "channel": "ops", "region": "", "id": "t1",
+                             "default": True, "max_per_hour": 0}]
+    # the five switches of 1.9.0 became one per notification, each as its switch was
+    from openhop_openbot.engine.notify import NOTICES
+    assert {k: s["enabled"] for k, s in n["notices"].items()} == {
+        k: v.legacy in ("update", "started", "problems") for k, v in NOTICES.items()}
     assert n["max_per_hour"] == 4
     cs = cfg["corescope"]
     assert (cs["shortener"], cs["shortener_url"], cs["shortener_key"]) == \

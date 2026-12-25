@@ -100,7 +100,7 @@ one saved before 2.0 (no `commands_offered`) gets each new built-in that way.
 - A region table that pulls the regions CoreScope knows and marks the ones this radio has verified on air
 - Channel traffic by region: how much of each channel's traffic has no region
 - Usage charts for each command, user, channel and region, and the airtime the bot uses
-- Operator notifications by channel, by DM, or to a Discord, Slack or JSON webhook: a new release, someone ignored, the bot started, a new channel found, or something that needs attention
+- Operator notifications by channel, by DM, or to a Discord, Slack or JSON webhook: fifteen notifications (a new release, a ban, the bot started, a new channel found, problems), each with its own switch, destinations, repeat time, limit and wording, plus quiet hours
 
 ## Privacy
 

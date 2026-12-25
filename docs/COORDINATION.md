@@ -265,8 +265,8 @@ verified status arrived in the last 6½ hours. More about alerts is in
 - The Overview's airtime card shows the budget in force and why it is below
   yours, for example "Budget 36 s → 18 s: the mesh is 24% busy, 3 OpenBots
   share 120 s."
-- You get an `update` notification, once per version, when a neighbour runs
-  a newer OpenBot than yours.
+- You get the **A newer OpenBot is nearby** notification, once per version,
+  when a neighbour runs a newer OpenBot than yours (if you switched it on).
 
 To keep a new bot out of all of it, remove `#openbot` from the **Also join**
 list on the Channels page before it first connects. A bot that has already
@@ -291,7 +291,8 @@ Someone who sends enough false statuses from enough keys can:
 - vote the busy-mesh floor up to 100%, so your bot no longer backs off on a
   busy mesh,
 - slow your bot's replies, by posing as one busy neighbour,
-- claim a newer version and trigger one `update` notification.
+- claim a newer version and trigger one **A newer OpenBot is nearby**
+  notification.
 
 They cannot make your bot use more airtime than your own hourly budget. That
 limit is applied last and nothing in a status changes it.

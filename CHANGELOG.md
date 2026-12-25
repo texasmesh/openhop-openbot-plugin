@@ -4,6 +4,61 @@ Each release's section here is copied into its GitHub release notes, which
 openHop's update card shows before you update. Releases before 2.0.0 are on
 the [releases page](https://github.com/texasmesh/openhop-openbot-plugin/releases).
 
+## Unreleased
+
+The Notifications page is rebuilt: every notification has its own switch,
+destinations, timing and wording, and there are quiet hours.
+
+### Added
+
+- **Fifteen notifications instead of five switches.** "Something needs
+  attention" is now separate notifications for config problems, CoreScope,
+  failed sends, the airtime cap, failed updates and the three weather alert
+  faults; "A new version is out" is separate from a newer OpenBot nearby and
+  an installed update; an automatic ban is separate from an ignored sender.
+- **Per-notification destinations.** A destination marked **Default** gets
+  every notification that has none of its own. Any notification can go to
+  destinations you pick instead, so new channels can go to `#openbot` while
+  problems stay on a private channel.
+- **Timing and limits you can set.** How long a repeat is held back (10
+  minutes to 7 days), an hourly limit per notification, and an hourly limit
+  per destination. The overall on-air limit is still the ceiling.
+- **Quiet hours.** A daily window, in the node's timezone, when nothing goes
+  out on a channel or by DM. Each notification is held until it ends (kept
+  across a restart), dropped, or sent anyway. Webhooks deliver throughout.
+- **Your own wording** for any notification, with its placeholders and a
+  preview. Text can't start with `!` or hold `@[`.
+- The page shows where each notification goes and how many were sent.
+
+### Changed
+
+- Automatic bans and ignored senders each have a limit of 2 an hour. They
+  shared one of 3 an hour before.
+- A channel destination is sent only to the channel with exactly that name.
+  `openbot` (a private channel) can no longer fall back to `#openbot` if its
+  slot is gone, and `bot` no longer stands for `#bot` in a destination.
+- `@[` in a notification (from a sender's name, say) is sent as `@(`, so it
+  can't mention anyone.
+- `runtime.json`'s `notify` gains `held`, `quiet` and `notices`. A generic
+  webhook's `event` is unchanged.
+
+### Fixed
+
+- A hashtag channel and a private channel with the same name (`#openbot` and
+  `openbot`) can both be notification destinations. Adding the second was
+  refused as "listed twice".
+
+### Upgrade
+
+- Your five switches become one per notification, once: each notification is
+  on if the switch that covered it was on, and every destination you had is a
+  default one, so the bot sends what it sent before. Nothing to do.
+- If you wrote a destination's channel by hand without its `#` (`bot` for
+  `#bot`), pick the channel again on the Notifications page. The page has
+  always saved the exact name, so destinations added there are unaffected.
+- `notify.events` in `config.json` is replaced by `notify.notices`; see
+  `docs/CONTRACT.md` if you edit the file by hand or with a script.
+
 ## 2.19.1
 
 A docs release: a new page explains how OpenBots work together on the

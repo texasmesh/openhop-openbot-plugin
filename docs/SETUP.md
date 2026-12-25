@@ -665,7 +665,7 @@ your regions, CoreScope's channel list, `#tags` people mention, and
 - `!channel del #name`: admins, by DM.
 
 The **Channels** page lists them all, with Hide/Show and a box to try a name.
-The `channels` notification tells you when a new one is found.
+The **A new channel was found** notification tells you when one turns up.
 
 ## OpenBots on #openbot
 
@@ -674,8 +674,8 @@ The bot joins `#openbot` in a free channel slot (never one in use; the
 (version, uptime, airtime, load) at start and every 6 hours (hourly while a bot
 uses more than half its budget or more than its share of the shared one), as channel data
 that chat apps don't show. The **OpenBots** page lists the others, `!openbots`
-on #openbot answers with them, and you get an `update` notification when a
-neighbour runs a newer version. Empty the Also join list to stay out.
+on #openbot answers with them, and the **A newer OpenBot is nearby**
+notification tells you when a neighbour runs a newer version. Empty the Also join list to stay out.
 
 [How OpenBots cooperate](COORDINATION.md) explains the status and what the
 bots do with it.
@@ -961,50 +961,108 @@ CoreScope is unreachable or slow (5 s), it answers from the local roster.
 ## Operator notifications
 
 The bot can tell you when something needs you, so you don't have to log in
-to find out. On the **Notifications** page, add where to send them and turn
-on what you want. Everything is off until you do.
+to find out. On the **Notifications** page, add where notifications can go,
+then switch on the ones you want. Everything is off until you do.
 
-- **Send to**: a channel slot, optionally in a region, an admin by DM, or a
-  webhook (below).
-  Never Public or a protected channel: notifications are refused there.
-  Everyone on a channel sees what is sent there, so use a private slot (one
-  with a secret) for operator-only notices. Admins are picked from the
-  companion's contacts and kept by public key, because anyone can copy a
-  name. An admin who has never advertised to the companion can't be reached;
-  the page marks them **not a contact**.
-- **What to send**:
-  - *A new version is out*: while this is on, the bot checks GitHub every 6
-    hours, with the same rule as the update button (newest stable release
-    with a wheel), and tells you once per new version. With it off, the bot
-    makes no requests to GitHub.
-  - *Someone was ignored*: a banned sender's command was ignored, or an
-    automatic ban began. Once per sender per day, and at most 3 an hour.
-  - *The bot started*: when it starts or restarts, with its version.
-  - *Something needs attention*: new config problems after a save (how many;
-    the text stays on the plugin page, since it can quote config), the CoreScope
-    region list failing 3 times running, or 3 messages failing to send
-    within 10 minutes. Each kind at most every 6 hours. With
-    [weather alerts](#weather-alerts-noaa) on, also a Severe or Extreme alert
-    that was not sent (at most hourly), three failed weather.gov checks in a
-    row, and a clock more than 5 minutes off weather.gov's.
-- **At most, per hour** caps messages on the air across every kind (default
-  6). One notification to three targets is three messages, so this must be at
-  least the number of targets. Each counts in the Usage page's airtime as
-  "notifications".
+### Destinations
 
-**Webhooks.** **Add a webhook** sends notifications to Discord, Slack or any
+A destination is a channel slot (optionally in a region), an admin by DM, or
+a webhook (below).
+
+- Never Public or a protected channel: notifications are refused there.
+- A channel destination means exactly the channel you picked: a private
+  `openbot` and the hashtag `#openbot` are different places.
+- Everyone on a channel sees what is sent there, so use a private slot (one
+  with a secret) for operator-only notices.
+- Admins are picked from the companion's contacts and kept by public key,
+  because anyone can copy a name. An admin who has never advertised to the
+  companion can't be reached; the page marks them **not a contact**.
+- **Default**: a destination with this ticked gets every notification that
+  has no destinations of its own. Untick it for a place that should only get
+  what you send there on purpose.
+- **Its limit**: at most this many messages an hour to this destination. `0`
+  means only the overall limit applies.
+
+### What to send
+
+Each notification has its own switch. Open one to change it:
+
+- **Send to**: the default destinations, or only the ones you pick. For
+  example, send *A new channel was found* to `#openbot` and keep everything
+  else on your private ops channel: add `#openbot` as a destination, untick
+  **Default** on it, then pick it under that notification. If you remove a
+  destination that was the only place a notification went, that notification
+  is switched off rather than sent somewhere you did not choose.
+- **Hold back repeats for**: how long before the same sender or the same
+  kind of problem is reported again, from 10 minutes to 7 days. Notifications
+  that happen once (per version, per channel, per start) have nothing to set.
+- **Its own limit**: at most this many of this notification an hour. `0` is
+  no limit of its own.
+- **In quiet hours**: hold it until they end, drop it, or send it anyway.
+- **Wording**: your own text, with the placeholders shown under the box (such
+  as `{sender}` or `{version}`). Leave it empty for the shipped wording. The
+  page shows what it would send. Text can't start with `!` or hold `@[`, so a
+  notification never reads as a command or a mention.
+
+| Notification | Sent when | Repeats |
+|---|---|---|
+| A new version is out | GitHub has a newer stable release. The bot checks every 6 hours while this or automatic updates is on; with both off it makes no requests to GitHub. | Once per version |
+| A newer OpenBot is nearby | Another OpenBot on #openbot runs a newer version | Once per version |
+| An update was installed | An update went in, just before the bot restarts | Once per update |
+| An update failed | An update could not be installed | Every 6 hours |
+| The bot started | It starts or restarts, with its version | Once per start |
+| An automatic ban began | A sender went over the limits and was banned | Once per sender a day, 2 an hour |
+| A banned sender was ignored | Someone on the ban list sent a command | Once per sender a day, 2 an hour |
+| A new channel was found | Channel discovery confirmed a channel nearby | Once per channel |
+| New config problems | A save left new problems (how many; the text stays on the plugin page, since it can quote config) | Every 6 hours |
+| CoreScope is failing | The region list failed 3 times running | Every 6 hours |
+| Messages are failing to send | 3 failed within 10 minutes | Every 6 hours |
+| The airtime cap was reached | A reply was dropped because the hour's airtime is used up | Every hour |
+| A severe alert was not sent | A Severe or Extreme [weather alert](#weather-alerts-noaa) could not be announced | Every hour |
+| Alert checks are failing | 3 weather.gov checks failed in a row | Every 6 hours |
+| The clock is off | The clock is more than 5 minutes off weather.gov's | Every 6 hours |
+
+The times in the last column are the shipped ones; where there is a time you
+can change it.
+
+### Limits and quiet hours
+
+- **At most, on the air, per hour** caps messages on a channel or by DM
+  across every notification (default 6, at most 60). One notification to
+  three destinations is three messages. Extra ones are dropped, not queued. A
+  destination's or a notification's own limit can only hold back more. Each
+  message counts in the Usage page's airtime as "notifications".
+- **Quiet hours** is a daily window, in the node's timezone, when nothing
+  goes out on a channel or by DM. Held notifications (at most 20, for at
+  most a day, kept across a restart) are sent when the window ends, still
+  under the hourly limit. Webhooks deliver throughout.
+
+### Webhooks
+
+**Add a webhook** sends notifications to Discord, Slack or any
 service that takes a JSON POST. Give it a name, paste the webhook address and
 pick the format (Discord, Slack or generic). The address must start with
 `https://`, can't carry a user name or password, and is a secret: anyone who
 has it can post to that channel, so the page hides it until you click **Show**,
 and the bot never logs it or shows it in status. A webhook uses no airtime, so
-it isn't counted in **At most, per hour**, and it is delivered even while the
-bot is turned off. It is limited to 30 messages an hour. Each is sent in the
+it isn't counted in the on-air limit or held in quiet hours, and it is
+delivered even while the bot is turned off. It is limited to 30 messages an
+hour unless you set its limit (1 to 60). Each is sent in the
 background (10 second timeout, redirects not followed), and a dead webhook
 never delays the radio. The page shows each webhook's sent, failed and dropped
 counts and its last error.
 
-**Send a test notification** sends one to every target now.
+**Send a test notification** sends one to every destination now, whatever is
+switched on and even in quiet hours.
+
+### Upgrading from five switches
+
+Earlier versions had five switches (a new version, someone ignored, the bot
+started, a new channel, something needs attention). After the upgrade each
+notification that one of them covered is on if that switch was on, and every
+destination you had is a default one, so the bot sends what it sent before.
+One difference: automatic bans and ignored senders used to share a limit of 3
+an hour and now have 2 an hour each.
 
 ## Message text and privacy
 
@@ -1082,10 +1140,10 @@ check). When a newer full release is out it:
 2. computes its SHA-256 and compares it with the digest GitHub publishes for
    the file and with the release's `.whl.sha256` file. Every one that is
    published must match, and at least one must be. Otherwise the wheel is
-   deleted, nothing is installed, and a `problems` notification says why;
+   deleted, nothing is installed, and the **An update failed** notification says why;
 3. installs it and restarts through openHop's plugin manager (the
    `plugin-manager.sock` socket openHop's own Plugins page uses), and sends
-   an `update` notification.
+   the **An update was installed** notification.
 
 Each version is tried once; a failed one is tried again an hour later. The
 card shows the last automatic update and how it went. With it off, nothing

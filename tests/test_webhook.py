@@ -31,7 +31,8 @@ def check(*targets):
 
 def test_good_webhook_defaults():
     t, problems = check(hook(format="slack", name="  ops  "))
-    assert t == [{"kind": "webhook", "name": "ops", "url": URL, "format": "slack"}]
+    assert t == [{"kind": "webhook", "name": "ops", "url": URL, "format": "slack", "id": "t1",
+                  "default": True, "max_per_hour": 30}]
     assert not [p for p in problems if "webhook" in p]
     t, _ = check(hook())
     assert t[0]["format"] == "generic" and t[0]["name"] == "discord.com"
@@ -96,7 +97,8 @@ def make_notifier(targets, max_per_hour=2, clock=None):
         sent.append((target_label(t), t.get("event"), text))
         return None
     n = Notifier(send, clock or (lambda: 1000.0))
-    n.configure({"targets": targets, "events": {"started": True}, "max_per_hour": max_per_hour})
+    n.configure({"targets": targets, "notices": {"started": {"enabled": True, "text": "x"}},
+                 "max_per_hour": max_per_hour})
     return n, sent
 
 
@@ -104,7 +106,7 @@ def test_off_air_cap_is_separate_from_max_per_hour():
     ch = {"kind": "channel", "channel": "#ops", "region": ""}
     n, sent = make_notifier([ch, hook(name="w")], max_per_hour=1)
     for _ in range(3):
-        n.notify("started", "x")
+        n.notify("started")
     labels = [s[0] for s in sent]
     assert labels.count("#ops") == 1 and labels.count("w") == 3    # mesh capped, hook not
     assert ("w", "started", "x") in sent
@@ -113,7 +115,7 @@ def test_off_air_cap_is_separate_from_max_per_hour():
 def test_webhook_only_ignores_max_per_hour():
     n, sent = make_notifier([hook(name="w")], max_per_hour=1)
     for _ in range(5):
-        assert n.notify("started", "x")["sent"] == 1
+        assert n.notify("started")["sent"] == 1
     assert len(sent) == 5
 
 
@@ -121,11 +123,11 @@ def test_per_target_hourly_cap():
     t = [100.0]
     n, sent = make_notifier([hook(name="a"), hook(url=URL + "b", name="b")], clock=lambda: t[0])
     for _ in range(30):
-        n.notify("started", "x")
-    out = n.notify("started", "x")
+        n.notify("started")
+    out = n.notify("started")
     assert out["sent"] == 0 and len(out["failed"]) == 2 and len(sent) == 60
     t[0] += 3601
-    assert n.notify("started", "x")["sent"] == 2
+    assert n.notify("started")["sent"] == 2
 
 
 # ----------------------------------------------------------- local server
@@ -244,7 +246,7 @@ def test_hub_queues_even_while_off_and_runtime_has_no_url(tmp_path, caplog):
     h = hub_with_hook(tmp_path)
     h.cfg["active"] = False
     assert not h.active
-    out = h.notify("started", "hello")
+    out = h.notify("started", version="1", node="hello")
     assert out["sent"] == 1 and out["failed"] == []
     assert not [j for j in h.tx._jobs if j.kind == "notify"]
     rt = h.runtime_payload()["notify"]["webhooks"]
@@ -268,7 +270,7 @@ async def test_hub_queue_full_reports_reason(tmp_path):
     h = hub_with_hook(tmp_path)
     h.webhooks = WebhookWorker(queue_max=1)
     h.webhooks.configure(h.notifier.targets)
-    assert h.notify("started", "a")["sent"] == 1
-    out = h.notify("started", "b")
+    assert h.notify("started", version="1", node="a")["sent"] == 1
+    out = h.notify("started", version="1", node="b")
     assert out["sent"] == 0 and "ops: webhook queue full" in out["failed"]
     assert SECRET not in json.dumps(out)

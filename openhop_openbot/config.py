@@ -726,10 +726,13 @@ def _validate_satellites(cfg: Dict[str, Any], problems: List[str]) -> None:
 
 
 def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
-    """notify: targets (channel slots or admin DMs by public key), the event
-    switches and the hourly cap. Bad targets are reported and skipped."""
+    """notify: destinations (channel slots, admin DMs by public key, webhooks),
+    each notification's settings, quiet hours and the hourly cap. Bad
+    destinations are reported and skipped; a bad setting falls back to the
+    shipped one."""
     from .engine.bot import chan_norm
-    from .engine.notify import EVENTS, MAX_PER_HOUR, MAX_PER_HOUR_RANGE
+    from .engine.notify import (EVERY_S_RANGE, MAX_PER_HOUR, MAX_PER_HOUR_RANGE, NOTICES,
+                                QUIET_MODES, WEBHOOK_PER_HOUR, notice_defaults, text_problem)
     from .mesh.frames import canonical_region, region_key
     from .services.webhook import FORMATS as WEBHOOK_FORMATS, NAME_MAX, check_url, host_of
 
@@ -741,6 +744,15 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
         n = {}
     protected = {chan_norm(c) for c in _str_list((cfg.get("scope") or {}).get(
         "protected_channels"))}
+    # A notification is sent only to the slot with exactly this name, case
+    # aside (hub._send_notify): '#openbot' and a private 'openbot' are two
+    # destinations, and 'bot' is not '#bot'. ``known`` is for telling the
+    # operator when a name only nearly matches a configured channel.
+    known = {str(c.get("name") or "").strip().lower()
+             for c in cfg.get("channels") or [] if isinstance(c, dict)}
+    known |= {str(j).strip().lower() for j in cfg.get("join") or [] if isinstance(j, str)}
+    known.discard("")
+
     raw = n.get("targets")
     if raw is not None and not isinstance(raw, list):
         problems.append("notify.targets must be a list; ignored")
@@ -770,8 +782,13 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
                     problems.append(f"notify target {ch}: region {region!r} has no key; using "
                                     "the companion default")
                     region = ""
-            key = ("channel", chan_norm(ch))
+            key = ("channel", ch.lower())
             entry = {"kind": "channel", "channel": ch, "region": region}
+            near = sorted(k for k in known if chan_norm(k) == chan_norm(ch))
+            if ch.lower() not in known and near and ("channel", ch.lower()) not in seen:
+                problems.append(f"notify target {ch}: no channel is named exactly that; "
+                                f"{near[0]} is a different channel, and a notification "
+                                f"for {ch} is not sent to it")
         elif kind == "dm":
             pk = str(t.get("pubkey") or "").strip().lower()
             if not re.fullmatch(r"[0-9a-f]{64}", pk):
@@ -808,17 +825,136 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
             problems.append(f"notify target #{i}{label}: listed twice; skipped")
             continue
         seen.add(key)
+        who = entry.get("channel") or entry.get("name") or f"#{i}"
+        entry["id"] = t.get("id")
+        default = t.get("default")
+        if default is not None and not isinstance(default, bool):
+            # "false" or 0 must not make a destination take everything
+            problems.append(f"notify target {who}: default must be true or false "
+                            f"(got {default!r}); not a default destination")
+            default = False
+        entry["default"] = default is not False
+        entry["max_per_hour"] = t.get("max_per_hour")
+        if kind == "webhook":       # its own cap always applies; 0 is not "none"
+            _number(entry, "max_per_hour", WEBHOOK_PER_HOUR, 1, MAX_PER_HOUR_RANGE[1],
+                    f"notify target {who}: max_per_hour", problems, integer=True)
+        else:
+            _number(entry, "max_per_hour", 0, 0, MAX_PER_HOUR_RANGE[1],
+                    f"notify target {who}: max_per_hour", problems, integer=True)
         targets.append(entry)
-    ev = n.get("events") if isinstance(n.get("events"), dict) else {}
-    out = {"targets": targets, "events": {e: ev.get(e) is True for e in EVENTS},
-           "max_per_hour": n.get("max_per_hour")}
+    # Every destination has an id, which a notification's ``to`` refers to. One
+    # that is missing, malformed or taken gets the first free ``tN``: never an
+    # id some notification still names (targets rewritten by a script, say),
+    # which would send that notification to a destination nobody picked for it.
+    named = {str(x) for r in (n.get("notices") or {}).values() if isinstance(r, dict)
+             and isinstance(r.get("to"), list) for x in r["to"]} \
+        if isinstance(n.get("notices"), dict) else set()
+    ids = set()
+    for t in targets:
+        tid = t["id"]
+        if isinstance(tid, str) and re.fullmatch(r"[a-z0-9_-]{1,16}", tid) and tid not in ids:
+            ids.add(tid)
+        else:
+            t["id"] = None
+    for t in targets:
+        if t["id"] is None:
+            k = 1
+            while f"t{k}" in ids or f"t{k}" in named:
+                k += 1
+            t["id"] = f"t{k}"
+            ids.add(t["id"])
+
+    raw_n = n.get("notices")
+    if raw_n is not None and not isinstance(raw_n, dict):
+        problems.append("notify.notices must be an object; ignored")
+        raw_n = {}
+    raw_n = raw_n or {}
+    for k in raw_n:
+        if k not in NOTICES:
+            problems.append(f"notify.notices.{k}: no such notification; ignored")
+    notices: Dict[str, Any] = {}
+    for k, notice in NOTICES.items():
+        s, r = notice_defaults(notice), raw_n.get(k)
+        what = f"notify.notices.{k}"
+        if r is None:
+            r = {}
+        elif not isinstance(r, dict):
+            problems.append(f"{what} must be an object; ignored")
+            r = {}
+        s["enabled"] = r.get("enabled") is True
+        to = r.get("to")
+        if to is not None and not isinstance(to, list):
+            # as for an id that is gone: never on to the default destinations
+            problems.append(f"{what}.to must be a list of destination ids"
+                            + ("; the notification is switched off" if s["enabled"] else ""))
+            s["enabled"] = False
+            to = []
+        to = [str(x) for x in to or []]
+        s["to"] = [x for x in dict.fromkeys(to) if x in ids]
+        gone = [x for x in dict.fromkeys(to) if x not in ids]
+        if gone:
+            # Never fall back to the default destinations: that could put an
+            # ops notice on a channel the operator did not choose for it.
+            off = not s["to"] and s["enabled"]
+            problems.append(f"{what}.to: no destination {', '.join(map(repr, gone))}"
+                            + ("; the notification is switched off" if off else "; skipped"))
+            if not s["to"]:
+                s["enabled"] = False
+        s["max_per_hour"] = r.get("max_per_hour", notice.per_hour)
+        _number(s, "max_per_hour", notice.per_hour, 0, MAX_PER_HOUR_RANGE[1],
+                f"{what}.max_per_hour", problems, integer=True)
+        if notice.every_s is not None:
+            s["every_s"] = r.get("every_s", notice.every_s)
+            _number(s, "every_s", notice.every_s, *EVERY_S_RANGE, f"{what}.every_s", problems,
+                    integer=True)
+        quiet = r.get("quiet", "hold")
+        if quiet not in QUIET_MODES:
+            problems.append(f"{what}.quiet must be one of {', '.join(QUIET_MODES)} "
+                            f"(got {quiet!r}); using hold")
+            quiet = "hold"
+        s["quiet"] = quiet
+        text = r.get("text", "")
+        if not isinstance(text, str):
+            problems.append(f"{what}.text must be text; using the shipped wording")
+            text = ""
+        text = " ".join(re.sub(r"[\x00-\x1f\x7f]+", " ", text).split())
+        why = text_problem(k, text) if text else None
+        if why:
+            problems.append(f"{what}.text {why}; using the shipped wording")
+            text = ""
+        s["text"] = text
+        notices[k] = s
+
+    q = n.get("quiet_hours")
+    quiet_hours = {"enabled": False, "start": "22:00", "end": "07:00"}
+    if q is not None and not isinstance(q, dict):
+        problems.append("notify.quiet_hours must be an object; ignored")
+    elif q:
+        times = []
+        for key in ("start", "end"):
+            m = re.fullmatch(r"(\d{1,2}):(\d{2})", str(q.get(key) or "").strip())
+            times.append("%02d:%s" % (int(m.group(1)), m.group(2))
+                         if m and int(m.group(1)) <= 23 and int(m.group(2)) <= 59 else None)
+        if None in times:
+            problems.append("notify.quiet_hours: start and end must be times like 22:00; "
+                            "quiet hours are off")
+        elif times[0] == times[1]:
+            problems.append("notify.quiet_hours: start and end are the same; quiet hours "
+                            "are off")
+            quiet_hours.update(start=times[0], end=times[1])
+        else:
+            quiet_hours = {"enabled": q.get("enabled") is True, "start": times[0],
+                           "end": times[1]}
+
+    out = {"targets": targets, "notices": notices, "max_per_hour": n.get("max_per_hour"),
+           "quiet_hours": quiet_hours}
     _number(out, "max_per_hour", MAX_PER_HOUR, *MAX_PER_HOUR_RANGE, "notify.max_per_hour",
             problems, integer=True)
     on_air = sum(1 for t in targets if t["kind"] != "webhook")   # webhooks use no airtime
     if out["max_per_hour"] < on_air:
         problems.append(f"notify.max_per_hour ({out['max_per_hour']}) is below the number of "
-                        f"targets; each notification goes to all {on_air}, so using "
-                        f"{on_air}")
+                        f"channel and DM destinations ({on_air}); a test message goes to all "
+                        f"of them, so using {on_air}")
         out["max_per_hour"] = on_air
     cfg["notify"] = out
 
@@ -875,6 +1011,10 @@ DM_SWITCH_UPGRADE = "dm_switch_2_16"
 # 2.18.0: !mpath is gone. Its command, any command whose reply used {mpath}
 # (it would now send the token as text), and corescope.mpath_wait_s go.
 MPATH_REMOVED = "mpath_removed_2_18"
+# Notifications had five switches (``notify.events``); each notification now has
+# its own (``notify.notices``). One that was covered by a switch that was on
+# starts on, so the bot sends what it sent before.
+NOTIFY_PER_NOTICE = "notify_per_notice"
 
 
 def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
@@ -883,8 +1023,10 @@ def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
     once. Before 2.16.0 ``dm: true`` did nothing on a command switched off;
     now it answers DMs, so such a command gets ``dm: null`` once. In 2.18.0
     !mpath was removed: its command, any command using ``{mpath}`` and
-    ``corescope.mpath_wait_s`` are dropped once. The page applies the same
-    rules and saves the record."""
+    ``corescope.mpath_wait_s`` are dropped once. The five notification
+    switches (``notify.events``) become one switch per notification
+    (``notify.notices``) once. The page applies the same rules and saves the
+    record."""
     done = raw.get("upgrades_applied") if isinstance(raw, dict) else None
     done = [str(x) for x in done] if isinstance(done, list) else []
     if PACKET_UPGRADE not in done:
@@ -915,6 +1057,21 @@ def apply_upgrades(cfg: Dict[str, Any], raw: Any) -> Dict[str, Any]:
         if isinstance(cs, dict):
             cs.pop("mpath_wait_s", None)
         done.append(MPATH_REMOVED)
+    if NOTIFY_PER_NOTICE not in done:
+        from .engine.notify import NOTICES
+
+        n = cfg.get("notify")
+        saved = raw.get("notify") if isinstance(raw, dict) else None
+        ev = n.get("events") if isinstance(n, dict) else None
+        if isinstance(ev, dict) and not (isinstance(saved, dict) and "notices" in saved):
+            notices = n.get("notices") if isinstance(n.get("notices"), dict) else {}
+            for k, notice in NOTICES.items():
+                s = notices.get(k) if isinstance(notices.get(k), dict) else {}
+                s["enabled"] = ev.get(notice.legacy) is True
+                notices[k] = s
+            n["notices"] = notices
+            logger.info("notification switches moved to one per notification")
+        done.append(NOTIFY_PER_NOTICE)
     cfg["upgrades_applied"] = done
     return cfg
 

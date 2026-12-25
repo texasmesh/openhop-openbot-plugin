@@ -308,13 +308,128 @@
   },
   "notify": {
     "targets": [],
-    "events": {
-      "update": false,
-      "ignored": false,
-      "started": false,
-      "problems": false,
-      "channels": false
+    "notices": {
+      "update_available": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": ""
+      },
+      "update_nearby": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": ""
+      },
+      "update_installed": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": ""
+      },
+      "update_failed": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 21600
+      },
+      "started": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": ""
+      },
+      "banned": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 2,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 86400
+      },
+      "ignored": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 2,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 86400
+      },
+      "channel_found": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": ""
+      },
+      "config_problems": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 21600
+      },
+      "corescope_failing": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 21600
+      },
+      "tx_failing": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 21600
+      },
+      "airtime_cap": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 3600
+      },
+      "alert_unsent": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 3600
+      },
+      "alerts_failing": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 21600
+      },
+      "alerts_clock": {
+        "enabled": false,
+        "to": [],
+        "max_per_hour": 0,
+        "quiet": "hold",
+        "text": "",
+        "every_s": 21600
+      }
     },
-    "max_per_hour": 6
+    "max_per_hour": 6,
+    "quiet_hours": {
+      "enabled": false,
+      "start": "22:00",
+      "end": "07:00"
+    }
   }
 }

@@ -38,7 +38,7 @@ const DEFAULTS = {
   updates: { auto: false },
   privacy: { message_text_days: 0, usage_sender_days: 366 },
   adverts: { mode: 'flood', interval_h: 24 },
-  notify: { targets: [], events: { update: false, ignored: false, started: false, problems: false, channels: false }, max_per_hour: 6 },
+  notify: { targets: [], notices: {}, max_per_hour: 6, quiet_hours: { enabled: false, start: '22:00', end: '07:00' } },  // notices: filled below, from NOTICE_SHIPPED
 };
 
 /* Why a webhook URL is not acceptable, or '' when it is. The bot checks again; this saves the round trip. */
@@ -296,6 +296,97 @@ async function fetchConfig() {
   applyUpgrades(out, saved);
   return out;
 }
+/* Notifications (engine/notify.py holds the same list; tests/test_notify.py
+ * compares them). NOTICE_LEGACY: the switch that covered each one before
+ * every notification had its own. NOTICE_SHIPPED: [repeat hold in seconds or
+ * null when it is not on a timer, its own hourly limit (0 = none), wording]. */
+const NOTICE_LEGACY = { update_available: 'update', update_nearby: 'update', update_installed: 'update', update_failed: 'problems', started: 'started', banned: 'ignored', ignored: 'ignored', channel_found: 'channels', config_problems: 'problems', corescope_failing: 'problems', tx_failing: 'problems', airtime_cap: 'problems', alert_unsent: 'problems', alerts_failing: 'problems', alerts_clock: 'problems' };
+const NOTICE_SHIPPED = {
+  update_available: [null, 0, 'OpenBot {latest} is out (running {running}). Update from the plugin page.'],
+  update_nearby: [null, 0, 'OpenBot {version} is running nearby ({name}); you\'re on {running}.'],
+  update_installed: [null, 0, 'OpenBot {version} installed {how} (SHA-256 verified); restarting.'],
+  update_failed: [21600, 0, '{what} to OpenBot {version} failed: {error}'],
+  started: [null, 0, 'OpenBot {version} started on {node}'],
+  banned: [86400, 2, 'Banned {sender} for now: {reason}'],
+  ignored: [86400, 2, 'Ignored {sender} on {channel}: {reason}'],
+  channel_found: [null, 0, 'New channel heard nearby: {channel} ({why})'],
+  config_problems: [21600, 0, '{count} new config problem{s} after a save; see the plugin page.'],
+  corescope_failing: [21600, 0, 'CoreScope region list failed {count} times: {error}'],
+  tx_failing: [21600, 0, '{count} messages failed to send in {minutes} min, last: {error}'],
+  airtime_cap: [3600, 0, '{detail}'],
+  alert_unsent: [3600, 0, 'A {event} for {area} was not sent ({reason}).'],
+  alerts_failing: [21600, 0, 'NOAA alerts: {count} checks in a row failed'],
+  alerts_clock: [21600, 0, 'NOAA alerts: this bot\'s clock is {seconds} s {direction} the National Weather Service\'s; check the host\'s time.'],
+};
+const NOTICE_EVERY_S = [600, 604800];
+const NOTICE_TEXT_MAX = 200;
+const QUIET_MODES = ['hold', 'drop', 'send'];
+const noticeFields = (k) => [...new Set((NOTICE_SHIPPED[k][2].match(/\{(\w+)\}/g) || []).map((m) => m.slice(1, -1)))];
+function noticeDefaults(k) {
+  const [every, perHour] = NOTICE_SHIPPED[k];
+  const out = { enabled: false, to: [], max_per_hour: perHour, quiet: 'hold', text: '' };
+  if (every != null) out.every_s = every;
+  return out;
+}
+/* Why text cannot be notification k's wording, or '' when it can. */
+function noticeTextError(k, text) {
+  const t = String(text || '').trim();
+  if (!t) return '';
+  if (t.length > NOTICE_TEXT_MAX) return 'is longer than ' + NOTICE_TEXT_MAX + ' characters';
+  if (t.startsWith('!')) return 'starts with !, which other bots read as a command';
+  if (t.includes('@[')) return 'holds @[, a mention';
+  const fields = noticeFields(k);
+  const bad = (t.match(/\{(\w+)\}/g) || []).map((m) => m.slice(1, -1)).find((f) => !fields.includes(f));
+  return bad ? 'uses {' + bad + '}, which this notification does not have' : '';
+}
+/* Two channel destinations are one when their names are the same, case aside:
+ * the bot sends a notification only to the slot with exactly that name, so
+ * '#openbot' and a private 'openbot' are two, and 'bot' is not '#bot'. */
+const notifyChanKey = (name) => String(name || '').trim().toLowerCase();
+/* Notifications set to "only the ones I pick" on the page. The saved config
+ * cannot say so once the list is empty (an empty list means the default
+ * destinations), so the page remembers, and refuses to save an enabled one
+ * with nothing picked. Filled from the config whenever one is loaded. */
+const NOTIFY_OWN = new Set();
+/* The notify block in the shape the page edits: every notification with every
+ * setting, every destination with an id (what a notification's "to" names). */
+function notifyShape(out) {
+  if (!isObj(out.notify)) out.notify = {};
+  const n = out.notify;
+  delete n.events;
+  n.targets = (Array.isArray(n.targets) ? n.targets : []).filter(isObj);
+  // An id some notification still names is never handed to another destination.
+  const named = new Set(Object.values(isObj(n.notices) ? n.notices : {}).flatMap((s) => (isObj(s) && Array.isArray(s.to) ? s.to.map(String) : [])));
+  const ids = new Set();
+  n.targets.forEach((t) => {
+    if (typeof t.id === 'string' && /^[a-z0-9_-]{1,16}$/.test(t.id) && !ids.has(t.id)) ids.add(t.id); else t.id = null;
+  });
+  n.targets.forEach((t) => {
+    if (t.id === null) { let k = 1; while (ids.has('t' + k) || named.has('t' + k)) k++; t.id = 't' + k; ids.add(t.id); }
+    t.default = t.default == null ? true : t.default === true;   // "false" or 0 is not a default
+    if (typeof t.max_per_hour !== 'number') t.max_per_hour = t.kind === 'webhook' ? 30 : 0;
+  });
+  const saved = isObj(n.notices) ? n.notices : {};
+  n.notices = {};
+  NOTIFY_OWN.clear();
+  Object.keys(NOTICE_SHIPPED).forEach((k) => {
+    const s = { ...noticeDefaults(k), ...(isObj(saved[k]) ? saved[k] : {}) };
+    s.enabled = s.enabled === true;
+    const wrong = s.to != null && !Array.isArray(s.to);   // a hand edit: off, as below
+    const listed = Array.isArray(s.to) ? s.to.map(String) : [];
+    s.to = [...new Set(listed)].filter((id) => ids.has(id));
+    // Its destinations are all gone (removed from the file by hand): off, as
+    // the bot does, never on to the default destinations instead.
+    if (wrong || (listed.length && !s.to.length)) s.enabled = false;
+    if (!QUIET_MODES.includes(s.quiet)) s.quiet = 'hold';
+    if (typeof s.text !== 'string') s.text = '';
+    if (NOTICE_SHIPPED[k][0] == null) delete s.every_s;
+    if (s.to.length) NOTIFY_OWN.add(k);
+    n.notices[k] = s;
+  });
+  if (!isObj(n.quiet_hours)) n.quiet_hours = { enabled: false, start: '22:00', end: '07:00' };
+}
+Object.keys(NOTICE_SHIPPED).forEach((k) => { DEFAULTS.notify.notices[k] = noticeDefaults(k); });
 /* One-time upgrades of saved settings, recorded in upgrades_applied so each
  * runs once (a value set again afterwards is kept). The bot applies the same
  * rule (config.apply_upgrades). Before 2.14.0 the largest packet defaulted to
@@ -307,6 +398,9 @@ const DM_SWITCH_UPGRADE = 'dm_switch_2_16';
 /* 2.18.0 removed !mpath: its command, any command whose reply used {mpath}
  * and corescope.mpath_wait_s go, once. */
 const MPATH_REMOVED = 'mpath_removed_2_18';
+/* Notifications had five switches (notify.events); each notification now has
+ * its own (notify.notices), on if the switch that covered it was on. */
+const NOTIFY_PER_NOTICE = 'notify_per_notice';
 function applyUpgrades(out, saved) {
   const prev = isObj(saved) && Array.isArray(saved.upgrades_applied) ? saved.upgrades_applied.map(String) : [];
   const done = [...prev];
@@ -323,6 +417,19 @@ function applyUpgrades(out, saved) {
     if (isObj(out.corescope)) delete out.corescope.mpath_wait_s;
     done.push(MPATH_REMOVED);
   }
+  if (!done.includes(NOTIFY_PER_NOTICE)) {
+    const ev = isObj(out.notify) ? out.notify.events : null;
+    const had = isObj(saved) && isObj(saved.notify) && 'notices' in saved.notify;
+    if (isObj(ev) && !had) {
+      const notices = isObj(out.notify.notices) ? out.notify.notices : (out.notify.notices = {});
+      Object.keys(NOTICE_LEGACY).forEach((k) => {
+        if (!isObj(notices[k])) notices[k] = {};
+        notices[k].enabled = ev[NOTICE_LEGACY[k]] === true;
+      });
+    }
+    done.push(NOTIFY_PER_NOTICE);
+  }
+  notifyShape(out);
   out.upgrades_applied = done;
 }
 async function fetchRuntime() {
@@ -440,8 +547,8 @@ function validate() {
       const k = chanNorm(t.channel);
       if (!k) e.push(n + ': pick a channel');
       else if (prot.has(k)) e.push(n + ': ' + t.channel + ' is protected; the bot never sends there');
-      else if (nseen.has('c:' + k)) e.push(n + ': ' + t.channel + ' is listed twice');
-      nseen.add('c:' + k);
+      else if (nseen.has('c:' + notifyChanKey(t.channel))) e.push(n + ': ' + t.channel + ' is listed twice');
+      nseen.add('c:' + notifyChanKey(t.channel));
       if (String(t.region || '').trim().startsWith('$')) e.push(n + ': region must be empty, * or a region name');
     } else if (t.kind === 'webhook') {
       const nm = String(t.name || '').trim(), url = String(t.url || '').trim();
@@ -458,9 +565,27 @@ function validate() {
       nseen.add('d:' + String(t.pubkey).toLowerCase());
     }
   });
+  c.notify.targets.forEach((t, i) => {
+    const who = t.channel || t.name || 'Notification destination ' + (i + 1);
+    if (t.kind === 'webhook') num(t.max_per_hour, who + ': webhook messages per hour', 1, 60, true);
+    else num(t.max_per_hour, who + ': messages per hour', 0, 60, true);
+  });
   num(c.notify.max_per_hour, 'Notifications per hour', 1, 60, true);
   const meshN = c.notify.targets.filter(isMeshTarget).length;
-  if (c.notify.max_per_hour < meshN) e.push('Notifications per hour must be at least the number of channel and DM targets (' + meshN + '): each notification goes to all of them');
+  if (c.notify.max_per_hour < meshN) e.push('Notifications per hour must be at least the number of channel and DM destinations (' + meshN + '): a test message goes to all of them');
+  const nids = new Set(c.notify.targets.map((t) => t.id));
+  Object.keys(NOTICE_SHIPPED).forEach((k) => {
+    const s = c.notify.notices[k], who = 'Notification "' + k.replace(/_/g, ' ') + '"';
+    num(s.max_per_hour, who + ': its hourly limit', 0, 60, true);
+    if ('every_s' in s) num(s.every_s, who + ': repeat hold (seconds)', NOTICE_EVERY_S[0], NOTICE_EVERY_S[1], true);
+    const why = noticeTextError(k, s.text);
+    if (why) e.push(who + ': the wording ' + why);
+    if (s.to.some((id) => !nids.has(id))) e.push(who + ': one of its destinations was removed');
+    if (s.enabled && NOTIFY_OWN.has(k) && !s.to.length) e.push(who + ': pick at least one destination, choose the default destinations, or switch it off');
+  });
+  const qh = c.notify.quiet_hours, hhmm = /^([01]?\d|2[0-3]):[0-5]\d$/;
+  if (!hhmm.test(qh.start || '') || !hhmm.test(qh.end || '')) e.push('Notification quiet hours: start and end must be times like 22:00');
+  else if (qh.enabled && qh.start === qh.end) e.push('Notification quiet hours: start and end are the same');
   const md = c.privacy.message_text_days;
   if (typeof md !== 'number' || !Number.isInteger(md) || md < 0 || md > 30) e.push('Message text days must be a whole number from 0 to 30');
   num(c.privacy.usage_sender_days, 'Keep requester names for', 0, 366, true);

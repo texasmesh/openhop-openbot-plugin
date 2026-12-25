@@ -133,14 +133,14 @@ is more than 10 minutes old it says `alerts unavailable since HH:MM` and never
 
 ## Telling you when something is wrong
 
-With **Something needs attention** switched on under
-[Operator notifications](SETUP.md#operator-notifications), the bot sends a
-`problems` notification when:
+Under [Operator notifications](SETUP.md#operator-notifications), three
+notifications cover weather alerts. Switch on the ones you want:
 
-- a Severe or Extreme alert was not sent (at most once an hour);
-- three checks of weather.gov fail in a row;
-- the bot's clock is more than 5 minutes off weather.gov's. Alert times can
-  then be wrong, and alerts can be skipped.
+- **A severe alert was not sent**: a Severe or Extreme alert could not be
+  announced (at most once an hour unless you change it);
+- **Alert checks are failing**: three checks of weather.gov failed in a row;
+- **The clock is off**: the bot's clock is more than 5 minutes off
+  weather.gov's. Alert times can then be wrong, and alerts can be skipped.
 
 The page also shows these under **Status**.
 

@@ -7,6 +7,7 @@ import time
 
 import pytest
 
+from openhop_openbot.engine.notify import NOTICES, render as render_notice
 from openhop_openbot.engine import alerts as wx
 from openhop_openbot.engine.builtins import BUILTINS
 from openhop_openbot.engine.templates import render
@@ -76,8 +77,10 @@ def make(tmp_path, nws=None, **alerts_cfg):
     h.nws = nws or FakeNWS()
     h.notes = []
 
-    def notify(event, text, *, key=None, every_s=0.0):
-        h.notes.append((event, text, key, every_s))
+    def notify(notice, *, key=None, **fields):
+        # the shipped wording and repeat hold, as the notifier would use them
+        h.notes.append((notice, render_notice(notice, "", fields), key,
+                        NOTICES[notice].every_s))
         return {"sent": 1, "failed": []}
 
     h.notify = notify
@@ -275,7 +278,7 @@ async def test_a_severe_alert_dropped_for_airtime_notifies(hub):
     hub._on_tx_result(job, False, "airtime cap")
     c = hub.alert_book.active(0)[0]
     assert (c.state, c.reason) == ("skipped", "airtime")
-    assert ("problems", "A Flood Warning for Douglas, CO was not sent (airtime).",
+    assert ("alert_unsent", "A Flood Warning for Douglas, CO was not sent (airtime).",
             "alerts-dropped", 3600) in hub.notes
 
 
@@ -489,7 +492,7 @@ async def test_failures_count_and_the_third_notifies(hub):
         assert hub.alerts_fail_n == n and hub.alerts_error == "NWS alerts failed (HTTP 503)"
         assert not hub.notes
     await hub.poll_alerts()
-    assert hub.notes == [("problems", "NOAA alerts: 3 checks in a row failed", "alerts-fail",
+    assert hub.notes == [("alerts_failing", "NOAA alerts: 3 checks in a row failed", "alerts-fail",
                           6 * 3600)]
     hub.nws.fail = False
     await hub.poll_alerts()
@@ -504,7 +507,7 @@ async def test_clock_skew_is_measured_and_reported(hub):
     await hub.poll_alerts()
     assert -401 <= hub.alerts_skew_s <= -399
     (event, text, key, every) = hub.notes[0]
-    assert (event, key, every) == ("problems", "alerts-clock", 6 * 3600) and "behind" in text
+    assert (event, key, every) == ("alerts_clock", "alerts-clock", 6 * 3600) and "behind" in text
 
 
 async def test_freshness_uses_the_nws_clock(hub):

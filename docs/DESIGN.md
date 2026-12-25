@@ -129,9 +129,12 @@ that breaks one needs a design change here first.
     written.** Enforced: `Hub._join_channels`, `Hub._provision_channels`;
     `config.py:validate` allows slots 1-39 only. Test: `tests/test_join.py`.
 11. **Turned off (`active: false`), the bot queues nothing and cancels what was
-    waiting.** Enforced: `Hub._put_text`, `Hub._turn_off`, `Hub._send_status`,
-    `Hub._scheduled_advert`. Tests: `tests/test_connect.py`,
-    `tests/test_scheduled_adverts.py`. The page's manual **Advert** button is
+    waiting.** That includes notifications held for quiet hours: turning off
+    discards them, none is held while off, and none saved before a restart is
+    restored into a bot that starts off. Enforced: `Hub._put_text`,
+    `Hub._turn_off`, `Hub._send_status`, `Hub._scheduled_advert`,
+    `Hub.notify`, `Hub.flush_held`. Tests: `tests/test_connect.py`,
+    `tests/test_scheduled_adverts.py`, `tests/test_notify_hub.py`. The page's manual **Advert** button is
     the one exception.
 12. **Message text is not stored unless the operator sets
     `privacy.message_text_days`** (default 0), **and text decrypted by channel
@@ -361,8 +364,10 @@ An existing install must keep working, with its settings, after any upgrade.
 - **One-time upgrades** run once and are recorded in `upgrades_applied`
   (`config.py:apply_upgrades`): `max_packet_bytes_160` (2.14.0: 99 becomes
   160), `dm_switch_2_16` (2.16.0: an off command with `dm: true` gets
-  `dm: null`) and `mpath_removed_2_18` (2.18.0: commands using `{mpath}` and
-  `corescope.mpath_wait_s` are removed). The page applies the same rules (`ui/js/core.js:applyUpgrades`).
+  `dm: null`), `mpath_removed_2_18` (2.18.0: commands using `{mpath}` and
+  `corescope.mpath_wait_s` are removed) and `notify_per_notice` (the five
+  `notify.events` switches become one switch per notification in
+  `notify.notices`, each on if its old switch was). The page applies the same rules (`ui/js/core.js:applyUpgrades`).
   A new one needs both, and a test.
 - **New built-in commands** are offered once, off, and recorded in
   `commands_offered` (`config.py:offer_new_commands`); one the operator
