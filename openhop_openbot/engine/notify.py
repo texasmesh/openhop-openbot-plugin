@@ -298,6 +298,10 @@ class Notifier:
         out["text"] = text
         if out["sent"] or why == "held":
             self._mark(notice, k, budget, now, count=bool(out["sent"]))
+        if why == "held" and out["sent"]:
+            # a webhook has it and it used its slot this hour: the copy that
+            # waits is the same notification, not a second one
+            self.held[-1]["counted"] = True
         if why and not out["sent"]:
             out["why"] = why
         if why == "held":
@@ -393,7 +397,7 @@ class Notifier:
     def _hold(self, notice: str, key: Optional[str], text: str, now: float) -> None:
         # One per notification and key, the newest: also when there is no key,
         # so release checks or restarts through a long window do not pile up.
-        entry = {"notice": notice, "key": key, "text": text, "at": now}
+        entry = {"notice": notice, "key": key, "text": text, "at": now, "counted": False}
         self.held = [h for h in self.held if (h["notice"], h.get("key")) != (notice, key)]
         self.held.append(entry)
         if len(self.held) > HELD_MAX:
@@ -409,7 +413,8 @@ class Notifier:
                     and isinstance(h.get("at"), (int, float)) and not isinstance(h["at"], bool):
                 key = h.get("key")
                 ok.append({"notice": h["notice"], "key": key if isinstance(key, str) else None,
-                           "text": clamp_bytes(h["text"]), "at": float(h["at"])})
+                           "text": clamp_bytes(h["text"]), "at": float(h["at"]),
+                           "counted": h.get("counted") is True})
         self.held = ok[-HELD_MAX:]
 
     def flush(self) -> List[Tuple[Dict[str, Any], Dict[str, Any]]]:
@@ -433,7 +438,8 @@ class Notifier:
             budget = self._per_notice.setdefault(h["notice"], deque())
             while budget and now - budget[0] >= HOUR:
                 budget.popleft()
-            if s["max_per_hour"] and len(budget) >= s["max_per_hour"]:
+            counted = h.get("counted") is True
+            if not counted and s["max_per_hour"] and len(budget) >= s["max_per_hour"]:
                 keep.append(h)
                 continue
             out = self._deliver(h["text"], now, mesh, [], NOTICES[h["notice"]].legacy)
@@ -441,7 +447,7 @@ class Notifier:
                 self.dropped -= 1               # not dropped: it is still held
                 keep.extend(self.held[i:])
                 break
-            if out["sent"]:
+            if out["sent"] and not counted:
                 budget.append(now)
                 st = self.stats.setdefault(h["notice"], {"sent": 0, "last": None})
                 st["sent"] += 1

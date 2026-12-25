@@ -417,6 +417,25 @@ def test_held_notifications_obey_their_own_hourly_limit_when_released():
     assert len(sent) == 4 and not n.held
 
 
+def test_a_held_copy_already_counted_by_its_webhook_is_not_counted_again():
+    """The webhook got it in quiet hours, which used the notification's one
+    slot this hour; its channel copy is the same notification."""
+    n, sent, clock = notifier(quiet=QUIET, targets=[OPS, HOOK], cap=60,
+                              started={"max_per_hour": 1})
+    clock.minute = 6 * 60 + 55
+    assert n.notify("started", {"version": "1", "node": "x"})["sent"] == 1     # the webhook
+    assert n.held[0]["counted"] is True
+    clock.t += 300
+    clock.minute = 7 * 60
+    n.flush()
+    assert [who for who, _ in sent] == ["ops-hook", "#ops"] and not n.held
+    assert n.notify("started", {})["why"] == "started limit"       # one slot used, not two
+    clock.t += 3300                                                # an hour after the webhook
+    assert n.notify("started", {})["sent"] == 2
+    n.restore([{"notice": "started", "text": "x", "at": clock.t, "counted": True}])
+    assert n.held[0]["counted"] is True
+
+
 def test_a_limited_notification_does_not_block_other_held_ones():
     n, sent, clock = notifier(on=("banned", "started"), quiet=QUIET, targets=[OPS], cap=60,
                               banned={"max_per_hour": 1})
