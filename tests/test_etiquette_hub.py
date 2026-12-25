@@ -113,7 +113,7 @@ async def test_hitting_the_cap_notifies_once(hub, monkeypatch):
     await deliver(hub, "bob: !ping")
     (job,) = list(hub.tx._jobs)
     hub._on_tx_result(job, False, "airtime cap")
-    assert calls and calls[0][0][0] == "problems" and calls[0][1]["key"] == "airtime"
+    assert calls and calls[0][0][0] == "airtime_cap" and calls[0][1]["key"] == "airtime"
     assert not hub._tx_failures
 
 

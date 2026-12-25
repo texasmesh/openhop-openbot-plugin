@@ -29,7 +29,7 @@ after a failure), downloads its wheel, checks its SHA-256 against GitHub's
 asset digest and the release's `.whl.sha256` (every one published must match,
 at least one must exist), and only then installs it and restarts through
 openHop's plugin-manager socket. One try per version, again an hour after a
-failure, which also sends a `problems` notification. Off (the default),
+failure, which also sends an `update_failed` notification. Off (the default),
 nothing installs on its own: an update needs **Update now** on the page,
 which uses openHop's updater, or, when openHop can't offer the update, the
 `update_now` action, which runs the same download, SHA-256 check and install
@@ -314,7 +314,7 @@ unscoped replies, announcements, alerts, notifications and adverts. Frames sent 
 the radio settings unknown count 1 s each. The last hour is read back from
 `tx_log` at start, so a restart doesn't reset it. A frame that would go over
 is dropped (`tx_log` outcome `dropped`), never sent late; the first such drop
-in an hour sends a `problems` notification, if it fits the budget.
+in an hour sends an `airtime_cap` notification, if it fits the budget.
 
 **Quiet air.** A frame waits until the radio has heard nothing (apart from
 the bot's own frames relayed back) for `quiet_s`, but no more than
@@ -549,9 +549,9 @@ to the defaults and are reported in `config_problems`.
 **Schedule.** While `enabled` with a channel and zones, the bot asks
 `api.weather.gov` for the active alerts of the zones every 3 minutes, and 10
 minutes after a failure (`GET /alerts/active`, the zone codes only). Three
-failures in a row send a `problems` notification, as does a clock more than 5
+failures in a row send an `alerts_failing` notification, and a clock more than 5
 minutes off the `Date` header of weather.gov's answer
-(`runtime.alerts.clock_skew_s`).
+(`runtime.alerts.clock_skew_s`) sends `alerts_clock`.
 
 **What is announced.** One line per chain of an alert and its updates, once:
 `WX: <event>, <area>, until <time> [CODE]`, in one packet, through the TX
@@ -564,8 +564,8 @@ becomes Extreme is announced once more. No cancel or expiry message is sent.
 `max_per_hour` caps the rest; what is over the cap is dropped, never sent late.
 Changing the zones, severities, event list or channel makes the next check a
 baseline too. Chains are kept in the `kv` table (at most 200, up to 7 days) so
-a restart doesn't repeat them. A Severe or Extreme alert that was not sent sends a
-`problems` notification, at most once an hour.
+a restart doesn't repeat them. A Severe or Extreme alert that was not sent sends an
+`alert_unsent` notification, at most once an hour unless `every_s` says otherwise.
 
 **One announcement per area.** A bot waits 5 to 35 seconds before sending
 (from a hash of its public key and the code). If, in that time, it hears a line
@@ -649,34 +649,90 @@ Jokes are dealt from a shuffled deck: none repeats until all have been told.
 
 ```json
 "notify": {
-  "targets": [{"kind": "channel", "channel": "#ops", "region": ""},
-              {"kind": "dm", "pubkey": "<64 hex>", "name": "zane"},
+  "targets": [{"kind": "channel", "channel": "#ops", "region": "", "id": "t1",
+               "default": true, "max_per_hour": 0},
+              {"kind": "dm", "pubkey": "<64 hex>", "name": "zane", "id": "t2",
+               "default": true, "max_per_hour": 0},
               {"kind": "webhook", "name": "ops-discord", "url": "https://discord.com/api/webhooks/...",
-               "format": "discord"}],
-  "events": {"update": false, "ignored": false, "started": false, "problems": false},
+               "format": "discord", "id": "t3", "default": false, "max_per_hour": 30}],
+  "notices": {
+    "started": {"enabled": false, "to": [], "max_per_hour": 0, "quiet": "hold", "text": ""},
+    "ignored": {"enabled": false, "to": [], "max_per_hour": 2, "quiet": "hold", "text": "",
+                "every_s": 86400}
+  },
+  "quiet_hours": {"enabled": false, "start": "22:00", "end": "07:00"},
   "max_per_hour": 6
 }
 ```
 
-Off until there is a target and an event is on. A `channel` target is a
-configured slot (hashtag or private), never Public or a protected channel (also refused when sent); `region` as
-for announcements. A `dm` target is a companion contact by full public key;
-the bot can only DM contacts the companion has, and reports the ones it
-can't. A `webhook` target is described below. Each event goes to every target as one message (in numbered parts
-when longer than one packet), through the TX queue (kind `notify`). `max_per_hour` (1-60, at least the
-number of targets) caps frames on the air across every event: one event to
-three channel or DM targets counts three, and an event goes to every mesh
-target or none. Extra ones are dropped. Webhook targets don't count toward it
-or toward its minimum. Events:
+Off until there is a destination and a notification is on. Before this shape
+there were five switches, `notify.events` (`update`, `ignored`, `started`,
+`problems`, `channels`); the one-time upgrade `notify_per_notice` turns each
+notification on if the switch that covered it was on, and `events` is dropped.
 
-| Event | When | Repeats |
+**Destinations (`targets`).** A `channel` target is a configured slot (hashtag
+or private), never Public or a protected channel (also refused when sent);
+`region` as for announcements. A `dm` target is a companion contact by full
+public key; the bot can only DM contacts the companion has, and reports the
+ones it can't. A `webhook` target is described below. Every target also has:
+
+| Key | Default | Meaning |
 |---|---|---|
-| `update` | GitHub's newest stable release with a wheel (the repository in openHop's `state.json`, else `texasmesh/openhop-openbot-plugin`) is newer than the running version. Checked only while `update` is on: from 1 minute after start, every 6 hours (1 hour after a failure), with a plain `openhop-openbot/<version>` User-Agent. Found while the companion is down, it is sent once it reconnects. | Once per version; remembered in `data/notify_state.json` once queued |
-| `ignored` | A banned sender's command was ignored, or an automatic ban began | Once per sender (DM senders by key) per 24 hours, and at most 3 events an hour |
-| `started` | The first companion connection after the bot starts | Once per run |
-| `channels` | Channel discovery confirmed a new hashtag channel (`New channel heard nearby: #greeley (suggested by bob)`); not for hidden channels or the bot's own slots | Once per channel |
-| `problems` | New config problems after a save (the count only: problem text can quote config); CoreScope's region list failing 3 times in a row; 3 transmissions failing within 10 minutes (notifications themselves excluded)| Once per kind per 6 hours |
-| `problems` (weather alerts) | A Severe or Extreme alert that was not sent; 3 failed weather.gov checks in a row; a clock more than 5 minutes off weather.gov's | An unsent alert at most once an hour |
+| `id` | `t1`, `t2`, … | What a notification's `to` names: 1-16 of `a-z 0-9 _ -`, unique. A missing, malformed or repeated id gets the first free `tN`. |
+| `default` | `true` | A default destination gets every notification whose `to` is empty. |
+| `max_per_hour` | `0` (channel, DM), `30` (webhook) | The destination's own hourly limit. Channel and DM: 0-60, `0` is none. Webhook: 1-60. A destination at its limit is skipped and reported; the others still get the message. |
+
+**Notifications (`notices`).** One entry per notification in the table below;
+an unknown id is reported and ignored, a missing one has the shipped settings.
+
+| Key | Meaning |
+|---|---|
+| `enabled` | Off unless exactly `true`. |
+| `to` | Destination ids. Empty: the default destinations. Not empty: only these, default or not (as a command's `channels` replaces `scope.channels`). An id with no destination is reported and dropped; if none is left the notification is switched off, never sent to the default destinations instead. |
+| `every_s` | How long a repeat is held back per sender or kind, 600-604800 s. Only on notifications with a time in the Repeats column; the others take no `every_s`. |
+| `max_per_hour` | The notification's own hourly limit, 0-60 notifications, `0` for none. |
+| `quiet` | In quiet hours: `hold` (the default), `drop` or `send`. |
+| `text` | The operator's wording; empty for the shipped one. At most 200 characters, one line, not starting with `!`, no `@[`, and only the placeholders in the table. Anything else is reported and the shipped wording used. A message that would come out starting with `!` (a sender's name first) is sent with the shipped wording instead. Values are single-line and cannot add a placeholder. |
+
+Each notification goes to its destinations as one message that fits one
+frame, through the TX queue (kind `notify`).
+
+| Id | When | Repeats | Shipped wording |
+|---|---|---|---|
+| `update_available` | GitHub's newest stable release with a wheel (the repository in openHop's `state.json`, else `texasmesh/openhop-openbot-plugin`) is newer than the running version. Checked only while this is on with a destination, or `updates.auto` is: from 1 minute after start, every 6 hours (1 hour after a failure), with a plain `openhop-openbot/<version>` User-Agent. Found while the companion is down, it is sent once it reconnects. | Once per version; remembered in `data/notify_state.json` once queued | `OpenBot {latest} is out (running {running}). Update from the plugin page.` |
+| `update_nearby` | A verified `#openbot` status reports a newer version than this bot's | Once per version | `OpenBot {version} is running nearby ({name}); you're on {running}.` |
+| `update_installed` | A release was installed, just before the restart; `{how}` is `from the plugin page` or `automatically` | Once per update | `OpenBot {version} installed {how} (SHA-256 verified); restarting.` |
+| `update_failed` | An update could not be installed; `{what}` is `Update` or `Automatic update` | 6 hours | `{what} to OpenBot {version} failed: {error}` |
+| `started` | The first companion connection after the bot starts | Once per run | `OpenBot {version} started on {node}` |
+| `banned` | An automatic ban began | 24 hours per sender (DM senders by key); 2 an hour | `Banned {sender} for now: {reason}` |
+| `ignored` | A banned sender's command was ignored. Not sent for a sender whose `banned` notification was just sent or held. | 24 hours per sender; 2 an hour | `Ignored {sender} on {channel}: {reason}` |
+| `channel_found` | Channel discovery confirmed a new hashtag channel; not for hidden channels or the bot's own slots | Once per channel | `New channel heard nearby: {channel} ({why})` |
+| `config_problems` | New config problems after a save (the count only: problem text can quote config) | 6 hours | `{count} new config problem{s} after a save; see the plugin page.` |
+| `corescope_failing` | CoreScope's region list failed 3 times in a row | 6 hours | `CoreScope region list failed {count} times: {error}` |
+| `tx_failing` | 3 transmissions failed within 10 minutes (notifications themselves excluded) | 6 hours | `{count} messages failed to send in {minutes} min, last: {error}` |
+| `airtime_cap` | A frame was dropped because the hourly airtime budget is used up | 1 hour | `{detail}` |
+| `alert_unsent` | A Severe or Extreme weather alert was not sent | 1 hour | `A {event} for {area} was not sent ({reason}).` |
+| `alerts_failing` | 3 weather.gov checks failed in a row | 6 hours | `NOAA alerts: {count} checks in a row failed` |
+| `alerts_clock` | The clock is more than 5 minutes off weather.gov's | 6 hours | `NOAA alerts: this bot's clock is {seconds} s {direction} the National Weather Service's; check the host's time.` |
+
+**Limits.** All of them only hold messages back. `notify.max_per_hour` (1-60,
+at least the number of channel and DM targets, since a test message goes to
+all of them) caps frames on the air across every notification: one sent to
+three channel or DM targets counts three, and a notification goes to every
+mesh destination it may use or to none. Extra ones are dropped. A
+destination's and a notification's own limits never lift it. Webhook targets
+don't count toward it or toward its minimum.
+
+**Quiet hours.** `quiet_hours` is a daily window in `node.timezone`
+(`start` and `end` as `HH:MM`; an `end` before `start` runs past midnight;
+equal or malformed times are reported and quiet hours are off). In it,
+nothing goes to a channel or DM target unless the notification's `quiet` is
+`send`. `hold` keeps the message (the newest per sender or kind, at most 20,
+for at most 24 hours) in `data/notify_state.json` under `held`, so it
+survives a restart, and sends it to the channel and DM targets once the window
+ends, under the same limits; what the cap refuses waits. `drop` discards it.
+Webhook targets are sent at once either way and not again. A held notification
+whose switch is turned off is discarded. `notify_test` ignores quiet hours.
 
 A `webhook` target is `{"kind": "webhook", "name", "url", "format"}`, with
 `format` one of `discord`, `slack` or `generic` (the default; also used, with a
@@ -687,14 +743,15 @@ skipped with a config problem that names it by label, never by address. A URL
 used twice is skipped. The URL is a secret (it carries the token): it is never
 logged, never in an error or in `runtime.json`.
 
-- `generic` POSTs `{"text", "event", "bot": "OpenBot"}` as JSON; `discord`
+- `generic` POSTs `{"text", "event", "bot": "OpenBot"}` as JSON (`event` is still
+  one of `update`, `ignored`, `started`, `problems`, `channels` or `test`); `discord`
   POSTs `{"content", "allowed_mentions": {"parse": []}}`, so no mention can
   fire; `slack` POSTs `{"text"}` with `&`, `<` and `>` escaped.
 - Sending is off the event loop: a bounded queue of 50 (a full queue drops the
   event and counts it), one POST at a time, 10 s timeout, redirects not
   followed. Any 2xx is ok; anything else is a failure.
-- At most 30 an hour per webhook target; more are reported as failed
-  (`webhook hourly cap`).
+- At most `max_per_hour` (30 unless set) an hour per webhook target; more are
+  reported as failed (`webhook hourly cap`).
 - A webhook uses no airtime and is delivered even while the bot is turned off
   or the mesh `max_per_hour` cap is reached. A webhook gets each event the
   mesh targets get, the `notify_test` message included.
@@ -923,7 +980,8 @@ comes back as the action's error.
              "auto_state": null | {"version": "1.8.0", "state": "downloading" | "installing"
                                    | "restarting" | "failed", "error": null, "at": 1731170000}},
   "contacts": [{"name": "zane", "pubkey": "<64 hex>"}],
-  "notify": {"sent": 3, "dropped": 0,
+  "notify": {"sent": 3, "dropped": 0, "held": 1, "quiet": true,
+             "notices": {"started": {"sent": 1, "last": 1731170000.1}},
              "webhooks": [{"name": "ops-discord", "host": "discord.com", "format": "discord",
                            "sent": 5, "failed": 1, "dropped": 0, "last_ok": 1731170000.1,
                            "last_error": "HTTP 429", "last_error_at": 1731169000.4}]},
@@ -974,7 +1032,12 @@ reply), `ban` (an automatic ban began or was lifted), `notify` (an operator
 notification was queued), `announce`, `tx`, `error`. `contacts` is the
 companion's contact list (up to 300), for picking notification admins.
 `update` is the bot's own release check; `notify` counts notifications sent
-and dropped by the hourly cap since start. `notify.webhooks` has one entry per
+and dropped by an hourly limit since start, how many are `held` for quiet
+hours, whether it is `quiet` hours now, and under `notices` each
+notification's `sent` count and `last` time since start (only those sent).
+A `notify` activity entry's `detail` is the notification's id, followed by
+`: held until quiet hours end` or `: held, sent now` for a held one.
+`notify.webhooks` has one entry per
 webhook target, with its `name`, `host` (never the URL), `format`, and counts
 since start of `sent`, `failed` and `dropped` (queue full); `last_ok` and
 `last_error_at` are timestamps and `last_error` a short reason (`HTTP 404`,

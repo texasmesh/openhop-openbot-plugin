@@ -361,8 +361,10 @@ An existing install must keep working, with its settings, after any upgrade.
 - **One-time upgrades** run once and are recorded in `upgrades_applied`
   (`config.py:apply_upgrades`): `max_packet_bytes_160` (2.14.0: 99 becomes
   160), `dm_switch_2_16` (2.16.0: an off command with `dm: true` gets
-  `dm: null`) and `mpath_removed_2_18` (2.18.0: commands using `{mpath}` and
-  `corescope.mpath_wait_s` are removed). The page applies the same rules (`ui/js/core.js:applyUpgrades`).
+  `dm: null`), `mpath_removed_2_18` (2.18.0: commands using `{mpath}` and
+  `corescope.mpath_wait_s` are removed) and `notify_per_notice` (the five
+  `notify.events` switches become one switch per notification in
+  `notify.notices`, each on if its old switch was). The page applies the same rules (`ui/js/core.js:applyUpgrades`).
   A new one needs both, and a test.
 - **New built-in commands** are offered once, off, and recorded in
   `commands_offered` (`config.py:offer_new_commands`); one the operator

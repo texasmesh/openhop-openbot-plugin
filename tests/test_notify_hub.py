@@ -43,16 +43,17 @@ async def deliver(h, text):
 
 def test_channel_and_dm_targets(tmp_path):
     h = make_hub(tmp_path)
-    h.notify("started", "hello")
+    h.notify("started", version="1.0", node="hello")
     ch, dm = notes(h)
-    assert ch.channel_idx == 2 and ch.scope == region_key("#co-den") and ch.text == "hello"
-    assert dm.dm_prefix == bytes.fromhex(ADMIN)[:6] and dm.text == "hello"
+    text = "OpenBot 1.0 started on hello"
+    assert ch.channel_idx == 2 and ch.scope == region_key("#co-den") and ch.text == text
+    assert dm.dm_prefix == bytes.fromhex(ADMIN)[:6] and dm.text == text
 
 
 def test_an_admin_who_is_not_a_contact_is_reported(tmp_path):
     h = make_hub(tmp_path)
     h._contacts = {}
-    out = h.notify("started", "hello")
+    out = h.notify("started", version="1.0", node="hello")
     assert out["sent"] == 1 and "not a contact" in out["failed"][0]
     assert any(a["kind"] == "error" and "zane" in a.get("detail", "") for a in h.activity)
 
@@ -237,3 +238,110 @@ async def test_announcements_queue_on_the_event_loop_thread(tmp_path):
     h.tx.put = lambda job: (seen.append(threading.get_ident()), real(job))[1]
     assert (await h.execute("announce_now", {"id": "a1"}))["queued"] is True
     assert seen == [loop_thread]
+
+
+# ------------------------------------------- per-notification destinations --
+
+def new_hub(tmp_path, notices, targets=None, quiet=None, **extra):
+    """A hub on the per-notification config shape."""
+    cfg = {"channels": [{"idx": 1, "name": "#bot"}, {"idx": 2, "name": "#ops"},
+                        {"idx": 3, "name": "#openbot"}],
+           "limits": {"user_cooldown_s": 0, "tx_max_per_min": 100, "max_packet_bytes": 255},
+           "notify": {"targets": targets or [
+               {"kind": "channel", "channel": "#ops", "id": "ops"},
+               {"kind": "channel", "channel": "#openbot", "id": "openbot", "default": False}],
+               "notices": notices, "max_per_hour": 20,
+               "quiet_hours": quiet or {"enabled": False}},
+           **extra}
+    (tmp_path / "config.json").write_text(json.dumps(cfg))
+    h = Hub(tmp_path / "config.json", tmp_path)
+    h.client = FakeClient()
+    h.slots = {1: {"name": "#bot", "ok": True}, 2: {"name": "#ops", "ok": True},
+               3: {"name": "#openbot", "ok": True}}
+    h.node.update(name="openbot")
+    return h
+
+
+def at(h, hour, minute=0):
+    from datetime import datetime
+    h._local_now = lambda: datetime(2026, 1, 1, hour, minute)
+
+
+def test_new_channels_can_go_to_openbot_while_the_rest_stay_on_the_ops_channel(tmp_path):
+    h = new_hub(tmp_path, {"channel_found": {"enabled": True, "to": ["openbot"]},
+                           "started": {"enabled": True}})
+    h.notify("channel_found", key="#greeley", channel="#greeley", why="seen in chat")
+    h._notify_started()
+    found, started = notes(h)
+    assert found.channel_idx == 3 and "#greeley" in found.text
+    assert started.channel_idx == 2 and "started" in started.text
+
+
+def test_own_wording_is_used_and_logged(tmp_path):
+    h = new_hub(tmp_path, {"started": {"enabled": True, "text": "{node} is up ({version})"}})
+    h._notify_started()
+    assert notes(h)[0].text == "openbot is up (%s)" % __version__
+    log = [a for a in h.activity if a["kind"] == "notify"]
+    assert log[-1]["detail"] == "started" and log[-1]["text"] == notes(h)[0].text
+
+
+def test_a_protected_channel_is_never_a_destination(tmp_path):
+    h = new_hub(tmp_path, {"started": {"enabled": True}},
+                targets=[{"kind": "channel", "channel": "Public", "id": "pub"}])
+    assert h.notify("started", version="1", node="x")["why"] == "no targets" and not notes(h)
+
+
+QUIET = {"enabled": True, "start": "22:00", "end": "07:00"}
+
+
+def test_quiet_hours_hold_a_notification_across_a_restart(tmp_path):
+    h = new_hub(tmp_path, {"started": {"enabled": True}}, quiet=QUIET)
+    at(h, 23)
+    out = h.notify("started", version="1", node="x")
+    assert out["why"] == "held" and not notes(h)
+    assert json.loads((tmp_path / "notify_state.json").read_text())["held"][0]["notice"] == \
+        "started"
+    h.flush_held()
+    assert not notes(h)                                        # still quiet
+
+    h2 = new_hub(tmp_path, {"started": {"enabled": True}}, quiet=QUIET)     # restarted
+    at(h2, 7)
+    h2.flush_held()
+    assert [j.text for j in notes(h2)] == ["OpenBot 1 started on x"]
+    assert notes(h2)[0].channel_idx == 2
+    assert json.loads((tmp_path / "notify_state.json").read_text())["held"] == []
+    h2.flush_held()
+    assert len(notes(h2)) == 1
+
+
+def test_a_held_notification_still_goes_through_the_send_queue_and_its_cap(tmp_path):
+    h = new_hub(tmp_path, {"channel_found": {"enabled": True}}, quiet=QUIET)
+    h.notifier.max_per_hour = 2
+    at(h, 23)
+    for i in range(5):
+        h.notify("channel_found", key="#c%d" % i, channel="#c%d" % i, why="x")
+    at(h, 8)
+    h.flush_held()
+    assert len(notes(h)) == 2 and all(j.kind == "notify" for j in notes(h))
+    assert len(h.notifier.held) == 3
+
+
+def test_turned_off_nothing_held_goes_on_the_air(tmp_path):
+    h = new_hub(tmp_path, {"started": {"enabled": True}}, quiet=QUIET, active=False)
+    at(h, 23)
+    h.notify("started", version="1", node="x")
+    at(h, 8)
+    h.flush_held()
+    assert not notes(h)
+
+
+def test_runtime_reports_quiet_hours_and_per_notification_counts(tmp_path):
+    h = new_hub(tmp_path, {"started": {"enabled": True}, "banned": {"enabled": True}},
+                quiet=QUIET)
+    at(h, 12)
+    h.notify("started", version="1", node="x")
+    at(h, 23)
+    h.notify("banned", key="bob", sender="bob", reason="flood")
+    rt = h.runtime_payload()["notify"]
+    assert rt["quiet"] is True and rt["held"] == 1
+    assert rt["notices"]["started"]["sent"] == 1 and "banned" not in rt["notices"]

@@ -128,10 +128,8 @@ UPDATE_RETRY_S = 3600           # after a failed check
 UPDATE_RESTART_S = 600.0       # a restart request counts as an update this long
 UPDATE_FIRST_S = 60.0           # first check this long after start
 UPDATE_TICK_S = 60.0
-IGNORED_EVERY_S = 24 * 3600     # per sender
-PROBLEM_EVERY_S = 6 * 3600      # per kind of problem
+NOTIFY_TICK_S = 60.0            # how often held notifications are looked at
 TX_FAIL_N, TX_FAIL_WINDOW_S = 3, 600.0
-AIRTIME_CAP_EVERY_S = 3600     # 'hit the airtime cap' at most this often
 CS_FAIL_N = 3
 CONTACTS_MAX = 300
 # NOAA / NWS weather alerts (engine/alerts.py, services/nws.py).
@@ -144,7 +142,6 @@ ALERTS_STALE_S = 300.0          # !alerts refreshes a list older than this
 ALERTS_SYNC_EVERY_S = 60.0      # ... at most this often
 ALERTS_CHECK_EVERY_S = 30.0     # the page's "Check now"
 ALERTS_PEER_S = 6.5 * 3600      # a heard line counts from an OpenBot seen this recently
-ALERTS_DROPPED_EVERY_S = 3600
 ALERT_BOOK_KEY = "nws_alert_book"
 ALERT_SIG_KEY = "nws_alert_sig"
 # why a queued alert was not sent -> the chain's reason
@@ -257,12 +254,13 @@ class Hub:
         self.zones_cache_path = data_dir / "nws_zones.json"
         self._build_services()
 
-        self.notifier = Notifier(self._send_notify)
+        self.notifier = Notifier(self._send_notify, minute_of_day=self._minute_of_day)
         self.notifier.configure(self.cfg.get("notify") or {})
         self.webhooks = WebhookWorker()
         self.webhooks.configure(self.notifier.targets)
         self.notify_state_path = data_dir / "notify_state.json"
         self.notify_state: Dict[str, Any] = self._load_notify_state()
+        self.notifier.restore(self.notify_state.get("held"))
         self.update_info: Dict[str, Any] = {"running": __version__, "latest": None, "url": None,
                                             "available": False, "checked_at": None,
                                             "error": None}
@@ -363,9 +361,7 @@ class Hub:
             if new:
                 # A count, never the text: a problem can quote config the operator
                 # would not want on the air (a ban pattern, a channel's details).
-                self.notify("problems", "%d new config problem%s after a save; see the plugin "
-                            "page." % (len(new), "" if len(new) == 1 else "s"),
-                            key="config", every_s=PROBLEM_EVERY_S)
+                self.notify("config_problems", key="config", count=len(new))
             self._rebuild_regions()
             self._configure_discovery()
             limits = cfg.get("limits") or {}
@@ -565,9 +561,8 @@ class Hub:
                 self._cs_seq, self._cs_last = self._cs_seq + 1, (False, msg)
                 self._cs_failures += 1
                 if self._cs_failures >= CS_FAIL_N:
-                    self.notify("problems", "CoreScope region list failed %d times: %s"
-                                % (self._cs_failures, exc), key="corescope",
-                                every_s=PROBLEM_EVERY_S)
+                    self.notify("corescope_failing", key="corescope",
+                                count=self._cs_failures, error=exc)
                 raise ValueError(msg) from exc
             cache = {"base_url": cs.base, "attempt_at": now, "fetched_at": now,
                      "error": None, "error_at": None, "partial": res["partial"],
@@ -631,6 +626,7 @@ class Hub:
             asyncio.create_task(self._advert_loop(), name="scheduled-advert"),
             asyncio.create_task(self._alerts_loop(), name="nws-alerts"),
             asyncio.create_task(self.webhooks.run(), name="webhooks"),
+            asyncio.create_task(self._notify_loop(), name="held-notifications"),
         ]
         try:
             await self._stop.wait()
@@ -930,12 +926,14 @@ class Hub:
         if result.auto_banned:
             self.log_activity("ban", channel=req.channel, region=req.region,
                               sender=req.sender, detail=result.reason)
-            self.notify("ignored", "Banned %s for now: %s" % (req.sender, result.reason),
-                        key=self.engine.identity(req), every_s=IGNORED_EVERY_S)
+            who = self.engine.identity(req)
+            out = self.notify("banned", key=who, sender=req.sender, reason=result.reason)
+            if out.get("sent") or out.get("held"):
+                # their commands are ignored from here on: that needs no second notice
+                self.notifier.touch("ignored", who)
         elif result.reason.startswith("banned"):
-            self.notify("ignored", "Ignored %s on %s: %s" % (req.sender, req.channel,
-                                                             result.reason),
-                        key=self.engine.identity(req), every_s=IGNORED_EVERY_S)
+            self.notify("ignored", key=self.engine.identity(req), sender=req.sender,
+                        channel=req.channel, reason=result.reason)
         # A reply that may stand down for another bot's answer: its usage is
         # recorded once the transmit queue has decided (_on_tx_result).
         yields = bool(result.reply) and not req.is_dm and command_yields(cmd or {})
@@ -1298,8 +1296,8 @@ class Hub:
         told = self.notify_state.get("peer_version")
         if told and not newer(version, told):
             return
-        out = self.notify("update", "OpenBot %s is running nearby (%s); you're on %s."
-                          % (version, name, __version__), key="peer:" + version)
+        out = self.notify("update_nearby", key="peer:" + version, version=version,
+                          name=name, running=__version__)
         if out.get("sent"):
             self.notify_state["peer_version"] = version
             with contextlib.suppress(OSError):
@@ -1376,7 +1374,7 @@ class Hub:
                 why = CHANNEL_SOURCES.get(source, source)
             logger.info("channel discovered: %s (%s)", name, why)
             self.log_activity("channel", channel=name, detail=why)
-            self.notify("channels", "New channel heard nearby: %s (%s)" % (name, why), key=name)
+            self.notify("channel_found", key=name, channel=name, why=why)
 
     def _cs_names_client(self) -> Any:
         d = self.cfg.get("discovery") or {}
@@ -1603,8 +1601,7 @@ class Hub:
         elif capped:
             self.log_activity("error", text=job.text, detail="tx %s: %s" % (job.label, why))
             if job.kind != "notify":
-                self.notify("problems", self._cap_text(), key="airtime",
-                            every_s=AIRTIME_CAP_EVERY_S)
+                self.notify("airtime_cap", key="airtime", detail=self._cap_text())
         elif not ok:
             self.log_activity("error", text=job.text, detail="tx %s: %s" % (job.label, why))
             if job.kind != "notify":            # a failed notification never notifies
@@ -1612,9 +1609,8 @@ class Hub:
                 self._tx_failures.append(now)
                 if len(self._tx_failures) == TX_FAIL_N \
                         and now - self._tx_failures[0] <= TX_FAIL_WINDOW_S:
-                    self.notify("problems", "%d messages failed to send in %d min, last: %s"
-                                % (TX_FAIL_N, TX_FAIL_WINDOW_S // 60, why), key="tx",
-                                every_s=PROBLEM_EVERY_S)
+                    self.notify("tx_failing", key="tx", count=TX_FAIL_N,
+                                minutes=int(TX_FAIL_WINDOW_S // 60), error=why)
         dm = job.dm_prefix is not None
         nbytes = self._job_bytes(job)
         channel = "dm" if dm else str((self.slots.get(job.channel_idx) or {}).get("name")
@@ -1875,8 +1871,7 @@ class Hub:
             else:
                 logger.error("NOAA alerts check failed: %s", exc, exc_info=True)
             if self.alerts_fail_n >= ALERTS_FAIL_N:
-                self.notify("problems", "NOAA alerts: %d checks in a row failed"
-                            % self.alerts_fail_n, key="alerts-fail", every_s=PROBLEM_EVERY_S)
+                self.notify("alerts_failing", key="alerts-fail", count=self.alerts_fail_n)
             self._dirty.set()
             return False
         now = time.time()
@@ -1884,10 +1879,9 @@ class Hub:
         server_now = fetched.server_time
         self.alerts_skew_s = round(now - server_now, 1)
         if abs(now - server_now) > ALERTS_SKEW_S:
-            self.notify("problems", "NOAA alerts: this bot's clock is %d s %s the National "
-                        "Weather Service's; check the host's time." % (
-                            abs(now - server_now), "ahead of" if now > server_now else "behind"),
-                        key="alerts-clock", every_s=PROBLEM_EVERY_S)
+            self.notify("alerts_clock", key="alerts-clock",
+                        seconds="%d" % abs(now - server_now),
+                        direction="ahead of" if now > server_now else "behind")
         sig = self._alerts_sig(a)
         baseline = self._alerts_baseline(sig)
         zones, severities, events = self._alerts_observe_args(a)
@@ -1952,9 +1946,8 @@ class Hub:
     def _alert_not_sent(self, chain: wx_alerts.Chain, reason: str) -> None:
         if chain.severity in ("Extreme", "Severe"):
             # event and area only: both from allowlists, never other NWS text
-            self.notify("problems", "A %s for %s was not sent (%s)." % (
-                chain.event, chain.area, reason), key="alerts-dropped",
-                every_s=ALERTS_DROPPED_EVERY_S)
+            self.notify("alert_unsent", key="alerts-dropped", event=chain.event,
+                        area=chain.area, reason=reason)
 
     def _queue_alert(self, chain: wx_alerts.Chain, a: Dict[str, Any], sent_last_hour: int,
                      server_now: float) -> None:
@@ -2323,21 +2316,64 @@ class Hub:
 
     # ------------------------------------------------------ notifications --
 
-    def notify(self, event: str, text: str, *, key: Optional[str] = None,
-               every_s: float = 0.0) -> Dict[str, Any]:
-        """Tell the operator, if they asked for ``event`` (engine/notify.py)."""
+    def notify(self, notice: str, *, key: Optional[str] = None,
+               **fields: Any) -> Dict[str, Any]:
+        """Tell the operator, if they asked for ``notice`` (engine/notify.py).
+        ``fields`` fill its wording; ``key`` is what its repeat hold is per."""
         try:
-            out = self.notifier.notify(event, text, key=key, every_s=every_s)
+            out = self.notifier.notify(notice, fields, key=key)
         except Exception as exc:
             logger.error("notification failed: %s", exc, exc_info=True)
             return {"sent": 0, "failed": [str(exc)]}
+        text = out.get("text", "")
         if out["sent"]:
-            self.log_activity("notify", text=clamp_bytes(text), detail=event)
+            self.log_activity("notify", text=text, detail=notice)
         elif out.get("why") == "hourly cap":
             logger.info("notification dropped (hourly cap): %s", text)
+        if out.get("held"):
+            self.log_activity("notify", text=text,
+                              detail="%s: held until quiet hours end" % notice)
+            self._save_held()
         for f in out["failed"]:
             self.log_activity("error", detail="notification to %s" % f)
         return out
+
+    def _minute_of_day(self) -> int:
+        now = self._local_now()
+        return now.hour * 60 + now.minute
+
+    def _save_held(self) -> None:
+        """Held notifications go to disk as they change, so a restart (an
+        update, say) does not lose them."""
+        held = [dict(h) for h in self.notifier.held]
+        if held == (self.notify_state.get("held") or []):
+            return
+        self.notify_state["held"] = held
+        try:
+            atomic_write_json(self.notify_state_path, self.notify_state)
+        except OSError as exc:
+            logger.error("could not save notification state: %s", exc)
+
+    def flush_held(self) -> None:
+        """Send what quiet hours held back, once they are over."""
+        try:
+            done = self.notifier.flush()
+        except Exception as exc:
+            logger.error("held notifications failed: %s", exc, exc_info=True)
+            return
+        for h, out in done:
+            if out["sent"]:
+                self.log_activity("notify", text=h["text"],
+                                  detail="%s: held, sent now" % h["notice"])
+            for f in out["failed"]:
+                self.log_activity("error", detail="notification to %s" % f)
+        self._save_held()
+        if done:
+            self._dirty.set()
+
+    async def _notify_loop(self) -> None:
+        while not await self._sleep(NOTIFY_TICK_S):
+            self.flush_held()
 
     def _send_notify(self, target: Dict[str, Any], text: str) -> Optional[str]:
         if target.get("kind") == "webhook":      # off the air: sent even while turned off
@@ -2365,8 +2401,8 @@ class Hub:
         if self._started_notified:
             return
         self._started_notified = True
-        self.notify("started", "OpenBot %s started on %s" % (
-            __version__, self.node.get("name") or "the companion"))
+        self.notify("started", version=__version__,
+                    node=self.node.get("name") or "the companion")
 
     def _load_notify_state(self) -> Dict[str, Any]:
         try:
@@ -2388,7 +2424,7 @@ class Hub:
     def _update_due(self, now: Optional[float] = None) -> bool:
         """Only while the operator wants update notices or automatic updates:
         both off means no requests."""
-        if not self.notifier.wants("update") and not self.auto_update:
+        if not self.notifier.wants("update_available") and not self.auto_update:
             return False
         at = self.update_info.get("checked_at")
         if not isinstance(at, (int, float)):
@@ -2427,8 +2463,7 @@ class Hub:
         if not self.client.is_connected():
             self._update_unsent = latest            # told once the companion is back
             return
-        out = self.notify("update", "OpenBot %s is out (running %s). Update from the plugin "
-                          "page." % (info["latest"], __version__))
+        out = self.notify("update_available", latest=info["latest"], running=__version__)
         if out["sent"]:
             self.notify_state["update_version"] = info["latest"]
             try:
@@ -2477,12 +2512,8 @@ class Hub:
             await asyncio.to_thread(pm.call, "install", wheel_path=str(path))
             st.update(state="restarting", at=time.time())
             self._write_runtime()
-            if manual:
-                self.notify("update", "OpenBot %s installed from the plugin page (SHA-256 "
-                            "verified); restarting." % version)
-            else:
-                self.notify("update", "OpenBot %s installed automatically (SHA-256 verified); "
-                            "restarting." % version)
+            self.notify("update_installed", version=version,
+                        how="from the plugin page" if manual else "automatically")
             await asyncio.to_thread(pm.call, "restart", plugin_id=PLUGIN_ID)
         except (UpdateError, OSError) as exc:
             st.update(state="failed", error=str(exc), at=time.time())
@@ -2490,8 +2521,8 @@ class Hub:
             logger.error("%s to %s failed: %s", what.lower(), version, exc)
             self.log_activity("error", detail="%s to %s failed: %s"
                               % (what.lower(), version, exc))
-            self.notify("problems", "%s to OpenBot %s failed: %s" % (what, version, exc),
-                        key="autoupdate", every_s=PROBLEM_EVERY_S)
+            self.notify("update_failed", key="autoupdate", what=what, version=version,
+                        error=exc)
         self._dirty.set()
 
     async def _update_loop(self) -> None:
@@ -2881,6 +2912,8 @@ class Hub:
             "update": dict(self.update_info),
             "contacts": list(self._contacts_list),
             "notify": {"sent": self.notifier.sent, "dropped": self.notifier.dropped,
+                       "held": len(self.notifier.held), "quiet": self.notifier.quiet_now(),
+                       "notices": {k: dict(v) for k, v in self.notifier.stats.items()},
                        "webhooks": self.webhooks.summary()},
             "tx": {"airtime_hour_s": round(self.etiquette.used(time.time()), 1),
                    "budget_s": self.etiquette.tx_airtime_s_per_hour,

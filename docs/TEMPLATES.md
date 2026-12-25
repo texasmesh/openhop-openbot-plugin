@@ -74,6 +74,23 @@ It prints the result and its byte count. Roster built-ins see an empty roster.
 | `{me}` | What this node knows about the sender: this message's hops and SNR, their adverts, distance from this node (or whether a position is on file), and messages heard from them in 24 h. A DM sender is found by key, a channel sender by exact name (several nodes with the name are flagged). Detail is dropped from the end to fit | `@[bob] this msg 2 hops, SNR 6.5, first advert 12d ago, last 3h ago, 14.2mi from here, 23 msgs in 24h` |
 | `{about}` | What the bot is: OpenBot and its version, uptime, the trigger of the enabled `{help}` command (left out when there is none) and the website (https://openbot.party). Uptime, then the help pointer, then the link are dropped if it would not fit one message | `OpenBot 1.3.0: MeshCore command bot for openHop Repeater. Up 3d04h. !help for commands. https://openbot.party` |
 
+## Notification wording
+
+An operator notification's **Wording** (the Notifications page) is a smaller
+kind of template. It has no built-ins: only that notification's own
+placeholders, which the page lists under the box and
+[CONTRACT.md](CONTRACT.md#operator-notifications) lists in its shipped
+wording, for example `{sender}`, `{channel}` and `{reason}` for *A banned
+sender was ignored*.
+
+- A placeholder the notification does not have is a config problem, and the
+  shipped wording is used until it is fixed.
+- The text is one line of at most 200 characters, can't start with `!` and
+  can't hold `@[`. If a value (a sender's name, say) would make the message
+  start with `!`, the shipped wording is sent instead.
+- Values have braces and line breaks neutralised, as in replies, and the
+  result is cut to one packet of 160 bytes.
+
 ## Worked examples
 
 ### Ping

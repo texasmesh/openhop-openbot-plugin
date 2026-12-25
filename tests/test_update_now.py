@@ -5,6 +5,7 @@ import asyncio
 import pytest
 
 import openhop_openbot.hub as hubmod
+from openhop_openbot.engine.notify import render as render_notice
 from openhop_openbot.services.github import GitHubError
 
 from .test_autoupdate_hub import LATEST, PM
@@ -40,14 +41,16 @@ async def test_update_now_installs_and_restarts(setup, monkeypatch):
     h, pm = setup(auto=False)
     monkeypatch.setattr(h, "_fetch_latest", lambda: LATEST)
     sent = []
-    monkeypatch.setattr(h, "notify", lambda *a, **k: sent.append(a) or {"sent": 1})
+    monkeypatch.setattr(h, "notify", lambda *a, **k: sent.append((a, k)) or {"sent": 1})
     out = await h.execute("update_now", {"version": "99.0.0"})
     assert out["started"] is True and out["version"] == "99.0.0" and out["at"] > 0
     await _settle(pm)
     await h._update_task
     assert [c[0] for c in pm.calls] == ["install", "restart"]
-    assert sent[-1] == ("update", "OpenBot 99.0.0 installed from the plugin page "
-                        "(SHA-256 verified); restarting.")
+    (notice,), fields = sent[-1]
+    assert notice == "update_installed"
+    assert render_notice(notice, "", fields) == \
+        "OpenBot 99.0.0 installed from the plugin page (SHA-256 verified); restarting."
     assert h.update_info["latest"] == "99.0.0" and h.update_info["available"]
 
 
