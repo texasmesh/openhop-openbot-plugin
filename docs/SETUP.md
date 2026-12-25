@@ -970,6 +970,8 @@ A destination is a channel slot (optionally in a region), an admin by DM, or
 a webhook (below).
 
 - Never Public or a protected channel: notifications are refused there.
+- A channel destination means exactly the channel you picked: a private
+  `openbot` and the hashtag `#openbot` are different places.
 - Everyone on a channel sees what is sent there, so use a private slot (one
   with a secret) for operator-only notices.
 - Admins are picked from the companion's contacts and kept by public key,

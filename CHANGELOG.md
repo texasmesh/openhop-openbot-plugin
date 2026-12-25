@@ -34,6 +34,11 @@ destinations, timing and wording, and there are quiet hours.
 
 - Automatic bans and ignored senders each have a limit of 2 an hour. They
   shared one of 3 an hour before.
+- A channel destination is sent only to the channel with exactly that name.
+  `openbot` (a private channel) can no longer fall back to `#openbot` if its
+  slot is gone, and `bot` no longer stands for `#bot` in a destination.
+- `@[` in a notification (from a sender's name, say) is sent as `@(`, so it
+  can't mention anyone.
 - `runtime.json`'s `notify` gains `held`, `quiet` and `notices`. A generic
   webhook's `event` is unchanged.
 
@@ -48,6 +53,9 @@ destinations, timing and wording, and there are quiet hours.
 - Your five switches become one per notification, once: each notification is
   on if the switch that covered it was on, and every destination you had is a
   default one, so the bot sends what it sent before. Nothing to do.
+- If you wrote a destination's channel by hand without its `#` (`bot` for
+  `#bot`), pick the channel again on the Notifications page. The page has
+  always saved the exact name, so destinations added there are unaffected.
 - `notify.events` in `config.json` is replaced by `notify.notices`; see
   `docs/CONTRACT.md` if you edit the file by hand or with a script.
 

@@ -150,7 +150,9 @@ def _fill(tmpl: str, fields: Mapping[str, Any]) -> str:
             return ""
         val = _CTRL_RE.sub(" ", str(fields[m.group(1)]))
         return val.replace("{", "(").replace("}", ")").replace("@[", "@(")
-    return " ".join(_FIELD_RE.sub(sub, tmpl).split())
+    # '@[' once more over the whole line: a value ending in '@' next to a '['
+    # in the wording would otherwise make a mention between them
+    return " ".join(_FIELD_RE.sub(sub, tmpl).split()).replace("@[", "@(")
 
 
 def render(notice: str, custom: Any, fields: Optional[Mapping[str, Any]] = None) -> str:
@@ -260,11 +262,14 @@ class Notifier:
     # ------------------------------------------------------------ sending --
 
     def notify(self, notice: str, fields: Optional[Mapping[str, Any]] = None, *,
-               key: Optional[str] = None, on_air: bool = True) -> Dict[str, Any]:
+               key: Optional[str] = None, on_air: bool = True,
+               meta: Optional[Mapping[str, str]] = None) -> Dict[str, Any]:
         """Send ``notice`` if it is on. Returns ``{"sent": destinations queued,
         "failed": [...], "why": reason if none, "text": the message}``.
         ``on_air`` is False while the bot is turned off: nothing is then held
-        for later, and the send refuses the channel and DM copies."""
+        for later, and the send refuses the channel and DM copies. ``meta``
+        stays with a held notification and comes back from ``flush``, for
+        what the caller records only once it has really gone out."""
         s = self.notices.get(notice)
         if s is None or not s["enabled"]:
             return {"sent": 0, "failed": [], "why": "off"}
@@ -287,7 +292,7 @@ class Notifier:
         why = None
         if mesh and on_air and s["quiet"] != "send" and self.quiet_now():
             if s["quiet"] == "hold" and self._may_hold(notice, s, now):
-                self._hold(notice, key, text, now)
+                self._hold(notice, key, text, now, meta)
                 why = "held"
             elif s["quiet"] == "hold":
                 self.dropped += 1
@@ -411,10 +416,12 @@ class Notifier:
         q.append(now)
         return True
 
-    def _hold(self, notice: str, key: Optional[str], text: str, now: float) -> None:
+    def _hold(self, notice: str, key: Optional[str], text: str, now: float,
+              meta: Optional[Mapping[str, str]] = None) -> None:
         # One per notification and key, the newest: also when there is no key,
         # so release checks or restarts through a long window do not pile up.
-        entry = {"notice": notice, "key": key, "text": text, "at": now, "counted": False}
+        entry = {"notice": notice, "key": key, "text": text, "at": now, "counted": False,
+                 "meta": dict(meta or {})}
         self.held = [h for h in self.held if (h["notice"], h.get("key")) != (notice, key)]
         self.held.append(entry)
         while len(self.held) > HELD_MAX:
@@ -434,10 +441,13 @@ class Notifier:
             if isinstance(h, Mapping) and h.get("notice") in NOTICES \
                     and isinstance(h.get("text"), str) \
                     and isinstance(h.get("at"), (int, float)) and not isinstance(h["at"], bool):
-                key = h.get("key")
+                key, meta = h.get("key"), h.get("meta")
                 ok.append({"notice": h["notice"], "key": key if isinstance(key, str) else None,
                            "text": clamp_bytes(h["text"]), "at": float(h["at"]),
-                           "counted": h.get("counted") is True})
+                           "counted": h.get("counted") is True,
+                           "meta": dict(meta) if isinstance(meta, Mapping) and all(
+                               isinstance(k, str) and isinstance(v, str)
+                               for k, v in meta.items()) else {}})
         self.held = ok[-HELD_MAX:]
 
     def flush(self, max_frames: Optional[int] = None

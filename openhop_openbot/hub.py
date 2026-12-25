@@ -129,8 +129,7 @@ UPDATE_RESTART_S = 600.0       # a restart request counts as an update this long
 UPDATE_FIRST_S = 60.0           # first check this long after start
 UPDATE_TICK_S = 60.0
 NOTIFY_TICK_S = 60.0            # how often held notifications are looked at
-HELD_FRAMES_PER_TICK = 4        # ... and how many frames go each time: the send queue
-                                # takes tx_max_per_min a minute and drops what waits 60 s
+HELD_FRAMES_PER_TICK = 4        # ... and at most how many frames go each time
 TX_FAIL_N, TX_FAIL_WINDOW_S = 3, 600.0
 CS_FAIL_N = 3
 CONTACTS_MAX = 300
@@ -1300,8 +1299,8 @@ class Hub:
         if told and not newer(version, told):
             return
         out = self.notify("update_nearby", key="peer:" + version, version=version,
-                          name=name, running=__version__)
-        if out.get("sent") or out.get("held"):
+                          name=name, running=__version__, meta={"peer_version": version})
+        if out.get("sent"):
             self.notify_state["peer_version"] = version
             with contextlib.suppress(OSError):
                 atomic_write_json(self.notify_state_path, self.notify_state)
@@ -1697,7 +1696,7 @@ class Hub:
             (r["ts"], None if r["airtime_ms"] is None else r["airtime_ms"] / 1000.0)
             for r in rows if r["outcome"] == "sent")
 
-    def resolve_channel(self, token: Any) -> Optional[int]:
+    def resolve_channel(self, token: Any, loose: bool = True) -> Optional[int]:
         if isinstance(token, int) or (isinstance(token, str) and token.strip().isdigit()):
             idx = int(token)
             return idx if idx in self.slots or idx == 0 else None
@@ -1708,8 +1707,10 @@ class Hub:
         tok = str(token or "").strip()
         names = sorted((idx, str(slot.get("name") or "").strip())
                        for idx, slot in self.slots.items())
+        # ``loose=False`` (notifications) stops before the last: a destination
+        # 'openbot' whose private slot is gone must not become '#openbot'.
         for same in (lambda n: n == tok, lambda n: n.lower() == tok.lower(),
-                     lambda n: chan_norm(n) == chan_norm(tok)):
+                     lambda n: chan_norm(n) == chan_norm(tok))[:3 if loose else 2]:
             hits = [idx for idx, n in names if same(n)]
             if len(hits) == 1:
                 return hits[0]
@@ -2323,11 +2324,13 @@ class Hub:
     # ------------------------------------------------------ notifications --
 
     def notify(self, notice: str, *, key: Optional[str] = None,
-               **fields: Any) -> Dict[str, Any]:
+               meta: Optional[Dict[str, str]] = None, **fields: Any) -> Dict[str, Any]:
         """Tell the operator, if they asked for ``notice`` (engine/notify.py).
-        ``fields`` fill its wording; ``key`` is what its repeat hold is per."""
+        ``fields`` fill its wording; ``key`` is what its repeat hold is per;
+        ``meta`` is what to put in notify_state once a held copy is sent."""
         try:
-            out = self.notifier.notify(notice, fields, key=key, on_air=self.active)
+            out = self.notifier.notify(notice, fields, key=key, on_air=self.active,
+                                       meta=meta)
         except Exception as exc:
             logger.error("notification failed: %s", exc, exc_info=True)
             return {"sent": 0, "failed": [str(exc)]}
@@ -2348,11 +2351,11 @@ class Hub:
         now = self._local_now()
         return now.hour * 60 + now.minute
 
-    def _save_held(self) -> None:
+    def _save_held(self, force: bool = False) -> None:
         """Held notifications go to disk as they change, so a restart (an
         update, say) does not lose them."""
         held = [dict(h) for h in self.notifier.held]
-        if held == (self.notify_state.get("held") or []):
+        if held == (self.notify_state.get("held") or []) and not force:
             return
         self.notify_state["held"] = held
         try:
@@ -2365,18 +2368,31 @@ class Hub:
         at a time and only while the radio can take them."""
         if not self.active or not self.client.is_connected():
             return
+        # No more than the send queue will clear well inside a minute, after
+        # what already waits in it: it sends tx_max_per_min a minute and drops
+        # a frame that has waited 60 s.
+        per_min = self.tx.max_per_min
+        room = min(HELD_FRAMES_PER_TICK, max(1, per_min // 2)) - len(self.tx) \
+            if per_min > 0 else 0
+        if room <= 0:
+            return
         try:
-            done = self.notifier.flush(max_frames=HELD_FRAMES_PER_TICK)
+            done = self.notifier.flush(max_frames=room)
         except Exception as exc:
             logger.error("held notifications failed: %s", exc, exc_info=True)
             return
+        told = False
         for h, out in done:
             if out["sent"]:
                 self.log_activity("notify", text=h["text"],
                                   detail="%s: held, sent now" % h["notice"])
+                for k in ("update_version", "peer_version"):
+                    if k in (h.get("meta") or {}):      # now it counts as told
+                        self.notify_state[k] = h["meta"][k]
+                        told = True
             for f in out["failed"]:
                 self.log_activity("error", detail="notification to %s" % f)
-        self._save_held()
+        self._save_held(force=told)
         if done:
             self._dirty.set()
 
@@ -2398,9 +2414,9 @@ class Hub:
                 return "not a contact of the companion (they need to advertise)"
             job = TxJob(text=text, dm_prefix=prefix, label="notify:dm", kind="notify")
         else:
-            idx = self.resolve_channel(target.get("channel"))
+            idx = self.resolve_channel(target.get("channel"), loose=False)
             if idx is None:
-                return "no such channel slot on the radio"
+                return "no channel slot with exactly that name on the radio"
             job = TxJob(text=text, channel_idx=idx, kind="notify",
                         scope=self.scope_for(str(target.get("region") or "")),
                         label="notify:%s" % target.get("channel"))
@@ -2472,8 +2488,12 @@ class Hub:
         if not self.client.is_connected():
             self._update_unsent = latest            # told once the companion is back
             return
-        out = self.notify("update_available", latest=info["latest"], running=__version__)
-        if out["sent"] or out.get("held"):      # held for quiet hours counts as told
+        # Told once it is sent: a notice held for quiet hours carries the
+        # version, and flush_held records it when that copy goes out. Held and
+        # then discarded (the bot was turned off), it is found again here.
+        out = self.notify("update_available", latest=info["latest"], running=__version__,
+                          meta={"update_version": info["latest"]})
+        if out["sent"]:
             self.notify_state["update_version"] = info["latest"]
             try:
                 atomic_write_json(self.notify_state_path, self.notify_state)

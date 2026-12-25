@@ -299,6 +299,12 @@ def test_a_value_cannot_add_a_mention():
     assert render("ignored", "", f) == "Ignored @(bob] on #bot: banned"
 
 
+def test_a_value_cannot_complete_a_mention_begun_by_the_wording():
+    out = render("ignored", "{sender}[ops] ignored on {channel}",
+                 {"sender": "eve@", "channel": "#bot", "reason": "banned"})
+    assert out == "eve@(ops] ignored on #bot"
+
+
 def test_own_wording_that_would_start_a_command_falls_back_to_the_shipped_text():
     """'{sender} was ignored' with a sender named '!ping' would make the bot
     send a command to every other bot on the channel."""
@@ -575,6 +581,21 @@ def test_nothing_is_held_while_the_bot_is_turned_off():
     assert out["failed"] == ["#ops: the bot is turned off"]
 
 
+def test_a_held_notification_carries_what_the_caller_must_record_once_it_is_sent():
+    """The hub marks a version as told only when its notice really went out."""
+    n, sent, clock = notifier(on=("update_available",), quiet=QUIET, targets=[OPS])
+    clock.minute = 0
+    out = n.notify("update_available", {"latest": "9", "running": "8"},
+                   meta={"update_version": "9"})
+    assert out["held"] and n.held[0]["meta"] == {"update_version": "9"}
+    n.restore([dict(n.held[0]), {"notice": "started", "text": "x", "at": clock.t,
+                                 "meta": {"k": ["not", "text"]}}])
+    assert [h["meta"] for h in n.held] == [{"update_version": "9"}, {}]
+    clock.minute = 8 * 60
+    done = n.flush()
+    assert done[0][0]["meta"] == {"update_version": "9"} and done[0][1]["sent"] == 1
+
+
 def test_a_held_notification_goes_stale_after_a_day():
     n, sent, clock = notifier(on=("started",), quiet=QUIET, targets=[OPS])
     clock.minute = 0
@@ -681,6 +702,19 @@ def test_a_destination_keeps_its_id_and_ids_are_unique():
         {"kind": "channel", "channel": "#c", "id": "Not OK!"},
         {"kind": "channel", "channel": "#d", "id": "t1"}])
     assert [t["id"] for t in n["targets"]] == ["ops", "t2", "t3", "t1"]
+
+
+def test_an_id_a_notification_still_names_is_never_given_to_another_destination():
+    """A script rewrote targets without ids. Handing '#openbot' the id that
+    'config problems' names would publish them on a channel nobody picked."""
+    n, text = notify_cfg(
+        targets=[{"kind": "channel", "channel": "#openbot"}],
+        notices={"config_problems": {"enabled": True, "to": ["t1"]},
+                 "banned": {"enabled": True, "to": ["t2", "t3"]}})
+    assert [t["id"] for t in n["targets"]] == ["t4"]
+    assert n["notices"]["config_problems"]["enabled"] is False
+    assert n["notices"]["banned"]["enabled"] is False
+    assert "config_problems.to" in text
 
 
 def test_a_destination_s_hourly_limit_is_checked():
@@ -891,6 +925,10 @@ def test_the_page_applies_the_same_upgrade(tmp_path):
              {"notify": {"targets": [dict(OLD["targets"][0], id="ops")], "max_per_hour": 6,
                          "notices": {"started": {"enabled": True, "to": ["gone"]},
                                      "banned": {"enabled": True, "to": ["gone", "ops"]}}}},
+             # targets rewritten without ids: an id a notification names is not reused
+             {"notify": {"targets": [{"kind": "channel", "channel": "#openbot", "region": ""}],
+                         "max_per_hour": 6,
+                         "notices": {"config_problems": {"enabled": True, "to": ["t1"]}}}},
              # hand-edited values of the wrong type must not widen where things go
              {"notify": {"targets": [dict(OLD["targets"][0], id="ops", default="false")],
                          "max_per_hour": 6,
@@ -902,6 +940,9 @@ def test_the_page_applies_the_same_upgrade(tmp_path):
         assert "notify_per_notice" in mine["upgrades_applied"]
     assert mine["notify"]["notices"]["started"]["enabled"] is False
     assert mine["notify"]["targets"][0]["default"] is False
-    gone = page(*saved)["out"][3]["notify"]["notices"]
+    out = page(*saved)["out"]
+    assert out[4]["notify"]["targets"][0]["id"] == "t2"
+    assert out[4]["notify"]["notices"]["config_problems"]["enabled"] is False
+    gone = out[3]["notify"]["notices"]
     assert gone["started"]["enabled"] is False
     assert gone["banned"] == dict(gone["banned"], enabled=True, to=["ops"])

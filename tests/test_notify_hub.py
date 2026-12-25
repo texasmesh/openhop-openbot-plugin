@@ -383,8 +383,36 @@ def test_a_backlog_is_released_a_few_frames_at_a_time(tmp_path):
     at(h, 8)
     h.flush_held()
     assert len(notes(h)) == 4 and len(h.notifier.held) == 8
+    h.flush_held()                                            # the first four still wait
+    assert len(notes(h)) == 4 and len(h.notifier.held) == 8
+    h.tx._jobs.clear()                                        # ... and now they have gone out
     h.flush_held()
-    assert len(notes(h)) == 8
+    assert len(notes(h)) == 4 and len(h.notifier.held) == 4
+
+
+def test_a_slow_send_queue_gets_held_notifications_one_at_a_time(tmp_path):
+    """With tx_max_per_min at 2, four at once would leave two to go stale."""
+    h = new_hub(tmp_path, {"channel_found": {"enabled": True}}, quiet=QUIET,
+                limits={"user_cooldown_s": 0, "tx_max_per_min": 2, "max_packet_bytes": 255})
+    at(h, 23)
+    for i in range(6):
+        h.notify("channel_found", key="#c%d" % i, channel="#c%d" % i, why="x")
+    at(h, 8)
+    h.flush_held()
+    assert len(notes(h)) == 1 and len(h.notifier.held) == 5
+
+
+def test_a_private_destination_never_falls_back_to_the_hashtag_channel(tmp_path):
+    """'openbot' was a private channel; its slot was reused. Its notices must
+    not go out on '#openbot', which anyone can read."""
+    h = new_hub(tmp_path, {"started": {"enabled": True}},
+                targets=[{"kind": "channel", "channel": "openbot", "id": "p"}])
+    out = h.notify("started", version="1", node="x")
+    assert out["sent"] == 0 and not notes(h)
+    assert "openbot" in out["failed"][0] and "exact" in out["failed"][0]
+    h.slots[5] = {"name": "OpenBot", "ok": True}              # the private slot, any case
+    assert h.notify("started", version="1", node="x")["sent"] == 1
+    assert notes(h)[0].channel_idx == 5
 
 
 def test_runtime_reports_quiet_hours_and_per_notification_counts(tmp_path):
@@ -406,9 +434,28 @@ def test_an_update_held_for_quiet_hours_is_reported_once(tmp_path):
     at(h, 23)
     h.check_update(fetch=lambda: latest)
     h.check_update(fetch=lambda: latest)
-    assert len(h.notifier.held) == 1 and h.notify_state["update_version"] == "99.0.0"
+    assert len(h.notifier.held) == 1
+    assert "update_version" not in h.notify_state             # not told yet: only held
     at(h, 8)
     h.flush_held()
+    assert h.notify_state["update_version"] == "99.0.0"
+    assert json.loads((tmp_path / "notify_state.json").read_text())["update_version"] == \
+        "99.0.0"
+    h.check_update(fetch=lambda: latest)
+    assert len(notes(h)) == 1 and "99.0.0" in notes(h)[0].text
+
+
+def test_an_update_whose_held_notice_was_discarded_is_still_reported(tmp_path):
+    """Turning the bot off cancels what was held; the version must not count
+    as told, or its notice would never be sent."""
+    h = new_hub(tmp_path, {"update_available": {"enabled": True}}, quiet=QUIET)
+    latest = {"version": "99.0.0", "tag": "v99.0.0", "url": ""}
+    at(h, 23)
+    h.check_update(fetch=lambda: latest)
+    h._turn_off()
+    at(h, 8)
+    h.flush_held()
+    assert not notes(h)
     h.check_update(fetch=lambda: latest)
     assert len(notes(h)) == 1 and "99.0.0" in notes(h)[0].text
 
@@ -417,8 +464,10 @@ def test_a_newer_neighbour_held_for_quiet_hours_is_reported_once(tmp_path):
     h = new_hub(tmp_path, {"update_nearby": {"enabled": True}}, quiet=QUIET)
     at(h, 23)
     h._peer_version_notice("hilltop", "99.0.0")
-    assert h.notify_state["peer_version"] == "99.0.0"
+    h._peer_version_notice("hilltop", "99.0.0")
+    assert len(h.notifier.held) == 1 and "peer_version" not in h.notify_state
     at(h, 8)
     h.flush_held()
+    assert h.notify_state["peer_version"] == "99.0.0"
     h._peer_version_notice("hilltop", "99.0.0")
     assert len(notes(h)) == 1

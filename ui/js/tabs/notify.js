@@ -52,7 +52,7 @@ function holdText(sec) {
 }
 /* The message a notification would send, as the bot builds it (engine/notify.py render). */
 function noticePreview(k, text, values) {
-  const fill = (tmpl) => tmpl.replace(/\{(\w+)\}/g, (m, f) => (f in values ? String(values[f]).replace(/@\[/g, '@(') : '')).split(/\s+/).filter(Boolean).join(' ');
+  const fill = (tmpl) => tmpl.replace(/\{(\w+)\}/g, (m, f) => (f in values ? String(values[f]) : '')).split(/\s+/).filter(Boolean).join(' ').replace(/@\[/g, '@(');
   const own = String(text || '').trim();
   if (own && !noticeTextError(k, own)) { const out = fill(own); if (out && !out.startsWith('!')) return out; }
   return fill(NOTICE_SHIPPED[k][2]);
@@ -66,7 +66,7 @@ function tabNotify() {
   const destName = (t) => (t.kind === 'dm' ? (t.name || 'an admin') + ' (DM)' : t.kind === 'webhook' ? (t.name || 'a webhook') + ' (webhook)' : t.channel || 'a channel');
   const destsFor = (s) => (s.to.length ? n.targets.filter((t) => s.to.includes(t.id)) : n.targets.filter((t) => t.default));
   const onNotices = () => Object.keys(NOTICE_SHIPPED).filter((k) => n.notices[k].enabled);
-  const newId = () => { const used = new Set(n.targets.map((t) => t.id)); let k = 1; while (used.has('t' + k)) k++; return 't' + k; };
+  const newId = () => { const used = new Set([...n.targets.map((t) => t.id), ...Object.values(n.notices).flatMap((s) => s.to)]); let k = 1; while (used.has('t' + k)) k++; return 't' + k; };
 
   const summary = h('p', { class: 'summary-line' });
   const state = h('div', { class: 'row ntf-state' });
@@ -77,6 +77,10 @@ function tabNotify() {
   const statusUpdaters = [];
   const rowUpdaters = [];
   const openRows = new Set();
+  // Notifications set to "only the ones I pick". Kept here, not worked out from
+  // the list: unticking the last one must not flip the row back to the default
+  // destinations, which may be a channel it was kept off.
+  const ownMode = new Set(Object.keys(NOTICE_SHIPPED).filter((k) => n.notices[k].to.length));
 
   // ------------------------------------------------------------ summary --
   const describe = () => {
@@ -290,13 +294,12 @@ function tabNotify() {
   const whereEditor = (k, s, label) => {
     const box = h('fieldset', { class: 'chan-set' }, h('legend', { text: 'Send to' }));
     const draw = () => {
-      const own = s.to.length > 0 || box.dataset.own === '1';
+      const own = ownMode.has(k);
       const defaults = n.targets.filter((t) => t.default);
       const mode = (value, text, on) => {
         const r = h('input', { type: 'radio', name: 'ntf-to-' + k, value, checked: on });
         r.addEventListener('change', () => {
-          box.dataset.own = value === 'own' ? '1' : '';
-          if (value === 'default') s.to = [];
+          if (value === 'own') ownMode.add(k); else { ownMode.delete(k); s.to = []; }
           changed(sync); draw();
         });
         return h('label', { class: 'chan-opt' }, r, h('span', { text }));
@@ -316,7 +319,7 @@ function tabNotify() {
             return h('label', { class: 'chan-opt' }, c, h('span', { text: destName(t) }));
           }))
           : h('p', { class: 'hint', text: 'Add a destination above first.' }));
-        if (n.targets.length && !s.to.length) kids.push(h('p', { class: 'hint', text: 'Nothing picked yet, so ' + label.toLowerCase() + ' still goes to the default destinations.' }));
+        if (n.targets.length && !s.to.length) kids.push(h('p', { class: 'form-err', role: 'alert', text: 'Nothing is picked, so on Save this would go to the default destinations. Pick at least one, or switch the notification off.' }));
       }
       box.replaceChildren(...kids);
     };

@@ -671,14 +671,17 @@ there were five switches, `notify.events` (`update`, `ignored`, `started`,
 notification on if the switch that covered it was on, and `events` is dropped.
 
 **Destinations (`targets`).** A `channel` target is a configured slot (hashtag
-or private), never Public or a protected channel (also refused when sent);
+or private), never Public or a protected channel (also refused when sent). It
+is sent only to the slot with exactly that name, case aside: `openbot` (a
+private channel) is never sent to `#openbot`, and `bot` no longer means
+`#bot` here;
 `region` as for announcements. A `dm` target is a companion contact by full
 public key; the bot can only DM contacts the companion has, and reports the
 ones it can't. A `webhook` target is described below. Every target also has:
 
 | Key | Default | Meaning |
 |---|---|---|
-| `id` | `t1`, `t2`, … | What a notification's `to` names: 1-16 of `a-z 0-9 _ -`, unique. A missing, malformed or repeated id gets the first free `tN`. |
+| `id` | `t1`, `t2`, … | What a notification's `to` names: 1-16 of `a-z 0-9 _ -`, unique. A missing, malformed or repeated id gets the first free `tN` that no notification's `to` names, so a stale `to` is reported, never pointed at another destination. |
 | `default` | `true` | A default destination gets every notification whose `to` is empty. A value that is not `true` or `false` is reported and read as `false`. |
 | `max_per_hour` | `0` (channel, DM), `30` (webhook) | The destination's own hourly limit. Channel and DM: 0-60, `0` is none. Webhook: 1-60. A destination at its limit is skipped and reported; the others still get the message. |
 
@@ -692,7 +695,7 @@ an unknown id is reported and ignored, a missing one has the shipped settings.
 | `every_s` | How long a repeat is held back per sender or kind, 600-604800 s. Only on notifications with a time in the Repeats column; the others take no `every_s`. |
 | `max_per_hour` | The notification's own hourly limit, 0-60 notifications, `0` for none. |
 | `quiet` | In quiet hours: `hold` (the default), `drop` or `send`. |
-| `text` | The operator's wording; empty for the shipped one. At most 200 characters, one line, not starting with `!`, no `@[`, and only the placeholders in the table. Anything else is reported and the shipped wording used. A message that would come out starting with `!` (a sender's name first) is sent with the shipped wording instead. Values are single-line and cannot add a placeholder or a mention (`@[` in a value becomes `@(`). |
+| `text` | The operator's wording; empty for the shipped one. At most 200 characters, one line, not starting with `!`, no `@[`, and only the placeholders in the table. Anything else is reported and the shipped wording used. A message that would come out starting with `!` (a sender's name first) is sent with the shipped wording instead. Values are single-line and cannot add a placeholder or a mention (`@[` in the finished message becomes `@(`). |
 
 Each notification goes to its destinations as one message that fits one
 frame, through the TX queue (kind `notify`).
@@ -739,12 +742,17 @@ nothing goes to a channel or DM target unless the notification's `quiet` is
   webhook already got counts once toward its hourly limit, not again when
   its channel copy goes.
 - After the window ends, held entries go to their channel and DM targets a
-  few frames a minute (4 every 60 s), under every limit above. One that
+  few frames a minute (at most 4 every 60 s, and no more than half of
+  `limits.tx_max_per_min` less what already waits in the send queue), under
+  every limit above. One that
   cannot go yet waits: its notification or destination is at its limit, the
   overall cap is reached, or the companion or radio is not ready. Its repeat
   hold runs from when it is sent.
 - Turned off (`active: false`), the bot holds nothing, and turning it off
   discards what was held.
+- A held `update_available` or `update_nearby` counts as told (its version
+  goes in `notify_state.json`) when it is sent, not when it is held, so one
+  that was discarded is found and reported again.
 
 `notify_test` ignores quiet hours.
 

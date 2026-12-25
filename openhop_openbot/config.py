@@ -849,7 +849,12 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
                     f"notify target {who}: max_per_hour", problems, integer=True)
         targets.append(entry)
     # Every destination has an id, which a notification's ``to`` refers to. One
-    # that is missing, malformed or taken gets the first free ``tN``.
+    # that is missing, malformed or taken gets the first free ``tN``: never an
+    # id some notification still names (targets rewritten by a script, say),
+    # which would send that notification to a destination nobody picked for it.
+    named = {str(x) for r in (n.get("notices") or {}).values() if isinstance(r, dict)
+             and isinstance(r.get("to"), list) for x in r["to"]} \
+        if isinstance(n.get("notices"), dict) else set()
     ids = set()
     for t in targets:
         tid = t["id"]
@@ -860,7 +865,7 @@ def _validate_notify(cfg: Dict[str, Any], problems: List[str]) -> None:
     for t in targets:
         if t["id"] is None:
             k = 1
-            while f"t{k}" in ids:
+            while f"t{k}" in ids or f"t{k}" in named:
                 k += 1
             t["id"] = f"t{k}"
             ids.add(t["id"])

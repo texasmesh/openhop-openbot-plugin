@@ -358,12 +358,14 @@ function notifyShape(out) {
   const n = out.notify;
   delete n.events;
   n.targets = (Array.isArray(n.targets) ? n.targets : []).filter(isObj);
+  // An id some notification still names is never handed to another destination.
+  const named = new Set(Object.values(isObj(n.notices) ? n.notices : {}).flatMap((s) => (isObj(s) && Array.isArray(s.to) ? s.to.map(String) : [])));
   const ids = new Set();
   n.targets.forEach((t) => {
     if (typeof t.id === 'string' && /^[a-z0-9_-]{1,16}$/.test(t.id) && !ids.has(t.id)) ids.add(t.id); else t.id = null;
   });
   n.targets.forEach((t) => {
-    if (t.id === null) { let k = 1; while (ids.has('t' + k)) k++; t.id = 't' + k; ids.add(t.id); }
+    if (t.id === null) { let k = 1; while (ids.has('t' + k) || named.has('t' + k)) k++; t.id = 't' + k; ids.add(t.id); }
     t.default = t.default == null ? true : t.default === true;   // "false" or 0 is not a default
     if (typeof t.max_per_hour !== 'number') t.max_per_hour = t.kind === 'webhook' ? 30 : 0;
   });
